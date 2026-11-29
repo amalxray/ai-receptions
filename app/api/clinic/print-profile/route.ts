@@ -31,14 +31,17 @@ export async function GET(req: Request) {
     }
     if (!data) return NextResponse.json({ error: 'العيادة غير موجودة' }, { status: 404 });
 
-    return NextResponse.json({
-      data: {
-        logo_url: readPublicProfileLogo(data.settings),
-        phone: data.phone ?? null,
-        address: data.address_detail?.trim() || data.address?.trim() || null,
-        print_config: readClinicPrintConfig(data.settings),
+    return NextResponse.json(
+      {
+        data: {
+          logo_url: readPublicProfileLogo(data.settings),
+          phone: data.phone ?? null,
+          address: data.address_detail?.trim() || data.address?.trim() || null,
+          print_config: readClinicPrintConfig(data.settings),
+        },
       },
-    });
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logEvent('clinic_print_profile_get_error', { error: message }, 'error');

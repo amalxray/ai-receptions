@@ -870,7 +870,10 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
   const loadClinicPrintProfile = async (): Promise<ClinicPrintProfile> => {
     if (!clinicId) throw new Error('تعذر تحديد العيادة الحالية');
     const headers = await authHeaders();
-    const res = await fetch(`/api/clinic/print-profile?clinic_id=${encodeURIComponent(clinicId)}`, { headers });
+    const res = await fetch(`/api/clinic/print-profile?clinic_id=${encodeURIComponent(clinicId)}`, {
+      headers,
+      cache: 'no-store',
+    });
     const json = await res.json().catch(() => null) as
       | { data?: ClinicPrintProfile; error?: string }
       | null;
