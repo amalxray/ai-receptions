@@ -117,6 +117,9 @@ describe('15D — getPublicClinicProfile (public projection)', () => {
       'longitude',
       'phone',
       'google_maps_url',
+      // These clinic-managed fields are intentionally part of the public profile.
+      'faq',
+      'insurance',
       'services',
       'providers',
       'ads',

@@ -10,6 +10,10 @@ export const PRINT_LOGO_SIZES = ['small', 'medium', 'large'] as const;
 
 export type PrintLogoSize = (typeof PRINT_LOGO_SIZES)[number];
 
+export function resolvePrintLogoUrl(logoUrl: string | null, baseUrl: string): string | null {
+  return logoUrl ? new URL(logoUrl, baseUrl).toString() : null;
+}
+
 export type ClinicReceiptLabels = {
   name: string;
   service: string;

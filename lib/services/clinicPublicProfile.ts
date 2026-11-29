@@ -32,6 +32,12 @@ export function readPublicProfileLogo(settings: unknown): string | null {
   return typeof pp?.logo === 'string' && /^https?:\/\//.test(pp.logo) ? pp.logo : null;
 }
 
+export function readClinicLogo(settings: unknown, legacyLogo?: unknown): string | null {
+  const publicProfileLogo = readPublicProfileLogo(settings);
+  if (publicProfileLogo) return publicProfileLogo;
+  return typeof legacyLogo === 'string' && /^https?:\/\//i.test(legacyLogo) ? legacyLogo : null;
+}
+
 export type PublicService = {
   name: string;
   description: string | null;
@@ -260,11 +266,7 @@ export async function getPublicClinicProfile(
   // the loader previously read top-level flags only, silently dropping
   // every nested value the dashboard saved.
   const pp = (settings.public_profile ?? {}) as PublicProfileShape;
-  const logoSourceUrl =
-    readPublicProfileLogo(settings) ??
-    (typeof clinicRow.logo === 'string' && /^https?:\/\//i.test(clinicRow.logo)
-      ? clinicRow.logo
-      : null);
+  const logoSourceUrl = readClinicLogo(settings, clinicRow.logo);
   const metadata = (settings as { metadata?: { faq?: unknown; insurance?: unknown } | null }).metadata;
   const showPhone = readFlag(pp.show_phone) || readFlag(settings.show_phone);
   const showPrices = readFlag(pp.show_prices) || readFlag(settings.show_prices);
@@ -319,6 +321,9 @@ export async function getPublicClinicProfile(
       .select('title, description, image_url, cta_text, cta_link, start_date, end_date')
       .eq('clinic_id', clinic.id)
       .eq('is_active', true)
+      // Apply the date window before the row limit so expired ads cannot crowd out active ones.
+      .or(`start_date.is.null,start_date.lte.${today}`)
+      .or(`end_date.is.null,end_date.gte.${today}`)
       .order('display_order', { ascending: true })
       .limit(50),
   ]);
