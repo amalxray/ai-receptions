@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { permissionDenied } from '@/lib/services/permissionGate';
-import { readPublicProfileLogo } from '@/lib/services/clinicPublicProfile';
+import { readClinicLogo } from '@/lib/services/clinicPublicProfile';
 import { readClinicPrintConfig } from '@/lib/services/clinicPrintConfig';
 import { logEvent } from '@/lib/server/logging';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { localStorageImageUrl } from '@/lib/media/localStorageImages';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
 
     const { data, error } = await supabaseAdmin
       .from('clinics')
-      .select('phone, address, address_detail, settings')
+      .select('logo, phone, address, address_detail, settings')
       .eq('id', clinicId)
       .is('deleted_at', null)
       .maybeSingle();
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
     return NextResponse.json(
       {
         data: {
-          logo_url: readPublicProfileLogo(data.settings),
+          logo_url: localStorageImageUrl(readClinicLogo(data.settings, data.logo)),
           phone: data.phone ?? null,
           address: data.address_detail?.trim() || data.address?.trim() || null,
           print_config: readClinicPrintConfig(data.settings),

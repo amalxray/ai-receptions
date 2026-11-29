@@ -19,6 +19,7 @@ import {
   PRINT_FONT_FAMILIES,
   PRINT_LOGO_ALIGNMENTS,
   PRINT_LOGO_SIZES,
+  resolvePrintLogoUrl,
   type ClinicPrintConfig,
 } from '@/lib/services/clinicPrintConfig';
 
@@ -188,8 +189,9 @@ function buildPrintHtml(data: PrintDocumentData): string {
   const title = isReceipt
     ? 'سند قبض'
     : `فاتورة ${data.invoice.invoice_number ?? ''}`.trim();
-  const logo = data.profile.logo_url
-    ? `<img class="logo logo-${logoSize}" src="${escapeHtml(data.profile.logo_url)}" alt="شعار ${escapeHtml(data.clinicName ?? 'العيادة')}">`
+  const logoUrl = resolvePrintLogoUrl(data.profile.logo_url, window.location.origin);
+  const logo = logoUrl
+    ? `<img class="logo logo-${logoSize}" src="${escapeHtml(logoUrl)}" alt="شعار ${escapeHtml(data.clinicName ?? 'العيادة')}">`
     : '';
   const clinicDetails = [
     printConfig.show_phone && data.profile.phone
