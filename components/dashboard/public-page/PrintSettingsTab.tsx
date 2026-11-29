@@ -2,9 +2,11 @@
 
 import React from 'react';
 import {
+  DEFAULT_CLINIC_RECEIPT_LABELS,
   PRINT_LOGO_ALIGNMENTS,
   PRINT_LOGO_SIZES,
   PRINT_FONT_FAMILIES,
+  type ClinicReceiptLabels,
   type ClinicPrintConfig,
 } from '@/lib/services/clinicPrintConfig';
 
@@ -16,8 +18,12 @@ type Props = {
 };
 
 export default function PrintSettingsTab({ value, saving, onChange, onSave }: Props) {
+  const receiptLabels = { ...DEFAULT_CLINIC_RECEIPT_LABELS, ...value.labels };
   const update = <K extends keyof ClinicPrintConfig>(key: K, next: ClinicPrintConfig[K]) => {
     onChange({ ...value, [key]: next });
+  };
+  const updateReceiptLabel = (key: keyof ClinicReceiptLabels, next: string) => {
+    update('labels', { ...receiptLabels, [key]: next });
   };
 
   return (
@@ -26,6 +32,13 @@ export default function PrintSettingsTab({ value, saving, onChange, onSave }: Pr
         <h2 className="text-base font-bold text-white">تخصيص المطبوعات</h2>
         <p className="mt-1 text-sm text-slate-400">
           اختر شكل ترويسة الفاتورة وسند القبض والبيانات الظاهرة فيهما.
+        </p>
+        <p className="mt-2 text-sm text-slate-400">
+          لتغيير شعار العيادة، انتقل إلى{' '}
+          <a href="?tab=identity" className="font-semibold text-cyan-400 hover:text-cyan-300">
+            تبويب الهوية وارفَع الشعار
+          </a>
+          .
         </p>
       </div>
 
@@ -122,6 +135,32 @@ export default function PrintSettingsTab({ value, saving, onChange, onSave }: Pr
           </select>
         </label>
       </div>
+
+      <fieldset className="space-y-3 rounded-xl border border-slate-800 p-4">
+        <legend className="px-1 text-sm font-medium text-slate-200">عناوين صفوف سند القبض</legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {([
+            ['name', 'عنوان صف الاسم'],
+            ['service', 'عنوان صف الخدمة'],
+            ['amount', 'عنوان صف المبلغ'],
+            ['date', 'عنوان صف التاريخ'],
+            ['receipt_number', 'عنوان صف رقم السند'],
+            ['invoice_number', 'عنوان صف رقم الفاتورة'],
+            ['remaining', 'عنوان صف المبلغ المتبقي'],
+          ] as const).map(([key, label]) => (
+            <label key={key} className="block rounded-xl border border-slate-800 p-4">
+              <span className="mb-2 block text-sm font-medium text-slate-200">{label}</span>
+              <input
+                type="text"
+                maxLength={100}
+                value={receiptLabels[key]}
+                onChange={(event) => updateReceiptLabel(key, event.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
       <fieldset className="space-y-2">
         <legend className="mb-2 text-sm font-medium text-slate-200">الحقول الظاهرة</legend>

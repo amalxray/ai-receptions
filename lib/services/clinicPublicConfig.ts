@@ -705,7 +705,12 @@ export async function updateClinicPrintConfig(
   const existingConfig = existing && typeof existing === 'object' && !Array.isArray(existing)
     ? existing as Record<string, unknown>
     : {};
-  settings.print_config = { ...existingConfig, ...input };
+  const existingLabels = readClinicPrintConfig(settings).labels ?? {};
+  settings.print_config = {
+    ...existingConfig,
+    ...input,
+    ...(input.labels ? { labels: { ...existingLabels, ...input.labels } } : {}),
+  };
 
   const { data, error } = await supabaseAdmin
     .from('clinics')
