@@ -13,6 +13,13 @@ import {
   resolveUploadFileType,
 } from '@/components/dashboard/patients/PatientMedicalFilesTab';
 import PatientPdfPreviewButton, { isPdfMedicalFile } from '@/components/dashboard/patients/PatientPdfPreviewButton';
+import {
+  DEFAULT_CLINIC_PRINT_CONFIG,
+  PRINT_FONT_FAMILIES,
+  PRINT_LOGO_ALIGNMENTS,
+  PRINT_LOGO_SIZES,
+  type ClinicPrintConfig,
+} from '@/lib/services/clinicPrintConfig';
 
 /**
  * PHASE I — Unified patient financial + medical file panel.
@@ -87,6 +94,32 @@ type MedicalFileRow = {
   created_at?: string | null;
 };
 
+type ClinicPrintProfile = {
+  logo_url: string | null;
+  phone: string | null;
+  address: string | null;
+  print_config: ClinicPrintConfig;
+};
+
+type PrintDocumentBase = {
+  clinicName: string | null;
+  profile: ClinicPrintProfile;
+  patientName: string | null;
+};
+
+type PrintDocumentData =
+  | (PrintDocumentBase & {
+      type: 'invoice';
+      invoice: InvoiceRow;
+      items: InvoiceItemRow[];
+    })
+  | (PrintDocumentBase & {
+      type: 'receipt';
+      invoice?: InvoiceRow;
+      payment: PaymentRow;
+      remainingAmount: number | null;
+    });
+
 /** One billable row of the clinic catalog. */
 type ServiceOption = {
   id: string;
@@ -135,6 +168,183 @@ const escapeHtml = (value: unknown): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+
+function buildPrintHtml(data: PrintDocumentData): string {
+  const isReceipt = data.type === 'receipt';
+  const printConfig = data.profile.print_config ?? DEFAULT_CLINIC_PRINT_CONFIG;
+  const headerColor = /^#[0-9a-fA-F]{6}$/.test(printConfig.header_color)
+    ? printConfig.header_color
+    : DEFAULT_CLINIC_PRINT_CONFIG.header_color;
+  const fontFamily = PRINT_FONT_FAMILIES.find((font) => font === printConfig.font_family)
+    ?? DEFAULT_CLINIC_PRINT_CONFIG.font_family;
+  const logoAlign = PRINT_LOGO_ALIGNMENTS.find((align) => align === printConfig.logo_align)
+    ?? DEFAULT_CLINIC_PRINT_CONFIG.logo_align;
+  const logoSize = PRINT_LOGO_SIZES.find((size) => size === printConfig.logo_size)
+    ?? DEFAULT_CLINIC_PRINT_CONFIG.logo_size;
+  const title = isReceipt
+    ? 'سند قبض'
+    : `فاتورة ${data.invoice.invoice_number ?? ''}`.trim();
+  const logo = data.profile.logo_url
+    ? `<img class="logo logo-${logoSize}" src="${escapeHtml(data.profile.logo_url)}" alt="شعار ${escapeHtml(data.clinicName ?? 'العيادة')}">`
+    : '';
+  const clinicDetails = [
+    printConfig.show_phone && data.profile.phone
+      ? `<span>هاتف: ${escapeHtml(data.profile.phone)}</span>`
+      : '',
+    printConfig.show_address && data.profile.address
+      ? `<span>${escapeHtml(data.profile.address)}</span>`
+      : '',
+    printConfig.tax_number?.trim()
+      ? `<span>الرقم الضريبي: ${escapeHtml(printConfig.tax_number.trim())}</span>`
+      : '',
+    printConfig.commercial_register?.trim()
+      ? `<span>السجل التجاري: ${escapeHtml(printConfig.commercial_register.trim())}</span>`
+      : '',
+  ].filter(Boolean).join('<span class="contact-separator">•</span>');
+  const header = `
+    <header class="clinic-header logo-align-${logoAlign}">
+      ${logo}
+      <div class="clinic-details">
+        <div class="clinic-name">${escapeHtml(data.clinicName ?? 'العيادة')}</div>
+        ${clinicDetails ? `<div class="clinic-contact">${clinicDetails}</div>` : ''}
+      </div>
+    </header>
+    <div class="header-rule"></div>`;
+
+  let body: string;
+  if (isReceipt) {
+    const payment = data.payment;
+    const date = payment.created_at ? new Date(payment.created_at).toLocaleDateString('ar') : '—';
+    const method = METHOD_AR[payment.method ?? ''] ?? payment.method ?? '—';
+    const remaining = data.remainingAmount;
+    body = `
+      <h1>${title}</h1>
+      <table class="details">
+        <tr><th>رقم السند</th><td>${escapeHtml(payment.receipt_number ?? '—')}</td></tr>
+        <tr><th>التاريخ</th><td>${escapeHtml(date)}</td></tr>
+        <tr><th>اسم المريض</th><td>${escapeHtml(data.patientName ?? '—')}</td></tr>
+        ${data.invoice ? `<tr><th>رقم الفاتورة</th><td>${escapeHtml(data.invoice.invoice_number ?? data.invoice.id.slice(0, 8))}</td></tr>` : ''}
+      </table>
+      <table class="payment">
+        <tr><th>المبلغ المدفوع</th><td class="amount">${Number(payment.amount ?? 0).toFixed(2)} ₪</td></tr>
+        <tr><th>طريقة الدفع</th><td>${escapeHtml(method)}</td></tr>
+        ${remaining !== null && remaining !== undefined
+          ? `<tr><th>المتبقي على الفاتورة</th><td>${remaining.toFixed(2)} ₪</td></tr>`
+          : ''}
+      </table>
+      <div class="signature"><span>توقيع المستلم</span><span class="signature-line"></span></div>`;
+  } else {
+    const invoice = data.invoice;
+    const total = Number(invoice.total_amount ?? invoice.total ?? invoice.total_due ?? 0);
+    const date = invoice.created_at ? new Date(invoice.created_at).toLocaleDateString('ar') : '—';
+    const status = invoiceStatusLabel(invoice.status);
+    const items = data.items ?? [];
+    const itemRows = items.map((item) => `
+      <tr>
+        <td>${escapeHtml(item.description ?? '—')}</td>
+        <td>${Number(item.quantity)}</td>
+        <td>${Number(item.unit_price).toFixed(2)}</td>
+        <td>${Number(item.line_total).toFixed(2)}</td>
+      </tr>`).join('');
+    body = `
+      <h1>${escapeHtml(title)}</h1>
+      <p class="subtitle">فاتورة خدمات — ضريبة حسب النافذ</p>
+      <table class="details">
+        <tr><th>المريض</th><td>${escapeHtml(data.patientName ?? '')}</td></tr>
+        <tr><th>رقم الفاتورة</th><td>${escapeHtml(invoice.invoice_number ?? invoice.id.slice(0, 8))}</td></tr>
+        <tr><th>التاريخ</th><td>${escapeHtml(date)}</td></tr>
+        <tr><th>الحالة</th><td>${escapeHtml(status)}</td></tr>
+      </table>
+      ${items.length
+        ? `<table class="items">
+            <thead><tr><th>الخدمة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+            <tbody>${itemRows}
+              <tr class="total-row"><td colspan="3">إجمالي المبلغ</td><td>${total.toFixed(2)} ₪</td></tr>
+            </tbody>
+          </table>`
+        : `<table class="items">
+            <tr><th>الخدمة</th><td>فاتورة خدمات العيادة (حسب السجل المالي)</td></tr>
+            <tr class="total-row"><th>إجمالي المبلغ</th><td>${total.toFixed(2)} ₪</td></tr>
+          </table>`}
+      `;
+  }
+
+  const footerText = typeof printConfig.footer_text === 'string'
+    ? printConfig.footer_text
+    : DEFAULT_CLINIC_PRINT_CONFIG.footer_text;
+  const footer = printConfig.show_footer
+    ? `<p class="footer">${escapeHtml(footerText)}</p>`
+    : '';
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Tajawal:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px; color: #172033; background: #fff; font-family: '${fontFamily}', Arial, sans-serif; }
+    .paper { max-width: 720px; margin: 0 auto; }
+    .clinic-header { min-height: 84px; display: flex; align-items: center; gap: 18px; }
+    .clinic-header.logo-align-left { flex-direction: row-reverse; }
+    .clinic-header.logo-align-center { flex-direction: column; justify-content: center; gap: 8px; padding: 8px 0; text-align: center; }
+    .logo { width: auto; object-fit: contain; }
+    .logo-small { max-width: 100px; max-height: 48px; }
+    .logo-medium { max-width: 130px; max-height: 72px; }
+    .logo-large { max-width: 180px; max-height: 96px; }
+    .clinic-details { flex: 1; }
+    .clinic-header.logo-align-center .clinic-details { flex: none; }
+    .clinic-name { color: ${headerColor}; font-size: 23px; font-weight: 700; }
+    .clinic-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 7px; color: #526078; font-size: 12px; }
+    .clinic-header.logo-align-center .clinic-contact { justify-content: center; }
+    .contact-separator { color: #a4aec0; }
+    .header-rule { height: 3px; margin: 14px 0 22px; background: ${headerColor}; border-radius: 2px; }
+    h1 { margin: 0 0 6px; color: ${headerColor}; font-size: 22px; }
+    .subtitle { margin: 0 0 16px; color: #64748b; font-size: 12px; }
+    table { width: 100%; margin-top: 12px; border-collapse: collapse; }
+    th, td { padding: 10px 12px; border: 1px solid ${headerColor}; text-align: right; font-size: 14px; }
+    th { width: 30%; background: #f1f5fb; font-weight: 600; }
+    .items thead th { background: #e8eef9; }
+    .total-row td, .total-row th { background: #f1f5fb; font-weight: 700; }
+    .amount { color: ${headerColor}; font-size: 18px; font-weight: 700; }
+    .signature { display: flex; align-items: end; gap: 16px; margin-top: 56px; font-size: 13px; }
+    .signature-line { width: 190px; border-bottom: 1px solid #738099; }
+    .footer { margin-top: 32px; color: #64748b; font-size: 11px; text-align: center; }
+    @media print {
+      body { padding: 0; }
+      .paper { max-width: none; }
+      tr, .clinic-header { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main class="paper">
+    ${header}
+    ${body}
+    ${footer}
+  </main>
+  <script>
+    window.onload = function () {
+      var images = Array.prototype.slice.call(document.images);
+      var assetsReady = images.map(function (image) {
+        if (image.complete) return Promise.resolve();
+        return new Promise(function (resolve) {
+          image.onload = resolve;
+          image.onerror = resolve;
+        });
+      });
+      if (document.fonts && document.fonts.ready) assetsReady.push(document.fonts.ready);
+      Promise.all(assetsReady).then(function () {
+        setTimeout(function () { window.print(); }, 250);
+      });
+    };
+  <\/script>
+</body>
+</html>`;
+}
 
 /** Strict UUID v4-shape guard — invoice ids must be UUIDs before hitting the RPC. */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -651,79 +861,93 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
     }
   };
 
-  const printInvoice = async (inv: InvoiceRow) => {
-    const total = Number(inv.total_amount ?? inv.total ?? inv.total_due ?? 0);
-    const date = inv.created_at ? new Date(inv.created_at).toLocaleDateString('ar') : '—';
-    const statusAr = invoiceStatusLabel(inv.status);
+  const openPrintWindow = () => {
+    const printWindow = window.open('', '_blank', 'width=760,height=800');
+    if (!printWindow) setActionError('تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.');
+    return printWindow;
+  };
 
-    // The printable invoice must list WHAT was billed. Old invoices were issued
-    // before line items existed, so a missing/empty items list falls back to the
-    // generic label instead of printing an empty table.
-    let items: InvoiceItemRow[] = [];
-    if (clinicId && inv.id) {
-      try {
+  const loadClinicPrintProfile = async (): Promise<ClinicPrintProfile> => {
+    if (!clinicId) throw new Error('تعذر تحديد العيادة الحالية');
+    const headers = await authHeaders();
+    const res = await fetch(`/api/clinic/print-profile?clinic_id=${encodeURIComponent(clinicId)}`, { headers });
+    const json = await res.json().catch(() => null) as
+      | { data?: ClinicPrintProfile; error?: string }
+      | null;
+    if (!res.ok || !json?.data) {
+      throw new Error(json?.error ?? 'تعذر تحميل بيانات ترويسة العيادة');
+    }
+    return json.data;
+  };
+
+  const writePrintDocument = (printWindow: Window, data: PrintDocumentData) => {
+    printWindow.document.open();
+    printWindow.document.write(buildPrintHtml(data));
+    printWindow.document.close();
+  };
+
+  const printInvoice = async (inv: InvoiceRow) => {
+    setActionError(null);
+    const printWindow = openPrintWindow();
+    if (!printWindow) return;
+    try {
+      const profile = await loadClinicPrintProfile();
+      let items: InvoiceItemRow[] = [];
+      if (clinicId && inv.id) {
         const headers = await authHeaders();
         const res = await fetch(`/api/clinic/accounting/invoices/${inv.id}?clinic_id=${clinicId}`, { headers });
-        if (res.ok) {
-          const json = await res.json();
-          items = (json.data?.items ?? []) as InvoiceItemRow[];
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          setActionError(json?.error ?? 'تعذر تحميل بنود الفاتورة؛ ستتم طباعة بياناتها الإجمالية فقط.');
+        } else {
+          items = (json?.data?.items ?? []) as InvoiceItemRow[];
         }
-      } catch {
-        items = [];
       }
+      writePrintDocument(printWindow, {
+        type: 'invoice',
+        clinicName,
+        profile,
+        patientName: patientName ?? null,
+        invoice: inv,
+        items,
+      });
+    } catch (err) {
+      printWindow.close();
+      setActionError(err instanceof Error ? err.message : 'تعذر تجهيز الفاتورة للطباعة');
     }
-    const hasItems = items.length > 0;
+  };
 
-    const w = window.open('', '_blank', 'width=760,height=800');
-    if (!w) return;
-    const title = `فاتورة ${inv.invoice_number ?? ''}`.trim();
-    w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${title}</title>
-<style>
-  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; }
-  body { max-width: 640px; margin: 24px auto; padding: 32px; color: #111; background: #fff; }
-  .brand { font-size: 20px; font-weight: 700; }
-  .muted { color: #666; font-size: 12px; }
-  .divider { border-top: 2px solid #111; margin: 14px 0; }
-  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  th, td { border: 1px solid #333; padding: 8px 10px; font-size: 14px; text-align: right; }
-  th { background: #f2f2f2; }
-  .total-row td { font-weight: 700; background: #f8f8f8; }
-  .stamp { margin-top: 28px; font-size: 14px; }
-  h1 { font-size: 18px; margin: 2px 0 0; }
-</style></head><body>
-  <div class="brand">${clinicName ?? 'العيادة'}</div>
-  <h1>${title}</h1>
-  <p class="muted">فاتورة خدمات — ضريبة حسب النافذ</p>
-  <div class="divider"></div>
-  <table>
-    <tr><th>المريض</th><td>${patientName ?? ''}</td></tr>
-    <tr><th>رقم الفاتورة</th><td>${inv.invoice_number ?? inv.id.slice(0, 8)}</td></tr>
-    <tr><th>التاريخ</th><td>${date}</td></tr>
-    <tr><th>الحالة</th><td>${statusAr}</td></tr>
-  </table>
-  ${hasItems
-    ? `<table>
-        <thead><tr><th>الخدمة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-        <tbody>
-          ${items.map((item) => `<tr>
-            <td>${escapeHtml(item.description ?? '—')}</td>
-            <td>${Number(item.quantity)}</td>
-            <td>${Number(item.unit_price).toFixed(2)}</td>
-            <td>${Number(item.line_total).toFixed(2)}</td>
-          </tr>`).join('')}
-          <tr class="total-row"><td colspan="3">إجمالي المبلغ</td><td>${total.toFixed(2)} ₪</td></tr>
-        </tbody>
-      </table>`
-    : `<table>
-        <tr><th>الخدمة</th><td>فاتورة خدمات العيادة (حسب السجل المالي)</td></tr>
-        <tr class="total-row"><th>إجمالي المبلغ</th><td>${total.toFixed(2)} ₪</td></tr>
-      </table>`}
-  <div class="stamp">
-    <p class="muted">تم الإصدار إلكترونياً من لوحة تحكم موظفة استقبال الأسنان الذكية.</p>
-  </div>
-  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };<\/script>
-</body></html>`);
-    w.document.close();
+  const printPaymentReceipt = async (payment: PaymentRow) => {
+    setActionError(null);
+    const printWindow = openPrintWindow();
+    if (!printWindow) return;
+    try {
+      const profile = await loadClinicPrintProfile();
+      const invoice = invoices.find((row) => row.id === payment.invoice_id);
+      let remainingAmount: number | null = null;
+      if (invoice) {
+        const invoiceTotal = Number(
+          invoice.total_amount ?? invoice.total ?? invoice.invoiced_total ?? invoice.total_due ?? 0
+        );
+        const paidTotal = payments
+          .filter((row) => row.invoice_id === invoice.id && !isVoidedStatus(row.status))
+          .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+        const remaining = invoice.balance_due ?? invoice.outstanding_amount;
+        remainingAmount = Math.max(0, Number(remaining ?? invoiceTotal - paidTotal));
+      }
+      writePrintDocument(printWindow, {
+        type: 'receipt',
+        clinicName,
+        profile,
+        patientName: patientName ?? null,
+        invoice,
+        payment,
+        remainingAmount,
+      });
+    } catch (err) {
+      printWindow.close();
+      setActionError(err instanceof Error ? err.message : 'تعذر تجهيز سند القبض للطباعة');
+    }
   };
 
   const invoiceTotal = useMemo(() => {
@@ -1114,13 +1338,22 @@ return (
                       {isVoided ? '—' : `+${Number(p.amount ?? 0).toFixed(2)}`}
                     </p>
                     {!isVoided && (
-                      <button
-                        type="button"
-                        onClick={() => openPaymentVoidDialog(p)}
-                        className="rounded-full bg-red-500/20 px-2.5 py-1 text-[10px] font-semibold text-red-300 transition hover:bg-red-500/30"
-                      >
-                        إلغاء دفعة
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void printPaymentReceipt(p)}
+                          className="rounded-full bg-blue-500/20 px-2.5 py-1 text-[10px] font-semibold text-blue-200 transition hover:bg-blue-500/30"
+                        >
+                          طباعة سند قبض
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openPaymentVoidDialog(p)}
+                          className="rounded-full bg-red-500/20 px-2.5 py-1 text-[10px] font-semibold text-red-300 transition hover:bg-red-500/30"
+                        >
+                          إلغاء دفعة
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>

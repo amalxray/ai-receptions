@@ -8,8 +8,8 @@
  *
  * Everything is keyed by clinic_id AFTER authorizeClinicRequest, so a user can
  * only ever read/write their own clinic's configuration (tenant isolation).
- * These settings strictly control PUBLIC PAge presentation, never booking
- * eligibility. No schema change: clinics.settings.public_profile (JSONB).
+ * Public-page settings use clinics.settings.public_profile; print settings use
+ * clinics.settings.print_config. Both are JSONB and require no schema change.
  */
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -21,7 +21,16 @@ import {
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { logEvent } from '@/lib/server/logging';
 import { writeAuditLog } from '@/lib/services/auditService';
-import { getPublicPageConfig, updatePublicPageConfig } from '@/lib/services/clinicPublicConfig';
+import {
+  getPublicPageConfig,
+  updateClinicPrintConfig,
+  updatePublicPageConfig,
+} from '@/lib/services/clinicPublicConfig';
+import {
+  PRINT_FONT_FAMILIES,
+  PRINT_LOGO_ALIGNMENTS,
+  PRINT_LOGO_SIZES,
+} from '@/lib/services/clinicPrintConfig';
 
 const SECTION_ORDER_KEYS = [
   'hero', 'about', 'services', 'clinic_services', 'providers', 'hours', 'offers', 'gallery',
@@ -99,6 +108,18 @@ const patchSchema = z.object({
       button_zoom: z.boolean().optional(),
     })
     .optional(),
+  print_config: z.object({
+    header_color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    font_family: z.enum(PRINT_FONT_FAMILIES),
+    show_phone: z.boolean(),
+    show_address: z.boolean(),
+    show_footer: z.boolean(),
+    footer_text: z.string(),
+    tax_number: z.string().optional(),
+    commercial_register: z.string().optional(),
+    logo_align: z.enum(PRINT_LOGO_ALIGNMENTS),
+    logo_size: z.enum(PRINT_LOGO_SIZES),
+  }).strict().optional(),
 });
 
 export async function GET(req: Request) {
@@ -143,17 +164,28 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const faq = parsed.data.faq?.map((item) => {
-      if (!item.question || !item.answer) throw new Error('Validated FAQ item is missing required text');
-      return { question: item.question, answer: item.answer };
-    });
-    const result = await updatePublicPageConfig(clinicId, { ...parsed.data, faq });
-    if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
+    const publicPagePatch = { ...parsed.data };
+    delete publicPagePatch.print_config;
+    if (Object.keys(publicPagePatch).length > 0) {
+      const faq = publicPagePatch.faq?.map((item) => {
+        if (!item.question || !item.answer) throw new Error('Validated FAQ item is missing required text');
+        return { question: item.question, answer: item.answer };
+      });
+      const result = await updatePublicPageConfig(clinicId, { ...publicPagePatch, faq });
+      if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
+    }
+
+    if (parsed.data.print_config) {
+      const result = await updateClinicPrintConfig(clinicId, parsed.data.print_config);
+      if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
+    }
 
     await writeAuditLog({
       clinicId,
       actorUserId: authorization.user?.id ?? null,
-      action: 'clinic.public_page.update',
+      action: parsed.data.print_config && Object.keys(publicPagePatch).length === 0
+        ? 'clinic.print_config.update'
+        : 'clinic.public_page.update',
       resourceType: 'clinic',
       resourceId: clinicId,
     });

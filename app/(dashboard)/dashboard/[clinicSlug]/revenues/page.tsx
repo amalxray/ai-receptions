@@ -238,6 +238,14 @@ export default function RevenuesPage() {
     <DashboardSection
       title="الإيرادات"
       subtitle="استعرض الفواتير الصادرة والمدفوعات المسجلة في العيادة."
+      action={clinicSlug ? (
+        <Link
+          href={`/dashboard/${encodeURIComponent(clinicSlug)}/public-page?tab=print`}
+          className="inline-flex items-center rounded-full border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
+        >
+          تخصيص المطبوعات
+        </Link>
+      ) : undefined}
     >
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2" role="tablist" aria-label="بيانات الإيرادات">

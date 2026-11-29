@@ -1,9 +1,10 @@
 /**
  * CLINIC PUBLIC PAGE OWNER EXPERIENCE — public page configuration service.
  *
- * The owner manages their clinic's public page WITHOUT a new table: every
- * setting lives in `clinics.settings.public_profile` (JSONB, additive — no
- * migration). Public visibility is STRICTLY SEPARATE from booking eligibility:
+ * The owner manages their clinic's public page WITHOUT a new table: page
+ * settings live in `clinics.settings.public_profile`, while print options live
+ * in `clinics.settings.print_config` (JSONB; no migration). Public visibility
+ * is STRICTLY SEPARATE from booking eligibility:
  * hiding a service/provider on the public page never removes its
  * clinic_services / provider_services rows or its booking logic.
  *
@@ -21,6 +22,11 @@ import { DEFAULT_GOOGLE_REVIEW_LABEL, resolveGoogleReviewSettings, supportsGoogl
 import type { ClinicTenantProvisioning } from '@/lib/services/clinicProvisioning';
 import { isSubdomainIn, readVercelProjectDomainNames } from '@/lib/vercel/subdomainReadiness';
 import { tenantPublicUrl } from '@/lib/vercel/tenantLinks';
+import {
+  isClinicPrintConfig,
+  readClinicPrintConfig,
+  type ClinicPrintConfig,
+} from '@/lib/services/clinicPrintConfig';
 
 export type PublicSectionKey =
   | 'hero'
@@ -316,6 +322,7 @@ export type PublicProfileSettings = {
 };
 
 export type PublicPageConfig = PublicProfileSettings & {
+  print_config: ClinicPrintConfig;
   slug: string;
   public_id: string | null;
   email?: string | null;
@@ -500,6 +507,7 @@ export async function getPublicPageConfig(clinicId: string): Promise<PublicPageC
 
   return {
     ...config,
+    print_config: readClinicPrintConfig(data.settings),
     ...googleReviewSettings,
     slug: data.slug,
     public_id: data.public_id ?? null,
@@ -669,5 +677,48 @@ export async function updatePublicPageConfig(
   }
 
   logEvent('public_config_saved', { clinic_id: clinicId });
+  return { ok: true };
+}
+
+/** Save print options at clinics.settings.print_config (separate from public_profile). */
+export async function updateClinicPrintConfig(
+  clinicId: string,
+  input: unknown
+): Promise<{ ok: boolean; message?: string }> {
+  if (!isClinicPrintConfig(input)) {
+    return { ok: false, message: 'Invalid print configuration' };
+  }
+
+  const { data: current, error: readError } = await supabaseAdmin
+    .from('clinics')
+    .select('settings')
+    .eq('id', clinicId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (readError || !current) {
+    logEvent('clinic_print_config_find_error', { clinicId, error: readError?.message ?? 'not found' }, 'error');
+    return { ok: false, message: 'Clinic not found' };
+  }
+
+  const settings = { ...(current.settings ?? {}) };
+  const existing = settings.print_config;
+  const existingConfig = existing && typeof existing === 'object' && !Array.isArray(existing)
+    ? existing as Record<string, unknown>
+    : {};
+  settings.print_config = { ...existingConfig, ...input };
+
+  const { data, error } = await supabaseAdmin
+    .from('clinics')
+    .update({ settings })
+    .eq('id', clinicId)
+    .is('deleted_at', null)
+    .select('id')
+    .maybeSingle();
+  if (error || !data) {
+    logEvent('clinic_print_config_save_error', { clinicId, error: error?.message ?? 'no row' }, 'error');
+    return { ok: false, message: 'Failed to save print configuration' };
+  }
+
+  logEvent('clinic_print_config_saved', { clinic_id: clinicId });
   return { ok: true };
 }
