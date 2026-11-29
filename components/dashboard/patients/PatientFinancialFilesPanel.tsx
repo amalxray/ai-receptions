@@ -14,6 +14,7 @@ import {
 } from '@/components/dashboard/patients/PatientMedicalFilesTab';
 import PatientPdfPreviewButton, { isPdfMedicalFile } from '@/components/dashboard/patients/PatientPdfPreviewButton';
 import {
+  DEFAULT_CLINIC_RECEIPT_LABELS,
   DEFAULT_CLINIC_PRINT_CONFIG,
   PRINT_FONT_FAMILIES,
   PRINT_LOGO_ALIGNMENTS,
@@ -183,6 +184,7 @@ function buildPrintHtml(data: PrintDocumentData): string {
     ?? DEFAULT_CLINIC_PRINT_CONFIG.logo_align;
   const logoSize = PRINT_LOGO_SIZES.find((size) => size === printConfig.logo_size)
     ?? DEFAULT_CLINIC_PRINT_CONFIG.logo_size;
+  const receiptLabels = { ...DEFAULT_CLINIC_RECEIPT_LABELS, ...printConfig.labels };
   const title = isReceipt
     ? 'سند قبض'
     : `فاتورة ${data.invoice.invoice_number ?? ''}`.trim();
@@ -237,14 +239,14 @@ function buildPrintHtml(data: PrintDocumentData): string {
       <h2 class="receipt-table-title">بيانات السند</h2>
       <table class="receipt-details">
         <tbody>
-          <tr><th>وصلني من السيد/ة</th><td>${escapeHtml(data.patientName ?? '—')}</td></tr>
-          <tr><th>وذلك عن</th><td>${escapeHtml(services)}</td></tr>
-          <tr class="receipt-amount-row"><th>مبلغ وقدره</th><td><span class="receipt-amount">${amount} ₪ — ${escapeHtml(method)}</span></td></tr>
-          <tr><th>التاريخ</th><td>${escapeHtml(date)}</td></tr>
-          <tr><th>رقم السند</th><td>${escapeHtml(payment.receipt_number ?? '—')}</td></tr>
-          <tr><th>رقم الفاتورة الأصلية</th><td>${escapeHtml(invoiceNumber)}</td></tr>
+          <tr><th>${escapeHtml(receiptLabels.name)}</th><td>${escapeHtml(data.patientName ?? '—')}</td></tr>
+          <tr><th>${escapeHtml(receiptLabels.service)}</th><td>${escapeHtml(services)}</td></tr>
+          <tr class="receipt-amount-row"><th>${escapeHtml(receiptLabels.amount)}</th><td><span class="receipt-amount">${amount} ₪ — ${escapeHtml(method)}</span></td></tr>
+          <tr><th>${escapeHtml(receiptLabels.date)}</th><td>${escapeHtml(date)}</td></tr>
+          <tr><th>${escapeHtml(receiptLabels.receipt_number)}</th><td>${escapeHtml(payment.receipt_number ?? '—')}</td></tr>
+          <tr><th>${escapeHtml(receiptLabels.invoice_number)}</th><td>${escapeHtml(invoiceNumber)}</td></tr>
           ${remaining !== null && Number.isFinite(remaining) && remaining > 0
-            ? `<tr><th>المتبقي</th><td>${remaining.toFixed(2)} ₪</td></tr>`
+            ? `<tr><th>${escapeHtml(receiptLabels.remaining)}</th><td>${remaining.toFixed(2)} ₪</td></tr>`
             : ''}
         </tbody>
       </table>
@@ -337,8 +339,10 @@ function buildPrintHtml(data: PrintDocumentData): string {
     h1 { margin: 0 0 6px; color: ${headerColor}; font-size: 22px; }
     .paper.receipt-paper { max-width: 800px; }
     .receipt-document { padding: 30px; border: 1px solid #d1d5db; border-radius: 8px; }
-    .receipt-clinic-header { display: flex; min-height: 80px; align-items: center; justify-content: center; }
-    .receipt-clinic-header .logo { max-width: 180px; max-height: 80px; }
+    .receipt-clinic-header { display: flex; align-items: flex-start; justify-content: center; }
+    .receipt-clinic-header .logo-small { max-width: 130px; max-height: 50px; }
+    .receipt-clinic-header .logo-medium { max-width: 180px; max-height: 80px; }
+    .receipt-clinic-header .logo-large { max-width: 240px; max-height: 120px; }
     .receipt-document .header-rule { height: 0; border-bottom: 2px solid ${headerColor}; background: transparent; border-radius: 0; }
     .receipt-title { margin: 20px 0; color: ${headerColor}; font-size: 24px; font-weight: 700; text-align: center; }
     .receipt-table-title { margin: 0; color: ${headerColor}; font-size: 15px; font-weight: 700; text-align: right; }

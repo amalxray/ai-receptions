@@ -119,6 +119,15 @@ const patchSchema = z.object({
     commercial_register: z.string().optional(),
     logo_align: z.enum(PRINT_LOGO_ALIGNMENTS),
     logo_size: z.enum(PRINT_LOGO_SIZES),
+    labels: z.object({
+      name: z.string().max(100).optional(),
+      service: z.string().max(100).optional(),
+      amount: z.string().max(100).optional(),
+      date: z.string().max(100).optional(),
+      receipt_number: z.string().max(100).optional(),
+      invoice_number: z.string().max(100).optional(),
+      remaining: z.string().max(100).optional(),
+    }).strict().optional(),
   }).strict().optional(),
 });
 

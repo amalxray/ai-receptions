@@ -41,6 +41,11 @@ const printConfig = {
   commercial_register: '67890',
   logo_align: 'center' as const,
   logo_size: 'large' as const,
+  labels: {
+    name: 'استلمت من',
+    service: 'وذلك عن',
+    amount: 'القيمة المدفوعة',
+  },
 };
 
 function patchRequest(printConfigValue: unknown) {
@@ -66,5 +71,13 @@ describe('PATCH /api/clinic/public-page print settings', () => {
 
     expect(response.status).toBe(200);
     expect(mocks.updateClinicPrintConfig).toHaveBeenCalledWith(CLINIC_ID, printConfig);
+  });
+
+  it('continues to accept older print configurations without custom labels', async () => {
+    const { labels: _labels, ...legacyConfig } = printConfig;
+    const response = await PATCH(patchRequest(legacyConfig));
+
+    expect(response.status).toBe(200);
+    expect(mocks.updateClinicPrintConfig).toHaveBeenCalledWith(CLINIC_ID, legacyConfig);
   });
 });

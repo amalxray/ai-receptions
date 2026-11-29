@@ -183,6 +183,7 @@ describe('clinic print configuration', () => {
         commercial_register: '67890',
         logo_align: 'center',
         logo_size: 'large',
+        labels: { name: 'استلمت من', amount: 'القيمة' },
       },
     })).toEqual({
       header_color: '#123abc',
@@ -195,6 +196,11 @@ describe('clinic print configuration', () => {
       commercial_register: '67890',
       logo_align: 'center',
       logo_size: 'large',
+      labels: {
+        ...DEFAULT_CLINIC_PRINT_CONFIG.labels,
+        name: 'استلمت من',
+        amount: 'القيمة',
+      },
     });
     expect(readClinicPrintConfig({
       print_config: { header_color: 'red', font_family: 'Comic Sans' },
@@ -224,6 +230,31 @@ describe('clinic print configuration', () => {
     expect(mockState.updateCall.settings.public_profile.logo).toBe('https://storage.example/logo.png');
     expect(mockState.updateCall.settings.other.keep).toBe(true);
     expect(mockState.eqCalls).toContain(`id:${CID}`);
+  });
+
+  it('merges partial receipt label updates with saved labels', async () => {
+    mockState.row = {
+      id: CID,
+      settings: {
+        print_config: {
+          ...DEFAULT_CLINIC_PRINT_CONFIG,
+          labels: { name: 'الاسم السابق', service: 'الخدمة السابقة' },
+        },
+      },
+    };
+    const printConfig = {
+      ...DEFAULT_CLINIC_PRINT_CONFIG,
+      labels: { name: 'وصلني من' },
+    };
+
+    const result = await updateClinicPrintConfig(CID, printConfig);
+
+    expect(result.ok).toBe(true);
+    expect(mockState.updateCall.settings.print_config.labels).toEqual({
+      ...DEFAULT_CLINIC_PRINT_CONFIG.labels,
+      name: 'وصلني من',
+      service: 'الخدمة السابقة',
+    });
   });
 
   it('rejects invalid print settings without writing', async () => {
