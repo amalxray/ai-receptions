@@ -4,13 +4,14 @@ import React from 'react';
 
 import { useRef } from 'react';
 
-export type PublicPageTabKey = 'identity' | 'appearance' | 'content' | 'share';
+export type PublicPageTabKey = 'identity' | 'appearance' | 'content' | 'share' | 'print';
 
 const TABS: { key: PublicPageTabKey; label: string }[] = [
   { key: 'identity', label: 'الهوية' },
   { key: 'appearance', label: 'المظهر' },
   { key: 'content', label: 'المحتوى' },
   { key: 'share', label: 'المشاركة' },
+  { key: 'print', label: 'المطبوعات' },
 ];
 
 export function Tabs({ active, onChange }: { active: PublicPageTabKey; onChange: (t: PublicPageTabKey) => void }) {
@@ -28,7 +29,7 @@ export function Tabs({ active, onChange }: { active: PublicPageTabKey; onChange:
   }
 
   return (
-    <div ref={listRef} role="tablist" aria-label="أقسام الصفحة العامة"
+    <div ref={listRef} role="tablist" aria-label="إعدادات العيادة"
       onKeyDown={onKeyDown}
       className="flex flex-wrap gap-1 rounded-2xl border border-slate-800 bg-slate-900/70 p-1.5">
       {TABS.map((tab) => {

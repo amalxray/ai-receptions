@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import Link from 'next/link';
 import DashboardSection from '@/components/dashboard/DashboardSection';
 import { useClinicContext } from '@/lib/useClinicContext';
 
@@ -57,7 +58,7 @@ function Field({
 }
 
 export default function MarketingAgentPage() {
-  const { clinicId, authHeaders, loading: clinicLoading, error: clinicError } = useClinicContext();
+  const { clinicId, clinicSlug, authHeaders, loading: clinicLoading, error: clinicError } = useClinicContext();
   const [activeTab, setActiveTab] = useState<MarketingAction>('linkedin');
   const [topic, setTopic] = useState('');
   const [audience, setAudience] = useState('أطباء الأسنان');
@@ -160,6 +161,14 @@ export default function MarketingAgentPage() {
       <DashboardSection
         title="خبير التسويق والمحتوى"
         subtitle="أنشئ مسودات تسويقية عربية بمساعدة موظف Dentairec الرقمي."
+        action={clinicSlug ? (
+          <Link
+            href={`/dashboard/${encodeURIComponent(clinicSlug)}/public-page?tab=print`}
+            className="inline-flex items-center rounded-full border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
+          >
+            تخصيص المطبوعات
+          </Link>
+        ) : undefined}
       >
         {clinicLoading ? (
           <p className="text-sm text-slate-400">جارٍ تحميل بيانات العيادة...</p>

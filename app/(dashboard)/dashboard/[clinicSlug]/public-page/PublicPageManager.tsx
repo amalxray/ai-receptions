@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useSupabaseConfig } from '@/lib/useSupabaseConfig';
 import { useClinicContext } from '@/lib/useClinicContext';
 import Skeleton from '@/components/ui/Skeleton';
@@ -10,8 +11,13 @@ import ShareTab from '@/components/dashboard/public-page/ShareTab';
 import IdentityTab from '@/components/dashboard/public-page/IdentityTab';
 import AppearanceTab from '@/components/dashboard/public-page/AppearanceTab';
 import ContentTab from '@/components/dashboard/public-page/ContentTab';
+import PrintSettingsTab from '@/components/dashboard/public-page/PrintSettingsTab';
 import { SOCIAL_FIELD_KEYS, validatePublicContactValue } from '@/components/dashboard/public-page/SocialContactForm';
 import type { InfoFormState, PageConfig, PublicContactField, UpdatePatch } from '@/components/dashboard/public-page/shared/types';
+import {
+  DEFAULT_CLINIC_PRINT_CONFIG,
+  type ClinicPrintConfig,
+} from '@/lib/services/clinicPrintConfig';
 
 const INFO_INIT: InfoFormState = {
   description: '', tagline: '', about: '', cover_url: '', logo: '',
@@ -22,6 +28,7 @@ const CONTACT_INIT: Record<PublicContactField, string> = {
 };
 
 export default function PublicPageManager() {
+  const searchParams = useSearchParams();
   const { isConfigured, checkFailed } = useSupabaseConfig();
   const { clinicId, authHeaders, loading: clinicLoading, error: clinicError } = useClinicContext();
   const [config, setConfig] = useState<PageConfig | null>(null);
@@ -30,9 +37,16 @@ export default function PublicPageManager() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [provisioning, setProvisioning] = useState(false);
-  const [tab, setTab] = useState<PublicPageTabKey>('identity');
+  const [tab, setTab] = useState<PublicPageTabKey>(() =>
+    searchParams.get('tab') === 'print' ? 'print' : 'identity'
+  );
   const [infoForm, setInfoForm] = useState<InfoFormState>(INFO_INIT);
   const [contactForm, setContactForm] = useState(CONTACT_INIT);
+  const [printForm, setPrintForm] = useState<ClinicPrintConfig>(DEFAULT_CLINIC_PRINT_CONFIG);
+
+  useEffect(() => {
+    if (searchParams.get('tab') === 'print') setTab('print');
+  }, [searchParams]);
 
   const load = useCallback(async () => {
     if (!clinicId) {
@@ -54,6 +68,7 @@ export default function PublicPageManager() {
       }
       const { data } = (await res.json()) as { data: PageConfig };
       setConfig(data);
+      setPrintForm(data.print_config ?? DEFAULT_CLINIC_PRINT_CONFIG);
       setInfoForm({
         description: data.description ?? '', tagline: data.tagline ?? '', about: data.about ?? '',
         cover_url: data.cover_url ?? '', logo: data.logo ?? '',
@@ -114,6 +129,10 @@ export default function PublicPageManager() {
     }, 'تم حفظ الهوية بنجاح').then((saved) => {
       if (saved) void load();
     });
+  };
+
+  const savePrintSettings = () => {
+    void update({ print_config: printForm }, 'تم حفظ إعدادات المطبوعات');
   };
 
   const saveSocialLinks = () => {
@@ -247,6 +266,14 @@ export default function PublicPageManager() {
           <ContentTab config={config} form={contactForm} setForm={setContactForm} update={update}
             saving={saving} onSaveSocialLinks={saveSocialLinks}
             toggleSection={toggleSection} toggleService={toggleService} toggleProvider={toggleProvider} />
+        )}
+        {tab === 'print' && (
+          <PrintSettingsTab
+            value={printForm}
+            saving={saving}
+            onChange={setPrintForm}
+            onSave={savePrintSettings}
+          />
         )}
       </div>
     </div>

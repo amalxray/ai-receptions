@@ -2,8 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   defaultPublicPageSections,
   readPublicProfile,
+  updateClinicPrintConfig,
   updatePublicPageConfig,
 } from '@/lib/services/clinicPublicConfig';
+import {
+  DEFAULT_CLINIC_PRINT_CONFIG,
+  isClinicPrintConfig,
+  readClinicPrintConfig,
+} from '@/lib/services/clinicPrintConfig';
 import { revalidatePath } from 'next/cache';
 import { resolveGoogleReviewSettings } from '@/lib/services/googleReviewSettings';
 
@@ -151,6 +157,82 @@ describe('readPublicProfile — defaults + stored values', () => {
     }, 'dental_lab', 'dental-lab');
     expect(config.google_review_enabled).toBe(false);
     expect(config.google_review_url).toBeUndefined();
+  });
+});
+
+describe('clinic print configuration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockState.error = null;
+    mockState.eqCalls = [];
+    mockState.updateCall = null;
+    mockState.row = null;
+  });
+
+  it('uses safe defaults and accepts only supported settings', () => {
+    expect(readClinicPrintConfig({})).toEqual(DEFAULT_CLINIC_PRINT_CONFIG);
+    expect(readClinicPrintConfig({
+      print_config: {
+        header_color: '#123abc',
+        font_family: 'Cairo',
+        show_phone: false,
+        show_address: true,
+        show_footer: false,
+        footer_text: 'شكراً لزيارتكم',
+        tax_number: '12345',
+        commercial_register: '67890',
+        logo_align: 'center',
+        logo_size: 'large',
+      },
+    })).toEqual({
+      header_color: '#123abc',
+      font_family: 'Cairo',
+      show_phone: false,
+      show_address: true,
+      show_footer: false,
+      footer_text: 'شكراً لزيارتكم',
+      tax_number: '12345',
+      commercial_register: '67890',
+      logo_align: 'center',
+      logo_size: 'large',
+    });
+    expect(readClinicPrintConfig({
+      print_config: { header_color: 'red', font_family: 'Comic Sans' },
+    })).toEqual(DEFAULT_CLINIC_PRINT_CONFIG);
+    expect(isClinicPrintConfig(DEFAULT_CLINIC_PRINT_CONFIG)).toBe(true);
+    expect(isClinicPrintConfig({
+      ...DEFAULT_CLINIC_PRINT_CONFIG,
+      logo_align: 'invalid',
+    })).toBe(false);
+  });
+
+  it('saves print settings at the root and preserves other clinic settings', async () => {
+    mockState.row = {
+      id: CID,
+      settings: { public_profile: { logo: 'https://storage.example/logo.png' }, other: { keep: true } },
+    };
+    const printConfig = {
+      ...DEFAULT_CLINIC_PRINT_CONFIG,
+      header_color: '#123abc',
+      font_family: 'Cairo' as const,
+    };
+
+    const result = await updateClinicPrintConfig(CID, printConfig);
+
+    expect(result.ok).toBe(true);
+    expect(mockState.updateCall.settings.print_config).toEqual(printConfig);
+    expect(mockState.updateCall.settings.public_profile.logo).toBe('https://storage.example/logo.png');
+    expect(mockState.updateCall.settings.other.keep).toBe(true);
+    expect(mockState.eqCalls).toContain(`id:${CID}`);
+  });
+
+  it('rejects invalid print settings without writing', async () => {
+    mockState.row = { id: CID, settings: {} };
+
+    const result = await updateClinicPrintConfig(CID, { header_color: 'red' });
+
+    expect(result.ok).toBe(false);
+    expect(mockState.updateCall).toBeNull();
   });
 });
 

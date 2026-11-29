@@ -1,5 +1,7 @@
 /** Shared domain types for the public-page dashboard (moved verbatim). */
 
+import type { ClinicPrintConfig } from '@/lib/services/clinicPrintConfig';
+
 export type PublicServiceItem = { id: string; name: string };
 export type PublicProviderItem = { id: string; name: string; title: string | null; specialty: string | null };
 
@@ -37,6 +39,7 @@ export type PageConfig = {
   about?: string;
   cover_url?: string;
   logo?: string;
+  print_config?: ClinicPrintConfig;
   show_phone: boolean;
   show_prices: boolean;
   show_providers: boolean;
