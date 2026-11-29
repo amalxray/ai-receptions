@@ -63,6 +63,7 @@ type InvoiceRow = {
   paid_total?: number;
   balance_due?: number;
   paid_amount?: number;
+  description?: string | null;
   status?: string;
   created_at?: string | null;
 };
@@ -116,6 +117,7 @@ type PrintDocumentData =
   | (PrintDocumentBase & {
       type: 'receipt';
       invoice?: InvoiceRow;
+      items: InvoiceItemRow[];
       payment: PaymentRow;
       remainingAmount: number | null;
     });
@@ -210,29 +212,49 @@ function buildPrintHtml(data: PrintDocumentData): string {
       </div>
     </header>
     <div class="header-rule"></div>`;
+  const receiptHeader = `
+    <header class="receipt-clinic-header">${logo}</header>
+    <div class="header-rule"></div>`;
 
   let body: string;
   if (isReceipt) {
     const payment = data.payment;
-    const date = payment.created_at ? new Date(payment.created_at).toLocaleDateString('ar') : '—';
+    const date = payment.created_at ? new Date(payment.created_at).toLocaleDateString('en-GB') : '—';
     const method = METHOD_AR[payment.method ?? ''] ?? payment.method ?? '—';
+    const amount = Number(payment.amount ?? 0).toFixed(2);
     const remaining = data.remainingAmount;
+    const services = data.items
+      .map((item) => item.description?.trim())
+      .filter((description): description is string => Boolean(description))
+      .join('، ')
+      || data.invoice?.description?.trim()
+      || (data.invoice ? `خدمات الفاتورة رقم ${data.invoice.invoice_number ?? data.invoice.id.slice(0, 8)}` : 'خدمات العيادة');
+    const invoiceNumber = data.invoice
+      ? data.invoice.invoice_number ?? data.invoice.id.slice(0, 8)
+      : '—';
     body = `
-      <h1>${title}</h1>
-      <table class="details">
-        <tr><th>رقم السند</th><td>${escapeHtml(payment.receipt_number ?? '—')}</td></tr>
-        <tr><th>التاريخ</th><td>${escapeHtml(date)}</td></tr>
-        <tr><th>اسم المريض</th><td>${escapeHtml(data.patientName ?? '—')}</td></tr>
-        ${data.invoice ? `<tr><th>رقم الفاتورة</th><td>${escapeHtml(data.invoice.invoice_number ?? data.invoice.id.slice(0, 8))}</td></tr>` : ''}
+      <h1 class="receipt-title">${title}</h1>
+      <h2 class="receipt-table-title">بيانات السند</h2>
+      <table class="receipt-details">
+        <tbody>
+          <tr><th>وصلني من السيد/ة</th><td>${escapeHtml(data.patientName ?? '—')}</td></tr>
+          <tr><th>وذلك عن</th><td>${escapeHtml(services)}</td></tr>
+          <tr class="receipt-amount-row"><th>مبلغ وقدره</th><td><span class="receipt-amount">${amount} ₪ — ${escapeHtml(method)}</span></td></tr>
+          <tr><th>التاريخ</th><td>${escapeHtml(date)}</td></tr>
+          <tr><th>رقم السند</th><td>${escapeHtml(payment.receipt_number ?? '—')}</td></tr>
+          <tr><th>رقم الفاتورة الأصلية</th><td>${escapeHtml(invoiceNumber)}</td></tr>
+          ${remaining !== null && Number.isFinite(remaining) && remaining > 0
+            ? `<tr><th>المتبقي</th><td>${remaining.toFixed(2)} ₪</td></tr>`
+            : ''}
+        </tbody>
       </table>
-      <table class="payment">
-        <tr><th>المبلغ المدفوع</th><td class="amount">${Number(payment.amount ?? 0).toFixed(2)} ₪</td></tr>
-        <tr><th>طريقة الدفع</th><td>${escapeHtml(method)}</td></tr>
-        ${remaining !== null && remaining !== undefined
-          ? `<tr><th>المتبقي على الفاتورة</th><td>${remaining.toFixed(2)} ₪</td></tr>`
-          : ''}
-      </table>
-      <div class="signature"><span>توقيع المستلم</span><span class="signature-line"></span></div>`;
+      <div class="receipt-signature-rule"></div>
+      <div class="receipt-signatures">
+        <div class="clinic-signature">
+          <div class="stamp-space"></div>
+          <span class="signature-label">توقيع/ختم العيادة</span>
+        </div>
+      </div>`;
   } else {
     const invoice = data.invoice;
     const total = Number(invoice.total_amount ?? invoice.total ?? invoice.total_due ?? 0);
@@ -269,12 +291,22 @@ function buildPrintHtml(data: PrintDocumentData): string {
       `;
   }
 
-  const footerText = typeof printConfig.footer_text === 'string'
-    ? printConfig.footer_text
-    : DEFAULT_CLINIC_PRINT_CONFIG.footer_text;
+  const issuerDetails = [
+    data.clinicName?.trim(),
+    printConfig.show_phone ? data.profile.phone?.trim() : null,
+  ].filter(Boolean).join(' — ');
+  const receiptFooterText = `صادر عن: ${issuerDetails || 'العيادة'}`;
+  const footerText = isReceipt
+    ? receiptFooterText
+    : typeof printConfig.footer_text === 'string'
+      ? printConfig.footer_text
+      : DEFAULT_CLINIC_PRINT_CONFIG.footer_text;
   const footer = printConfig.show_footer
     ? `<p class="footer">${escapeHtml(footerText)}</p>`
     : '';
+  const printContent = isReceipt
+    ? `<div class="receipt-document">${receiptHeader}${body}${footer}</div>`
+    : `${header}${body}${footer}`;
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -303,6 +335,24 @@ function buildPrintHtml(data: PrintDocumentData): string {
     .contact-separator { color: #a4aec0; }
     .header-rule { height: 3px; margin: 14px 0 22px; background: ${headerColor}; border-radius: 2px; }
     h1 { margin: 0 0 6px; color: ${headerColor}; font-size: 22px; }
+    .paper.receipt-paper { max-width: 800px; }
+    .receipt-document { padding: 30px; border: 1px solid #d1d5db; border-radius: 8px; }
+    .receipt-clinic-header { display: flex; min-height: 80px; align-items: center; justify-content: center; }
+    .receipt-clinic-header .logo { max-width: 180px; max-height: 80px; }
+    .receipt-document .header-rule { height: 0; border-bottom: 2px solid ${headerColor}; background: transparent; border-radius: 0; }
+    .receipt-title { margin: 20px 0; color: ${headerColor}; font-size: 24px; font-weight: 700; text-align: center; }
+    .receipt-table-title { margin: 0; color: ${headerColor}; font-size: 15px; font-weight: 700; text-align: right; }
+    .receipt-details { width: 100%; margin: 20px 0; border-collapse: collapse; }
+    .receipt-details th, .receipt-details td { padding: 10px 15px; border: 0; border-bottom: 1px solid #e5e7eb; font-size: 15px; text-align: right; }
+    .receipt-details th { width: 35%; background-color: #f3f4f6; color: ${headerColor}; font-weight: 700; }
+    .receipt-details td { width: 65%; background: #fff; }
+    .receipt-details .receipt-amount-row th, .receipt-details .receipt-amount-row td { background: #fef9c3; }
+    .receipt-amount { color: ${headerColor}; font-size: 18px; font-weight: 700; }
+    .receipt-signature-rule { margin-top: 24px; border-top: 1px solid #e5e7eb; }
+    .receipt-signatures { display: flex; justify-content: center; margin-top: 20px; }
+    .clinic-signature { width: 260px; text-align: center; }
+    .stamp-space { min-height: 60px; border-bottom: 1px solid #738099; }
+    .signature-label { display: block; margin-top: 8px; font-size: 13px; }
     .subtitle { margin: 0 0 16px; color: #64748b; font-size: 12px; }
     table { width: 100%; margin-top: 12px; border-collapse: collapse; }
     th, td { padding: 10px 12px; border: 1px solid ${headerColor}; text-align: right; font-size: 14px; }
@@ -313,6 +363,7 @@ function buildPrintHtml(data: PrintDocumentData): string {
     .signature { display: flex; align-items: end; gap: 16px; margin-top: 56px; font-size: 13px; }
     .signature-line { width: 190px; border-bottom: 1px solid #738099; }
     .footer { margin-top: 32px; color: #64748b; font-size: 11px; text-align: center; }
+    .receipt-document .footer { margin-top: 24px; font-size: 12px; }
     @media print {
       body { padding: 0; }
       .paper { max-width: none; }
@@ -321,10 +372,8 @@ function buildPrintHtml(data: PrintDocumentData): string {
   </style>
 </head>
 <body>
-  <main class="paper">
-    ${header}
-    ${body}
-    ${footer}
+  <main class="paper${isReceipt ? ' receipt-paper' : ''}">
+    ${printContent}
   </main>
   <script>
     window.onload = function () {
@@ -926,7 +975,26 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
     if (!printWindow) return;
     try {
       const profile = await loadClinicPrintProfile();
-      const invoice = invoices.find((row) => row.id === payment.invoice_id);
+      let invoice = invoices.find((row) => row.id === payment.invoice_id);
+      let items: InvoiceItemRow[] = [];
+      if (payment.invoice_id && clinicId) {
+        try {
+          const headers = await authHeaders();
+          const res = await fetch(
+            `/api/clinic/accounting/invoices/${encodeURIComponent(payment.invoice_id)}?clinic_id=${encodeURIComponent(clinicId)}`,
+            { headers },
+          );
+          const json = await res.json().catch(() => null);
+          if (res.ok && json?.data) {
+            invoice = invoice ?? json.data as InvoiceRow;
+            items = Array.isArray(json.data.items) ? json.data.items as InvoiceItemRow[] : [];
+          } else {
+            setActionError(json?.error ?? 'تعذر تحميل خدمات الفاتورة؛ سيظهر وصفها العام في السند.');
+          }
+        } catch {
+          setActionError('تعذر تحميل خدمات الفاتورة؛ سيظهر وصفها العام في السند.');
+        }
+      }
       let remainingAmount: number | null = null;
       if (invoice) {
         const invoiceTotal = Number(
@@ -944,6 +1012,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
         profile,
         patientName: patientName ?? null,
         invoice,
+        items,
         payment,
         remainingAmount,
       });
