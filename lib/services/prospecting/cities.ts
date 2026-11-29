@@ -70,6 +70,202 @@ export const COUNTRY_CITIES = {
       { ar: 'أم القيوين', en: 'Umm Al Quwain' },
     ],
   },
+  EG: {
+    name_ar: 'مصر',
+    name_en: 'Egypt',
+    cities: [
+      { ar: 'القاهرة', en: 'Cairo' },
+      { ar: 'الإسكندرية', en: 'Alexandria' },
+      { ar: 'الجيزة', en: 'Giza' },
+      { ar: 'المنصورة', en: 'Mansoura' },
+      { ar: 'طنطا', en: 'Tanta' },
+      { ar: 'أسيوط', en: 'Asyut' },
+      { ar: 'الأقصر', en: 'Luxor' },
+      { ar: 'بورسعيد', en: 'Port Said' },
+      { ar: 'السويس', en: 'Suez' },
+    ],
+  },
+  IQ: {
+    name_ar: 'العراق',
+    name_en: 'Iraq',
+    cities: [
+      { ar: 'بغداد', en: 'Baghdad' },
+      { ar: 'البصرة', en: 'Basra' },
+      { ar: 'الموصل', en: 'Mosul' },
+      { ar: 'أربيل', en: 'Erbil' },
+      { ar: 'النجف', en: 'Najaf' },
+      { ar: 'كربلاء', en: 'Karbala' },
+    ],
+  },
+  SY: {
+    name_ar: 'سوريا',
+    name_en: 'Syria',
+    cities: [
+      { ar: 'دمشق', en: 'Damascus' },
+      { ar: 'حلب', en: 'Aleppo' },
+      { ar: 'حمص', en: 'Homs' },
+      { ar: 'حماة', en: 'Hama' },
+      { ar: 'اللاذقية', en: 'Latakia' },
+      { ar: 'طرطوس', en: 'Tartus' },
+    ],
+  },
+  LB: {
+    name_ar: 'لبنان',
+    name_en: 'Lebanon',
+    cities: [
+      { ar: 'بيروت', en: 'Beirut' },
+      { ar: 'طرابلس', en: 'Tripoli' },
+      { ar: 'صيدا', en: 'Sidon' },
+      { ar: 'زحلة', en: 'Zahle' },
+      { ar: 'صور', en: 'Tyre' },
+    ],
+  },
+  LY: {
+    name_ar: 'ليبيا',
+    name_en: 'Libya',
+    cities: [
+      { ar: 'طرابلس', en: 'Tripoli' },
+      { ar: 'بنغازي', en: 'Benghazi' },
+      { ar: 'مصراتة', en: 'Misrata' },
+      { ar: 'سبها', en: 'Sabha' },
+      { ar: 'البيضاء', en: 'Al Bayda' },
+    ],
+  },
+  TN: {
+    name_ar: 'تونس',
+    name_en: 'Tunisia',
+    cities: [
+      { ar: 'تونس', en: 'Tunis' },
+      { ar: 'صفاقس', en: 'Sfax' },
+      { ar: 'سوسة', en: 'Sousse' },
+      { ar: 'القيروان', en: 'Kairouan' },
+      { ar: 'قابس', en: 'Gabes' },
+    ],
+  },
+  DZ: {
+    name_ar: 'الجزائر',
+    name_en: 'Algeria',
+    cities: [
+      { ar: 'الجزائر', en: 'Algiers' },
+      { ar: 'وهران', en: 'Oran' },
+      { ar: 'قسنطينة', en: 'Constantine' },
+      { ar: 'عنابة', en: 'Annaba' },
+      { ar: 'البليدة', en: 'Blida' },
+      { ar: 'تلمسان', en: 'Tlemcen' },
+    ],
+  },
+  MA: {
+    name_ar: 'المغرب',
+    name_en: 'Morocco',
+    cities: [
+      { ar: 'الدار البيضاء', en: 'Casablanca' },
+      { ar: 'الرباط', en: 'Rabat' },
+      { ar: 'مراكش', en: 'Marrakech' },
+      { ar: 'فاس', en: 'Fes' },
+      { ar: 'طنجة', en: 'Tangier' },
+      { ar: 'أكادير', en: 'Agadir' },
+    ],
+  },
+  SD: {
+    name_ar: 'السودان',
+    name_en: 'Sudan',
+    cities: [
+      { ar: 'الخرطوم', en: 'Khartoum' },
+      { ar: 'أم درمان', en: 'Omdurman' },
+      { ar: 'بورتسودان', en: 'Port Sudan' },
+      { ar: 'ود مدني', en: 'Wad Madani' },
+      { ar: 'كسلا', en: 'Kassala' },
+    ],
+  },
+  YE: {
+    name_ar: 'اليمن',
+    name_en: 'Yemen',
+    cities: [
+      { ar: 'صنعاء', en: "Sana'a" },
+      { ar: 'عدن', en: 'Aden' },
+      { ar: 'تعز', en: 'Taiz' },
+      { ar: 'إب', en: 'Ibb' },
+      { ar: 'المكلا', en: 'Mukalla' },
+    ],
+  },
+  KW: {
+    name_ar: 'الكويت',
+    name_en: 'Kuwait',
+    cities: [
+      { ar: 'مدينة الكويت', en: 'Kuwait City' },
+      { ar: 'حولي', en: 'Hawalli' },
+      { ar: 'السالمية', en: 'Salmiya' },
+      { ar: 'الجهراء', en: 'Al Jahra' },
+    ],
+  },
+  QA: {
+    name_ar: 'قطر',
+    name_en: 'Qatar',
+    cities: [
+      { ar: 'الدوحة', en: 'Doha' },
+      { ar: 'الريان', en: 'Al Rayyan' },
+      { ar: 'الوكرة', en: 'Al Wakrah' },
+      { ar: 'الخور', en: 'Al Khor' },
+    ],
+  },
+  BH: {
+    name_ar: 'البحرين',
+    name_en: 'Bahrain',
+    cities: [
+      { ar: 'المنامة', en: 'Manama' },
+      { ar: 'الرفاع', en: 'Riffa' },
+      { ar: 'المحرق', en: 'Muharraq' },
+      { ar: 'مدينة حمد', en: 'Hamad Town' },
+    ],
+  },
+  OM: {
+    name_ar: 'عمان',
+    name_en: 'Oman',
+    cities: [
+      { ar: 'مسقط', en: 'Muscat' },
+      { ar: 'صلالة', en: 'Salalah' },
+      { ar: 'صحار', en: 'Sohar' },
+      { ar: 'نزوى', en: 'Nizwa' },
+    ],
+  },
+  MR: {
+    name_ar: 'موريتانيا',
+    name_en: 'Mauritania',
+    cities: [
+      { ar: 'نواكشوط', en: 'Nouakchott' },
+      { ar: 'نواذيبو', en: 'Nouadhibou' },
+      { ar: 'كيفه', en: 'Kiffa' },
+      { ar: 'روصو', en: 'Rosso' },
+    ],
+  },
+  SO: {
+    name_ar: 'الصومال',
+    name_en: 'Somalia',
+    cities: [
+      { ar: 'مقديشو', en: 'Mogadishu' },
+      { ar: 'هرجيسا', en: 'Hargeisa' },
+      { ar: 'كسمايو', en: 'Kismayo' },
+      { ar: 'بوصاصو', en: 'Bosaso' },
+    ],
+  },
+  DJ: {
+    name_ar: 'جيبوتي',
+    name_en: 'Djibouti',
+    cities: [
+      { ar: 'مدينة جيبوتي', en: 'Djibouti City' },
+      { ar: 'علي صبيح', en: 'Ali Sabieh' },
+      { ar: 'تاجورة', en: 'Tadjoura' },
+    ],
+  },
+  KM: {
+    name_ar: 'جزر القمر',
+    name_en: 'Comoros',
+    cities: [
+      { ar: 'موروني', en: 'Moroni' },
+      { ar: 'موتسامودو', en: 'Mutsamudu' },
+      { ar: 'فومبوني', en: 'Fomboni' },
+    ],
+  },
 } as const;
 
 export type ProspectingCountry = keyof typeof COUNTRY_CITIES;
