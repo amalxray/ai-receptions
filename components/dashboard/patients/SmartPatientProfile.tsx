@@ -264,17 +264,17 @@ export default function SmartPatientProfile({
   const genderLabel = locale === 'en' ? genderKey ? t(`patientRecord.${genderKey}`) : t('patientRecord.unknown') : patientGenderLabel(normalizedGender);
   // user data: status/source are legacy persisted enum values translated for display.
   const patientStatus = locale === 'en'
-    ? patient.status === 'نشط' || patient.status === 'active' ? t('smartPatient.active')
+    ? patient.status === 'نشط' || patient.status === 'active' ? t('patientsPage.active')
       : patient.status === 'جديد' || patient.status === 'new' ? t('patientsPage.new')
         : patient.status === 'قيد المتابعة' || patient.status === 'in_follow_up' ? t('patientsPage.inFollowUp')
           : patient.status === 'مؤكد' || patient.status === 'confirmed' ? t('patientsPage.confirmed')
-            : patient.status ?? t('smartPatient.active')
+            : patient.status ?? t('patientsPage.active')
     : patient.status || 'نشط';
   const patientSource = locale === 'en'
-    ? patient.source === 'موقع الويب' || patient.source === 'website' ? t('smartPatient.website')
+    ? patient.source === 'موقع الويب' || patient.source === 'website' ? t('patientRecord.website')
       : patient.source === 'الهاتف' || patient.source === 'phone' ? t('patientsPage.phoneSource')
         : patient.source === 'الحضور' || patient.source === 'walk_in' ? t('patientsPage.walkIn')
-          : patient.source ?? t('smartPatient.website')
+          : patient.source ?? t('patientRecord.website')
     : patient.source || 'موقع الويب';
 
   // N27 — the treatment plan is metadata-owned (the page owns `metadata.sessions`),
@@ -293,7 +293,7 @@ export default function SmartPatientProfile({
     const text = noteDraft.trim();
     if (!text) return;
     if (!onSaveQuickNote) {
-      setNoteError(t('smartPatient.saveNoteUnavailable'));
+      setNoteError(t('patientRecord.saveNoteUnavailable'));
       return;
     }
     setNoteSaving(true);
@@ -303,7 +303,7 @@ export default function SmartPatientProfile({
       setNoteDraft('');
       setComposerOpen(false);
     } catch (e) {
-      setNoteError(e instanceof Error ? e.message : t('smartPatient.saveNoteFailed'));
+      setNoteError(e instanceof Error ? e.message : t('patientRecord.saveNoteFailed'));
     } finally {
       setNoteSaving(false);
     }
@@ -327,7 +327,7 @@ export default function SmartPatientProfile({
     completionPercent >= 80 ? 'bg-emerald-100 text-emerald-800' :
     completionPercent >= 50 ? 'bg-amber-100 text-amber-800' :
     'bg-slate-100 text-slate-700';
-  const completionLabel = completionPercent >= 80 ? t('smartPatient.ready') : completionPercent >= 50 ? t('smartPatient.updating') : t('smartPatient.needsData');
+  const completionLabel = completionPercent >= 80 ? t('patientRecord.ready') : completionPercent >= 50 ? t('patientRecord.updating') : t('patientRecord.needsData');
 
   const criticalAlert =
     patient.metadata?.critical_alert ||
@@ -351,8 +351,8 @@ export default function SmartPatientProfile({
 
           return {
             id: appt.id,
-            title: appt.service || t('smartPatient.clinicAppointment'),
-            subtitle: appt.provider_name ? t('smartPatient.doctorPrefix', { name: appt.provider_name }) : undefined,
+            title: appt.service || t('patientRecord.clinicAppointment'),
+            subtitle: appt.provider_name ? t('patientRecord.doctorPrefix', { name: appt.provider_name }) : undefined,
             date: appt.appointment_date,
             time: appt.appointment_time || undefined,
             status,
@@ -371,7 +371,7 @@ export default function SmartPatientProfile({
           const hasClock = stamp.length > 10;
           return {
             id: `note-${index}-${stamp}`,
-            title: t('smartPatient.medicalNote'),
+            title: t('patientRecord.medicalNote'),
             subtitle: note.by ? `${note.text} · ${note.by}` : note.text,
             date: hasClock ? stamp.slice(0, 10) : stamp,
             time: hasClock ? stamp.slice(11, 16) : undefined,
@@ -455,9 +455,9 @@ export default function SmartPatientProfile({
                 </motion.div>
                 <div className="flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-red-800">{t('smartPatient.criticalAlert')}</span>
+                    <span className="text-xs font-bold text-red-800">{t('patientRecord.criticalAlert')}</span>
                     <span className="rounded-md bg-red-200/60 px-1.5 py-0.5 text-[10px] font-extrabold text-red-900">
-                      {t('smartPatient.urgent')}
+                      {t('patientRecord.urgent')}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-red-700/90 leading-relaxed">{criticalAlert}</p>
@@ -495,7 +495,7 @@ export default function SmartPatientProfile({
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span>{t('patientPanel.source')}: {patientSource}</span>
                     <span>•</span>
-                    <span>{t('smartPatient.registeredAt')} {formatProfileDate(patient.created_at, locale, t('smartPatient.noDate'))}</span>
+                    <span>{t('patientRecord.registeredAt')} {formatProfileDate(patient.created_at, locale, t('patientRecord.noDate'))}</span>
                   </div>
                 </div>
               </div>
@@ -533,16 +533,16 @@ export default function SmartPatientProfile({
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl bg-slate-50/80 p-3 border border-slate-200/70 text-xs">
               <div className="flex items-center gap-2 text-slate-700">
                 <Clock className="h-4 w-4 text-blue-500" />
-                <span className="font-semibold text-slate-900">{t('smartPatient.lastVisit')}</span>
+                <span className="font-semibold text-slate-900">{t('patientRecord.lastVisit')}</span>
                 <span>
                   {lastVisit
-                    ? `${formatProfileDate(lastVisit.appointment_date, locale, t('smartPatient.noDate'))} (${lastVisit.service})`
-                    : t('smartPatient.noPreviousVisits')}
+                    ? `${formatProfileDate(lastVisit.appointment_date, locale, t('patientRecord.noDate'))} (${lastVisit.service})`
+                    : t('patientRecord.noPreviousVisits')}
                 </span>
               </div>
               <div className="flex items-center gap-2 text-slate-700">
                 <Sparkles className="h-4 w-4 text-amber-500" />
-                <span className="font-semibold text-slate-900">{t('smartPatient.recordStatus')}</span>
+                <span className="font-semibold text-slate-900">{t('patientRecord.recordStatus')}</span>
                 <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${completionTone}`}>
                   <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
                   {completionLabel} • {completionPercent}%
@@ -560,7 +560,7 @@ export default function SmartPatientProfile({
                     className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
                   >
                     <FileText className="h-3.5 w-3.5 text-purple-500" />
-                    <span>{t('smartPatient.additionalNotes')}</span>
+                    <span>{t('patientRecord.additionalNotes')}</span>
                     <ChevronDown
                       className={`h-3 w-3 transition-transform duration-200 ${
                         noteExpanded ? 'rotate-180' : ''
@@ -585,7 +585,7 @@ export default function SmartPatientProfile({
               {quickNotes.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    {t('smartPatient.doctorNotes', { count: quickNotes.length })}
+                    {t('patientRecord.doctorNotes', { count: quickNotes.length })}
                   </p>
                   {quickNotes.slice(0, noteExpanded ? quickNotes.length : 2).map((note, idx) => (
                     <div
@@ -594,7 +594,7 @@ export default function SmartPatientProfile({
                     >
                       <p className="leading-relaxed">{note.text}</p>
                       <p className="mt-1 text-[10px] text-purple-500">
-                        📅 {formatProfileDate(note.date, locale, t('smartPatient.noDate'))}
+                        📅 {formatProfileDate(note.date, locale, t('patientRecord.noDate'))}
                         {note.date.length > 10 ? ` · 🕐 ${note.date.slice(11, 16)}` : ''}
                         {note.by ? ` · 👨‍⚕️ ${note.by}` : ''}
                       </p>
@@ -617,8 +617,8 @@ export default function SmartPatientProfile({
                         onChange={(event) => setNoteDraft(event.target.value)}
                         rows={3}
                         maxLength={2000}
-                        placeholder={t('smartPatient.quickNotePlaceholder')}
-                        aria-label={t('smartPatient.quickNoteLabel')}
+                        placeholder={t('patientRecord.quickNotePlaceholder')}
+                        aria-label={t('patientRecord.quickNoteLabel')}
                         className="w-full resize-y rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-800 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-200"
                       />
                       {noteError && (
@@ -635,7 +635,7 @@ export default function SmartPatientProfile({
                           className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {noteSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
-                          {noteSaving ? t('smartPatient.saving') : t('smartPatient.saveNote')}
+                          {noteSaving ? t('patientRecord.saving') : t('patientRecord.saveNote')}
                         </button>
                         <button
                           type="button"
@@ -645,7 +645,7 @@ export default function SmartPatientProfile({
                           }}
                           className="rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50"
                         >
-                          {t('smartPatient.cancel')}
+                          {t('patientRecord.cancel')}
                         </button>
                       </div>
                     </div>
@@ -657,29 +657,29 @@ export default function SmartPatientProfile({
             {/* Multi-state Quick Action Buttons */}
             <div className="mt-6 pt-5 border-t border-slate-200/70">
               <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                {t('smartPatient.quickActions')}
+                {t('patientRecord.quickActions')}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <MultiStateActionButton
                   icon={Phone}
-                  label={t('smartPatient.directCall')}
-                  subLabel={patient.phone || t('smartPatient.unavailable')}
+                  label={t('patientRecord.directCall')}
+                  subLabel={patient.phone || t('patientRecord.unavailable')}
                   color="emerald"
                   badgeLetter="T"
                   href={patient.phone ? `tel:${patient.phone}` : undefined}
                 />
                 <MultiStateActionButton
                   icon={MessageCircle}
-                  label={t('smartPatient.whatsapp')}
-                  subLabel={whatsappTarget ? `+${whatsappTarget}` : t('smartPatient.invalidNumber')}
+                  label={t('patientRecord.whatsapp')}
+                  subLabel={whatsappTarget ? `+${whatsappTarget}` : t('patientRecord.invalidNumber')}
                   color="blue"
                   badgeLetter="W"
                   href={whatsappTarget ? `https://wa.me/${whatsappTarget}` : undefined}
                 />
                 <MultiStateActionButton
                   icon={FileText}
-                  label={t('smartPatient.quickNote')}
-                  subLabel={t('smartPatient.quickWrite')}
+                  label={t('patientRecord.quickNote')}
+                  subLabel={t('patientRecord.quickWrite')}
                   color="purple"
                   badgeLetter="N"
                   onClick={() => {
@@ -690,8 +690,8 @@ export default function SmartPatientProfile({
                 {onEditPatient && (
                   <MultiStateActionButton
                     icon={User}
-                    label={t('smartPatient.editRecord')}
-                    subLabel={t('smartPatient.patientDetails')}
+                    label={t('patientRecord.editRecord')}
+                    subLabel={t('patientRecord.patientDetails')}
                     color="blue"
                     badgeLetter="E"
                     onClick={onEditPatient}
@@ -708,9 +708,9 @@ export default function SmartPatientProfile({
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <span>🗂️ {t('smartPatient.activityCards')}</span>
+              <span>🗂️ {t('patientRecord.activityCards')}</span>
               <span className="text-[11px] font-normal text-slate-400">
-                ({t('smartPatient.quickOverview')})
+                ({t('patientRecord.quickOverview')})
               </span>
             </h2>
           </div>
@@ -730,14 +730,14 @@ export default function SmartPatientProfile({
                   <Calendar className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                  {t('smartPatient.visits')}
+                  {t('patientRecord.visits')}
                 </span>
               </div>
               <div className="mt-3">
                 <span className="text-2xl font-black text-slate-900 group-hover:text-blue-600 transition-colors">
                   {stats.visitsCount}
                 </span>
-                <p className="text-xs text-slate-500 mt-0.5">{t('smartPatient.visitSummary')}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('patientRecord.visitSummary')}</p>
               </div>
             </motion.div>
 
@@ -755,14 +755,14 @@ export default function SmartPatientProfile({
                   <Files className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                  {t('smartPatient.files')}
+                  {t('patientRecord.files')}
                 </span>
               </div>
               <div className="mt-3">
                 <span className="text-2xl font-black text-slate-900 group-hover:text-emerald-600 transition-colors">
                   {stats.filesCount}
                 </span>
-                <p className="text-xs text-slate-500 mt-0.5">{t('smartPatient.filesSummary')}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('patientRecord.filesSummary')}</p>
               </div>
             </motion.div>
 
@@ -780,14 +780,14 @@ export default function SmartPatientProfile({
                   <ArrowRightLeft className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full">
-                  {t('smartPatient.referrals')}
+                  {t('patientRecord.referrals')}
                 </span>
               </div>
               <div className="mt-3">
                 <span className="text-2xl font-black text-slate-900 group-hover:text-purple-600 transition-colors">
                   {stats.referralsCount}
                 </span>
-                <p className="text-xs text-slate-500 mt-0.5">{t('smartPatient.referralsSummary')}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('patientRecord.referralsSummary')}</p>
               </div>
             </motion.div>
 
@@ -805,14 +805,14 @@ export default function SmartPatientProfile({
                   <Receipt className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
-                  {t('smartPatient.invoices')}
+                  {t('patientRecord.invoices')}
                 </span>
               </div>
               <div className="mt-3">
                 <span className="text-2xl font-black text-slate-900 group-hover:text-amber-600 transition-colors">
                   {stats.invoicesCount}
                 </span>
-                <p className="text-xs text-slate-500 mt-0.5">{t('smartPatient.invoicesSummary')}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('patientRecord.invoicesSummary')}</p>
               </div>
             </motion.div>
           </div>
@@ -825,32 +825,32 @@ export default function SmartPatientProfile({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
-                ⏳ {t('smartPatient.timeline')}
+                ⏳ {t('patientRecord.timeline')}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {t('smartPatient.timelineDescription')}
+                {t('patientRecord.timelineDescription')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 border border-emerald-200/60">
-                <CheckCircle2 className="h-3 w-3" /> {t('smartPatient.done')}
+                <CheckCircle2 className="h-3 w-3" /> {t('patientRecord.done')}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-blue-700 border border-blue-200/60">
-                <Clock className="h-3 w-3" /> {t('smartPatient.inProgress')}
+                <Clock className="h-3 w-3" /> {t('patientRecord.inProgress')}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-amber-700 border border-amber-200/60">
-                <Hourglass className="h-3 w-3" /> {t('smartPatient.remaining')}
+                <Hourglass className="h-3 w-3" /> {t('patientRecord.remaining')}
               </span>
               {/* N27 — Sessions are included in the timeline with status and plan summary. */}
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-700 border border-slate-200/60">
-                🦷 {t('smartPatient.session')}
+                🦷 {t('patientRecord.session')}
               </span>
               {treatment.total > 0 && (
                 <span
-                  title={t('smartPatient.treatmentPlan')}
+                  title={t('patientRecord.treatmentPlan')}
                   className="inline-flex items-center gap-1 rounded-full border border-emerald-200/70 bg-gradient-to-l from-emerald-100 to-cyan-100 px-2.5 py-0.5 font-bold text-slate-800"
                 >
-                  {t('smartPatient.treatmentProgress', { label: treatment.label, percent: treatment.percent })}
+                  {t('patientRecord.treatmentProgress', { label: treatment.label, percent: treatment.percent })}
                 </span>
               )}
             </div>
@@ -862,7 +862,7 @@ export default function SmartPatientProfile({
 
             {timeline.length === 0 ? (
               <div className="py-8 text-center text-sm text-slate-400">
-                {t('smartPatient.timelineEmpty')}
+                {t('patientRecord.timelineEmpty')}
               </div>
             ) : (
               <div className="space-y-6">
@@ -870,7 +870,7 @@ export default function SmartPatientProfile({
                   // A quick note is not a workflow state — it gets its own node
                   // instead of inheriting the completed appointment styling.
                   const noteConfig = {
-                    badge: t('smartPatient.noteBadge'),
+                    badge: t('patientRecord.noteBadge'),
                     badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
                     nodeBg: 'bg-purple-500 text-white ring-4 ring-purple-100',
                     icon: FileText,
@@ -880,7 +880,7 @@ export default function SmartPatientProfile({
                   const isSession = item.iconType === 'session';
                   const sessionTone = sessionProcedureTone(item.procedure ?? item.title);
                   const sessionConfig = {
-                    badge: `🦷 ${t('smartPatient.session')} ${item.sessionStatus === 'done' ? t('patientSessions.statusDone') : item.sessionStatus === 'planned' ? t('patientSessions.statusPlanned') : t('patientSessions.statusCancelled')}`,
+                    badge: `🦷 ${t('patientRecord.session')} ${item.sessionStatus === 'done' ? t('patientSessions.statusDone') : item.sessionStatus === 'planned' ? t('patientSessions.statusPlanned') : t('patientSessions.statusCancelled')}`,
                     badgeClass:
                       item.sessionStatus === 'cancelled'
                         ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -897,31 +897,31 @@ export default function SmartPatientProfile({
                         ? noteConfig
                         : {
                     completed: {
-                      badge: `✅ ${t('smartPatient.successful')}`,
+                      badge: `✅ ${t('patientRecord.successful')}`,
                       badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
                       nodeBg: 'bg-emerald-500 text-white ring-4 ring-emerald-100',
                       icon: CheckCircle2,
                     },
                     in_progress: {
-                      badge: `⏳ ${t('smartPatient.followUp')}`,
+                      badge: `⏳ ${t('patientRecord.followUp')}`,
                       badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
                       nodeBg: 'bg-blue-500 text-white ring-4 ring-blue-100 animate-pulse',
                       icon: Clock,
                     },
                     remaining: {
-                      badge: `⏳ ${t('smartPatient.scheduledRemaining')}`,
+                      badge: `⏳ ${t('patientRecord.scheduledRemaining')}`,
                       badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
                       nodeBg: 'bg-amber-500 text-white ring-4 ring-amber-100',
                       icon: Hourglass,
                     },
                     cancelled: {
-                      badge: `❌ ${t('smartPatient.cancelled')}`,
+                      badge: `❌ ${t('patientRecord.cancelled')}`,
                       badgeClass: 'bg-red-50 text-red-700 border-red-200',
                       nodeBg: 'bg-red-500 text-white ring-4 ring-red-100',
                       icon: AlertTriangle,
                     },
                   }[item.status] || {
-                    badge: t('smartPatient.unknown'),
+                    badge: t('patientRecord.unknown'),
                     badgeClass: 'bg-slate-50 text-slate-700 border-slate-200',
                     nodeBg: 'bg-slate-400 text-white ring-4 ring-slate-100',
                     icon: Clock,
@@ -979,7 +979,7 @@ export default function SmartPatientProfile({
                         )}
 
                         <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                          <span>📅 {formatProfileDate(item.date, locale, t('smartPatient.noDate'))}</span>
+                          <span>📅 {formatProfileDate(item.date, locale, t('patientRecord.noDate'))}</span>
                           {item.time && <span>🕐 {new Date(`2000-01-01T${item.time}`).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}</span>}
                         </div>
                       </div>
