@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
+import { useLocale, useTranslations } from 'next-intl';
 
 /**
  * "أضف للشاشة" — install button that hides itself forever once the app is
@@ -39,6 +40,8 @@ export default function InstallPWA({
   appName = DEFAULT_APP_NAME,
   className,
 }: InstallPWAProps) {
+  const locale = useLocale();
+  const t = useTranslations('publicPage');
   const {
     mounted,
     shouldShow,
@@ -54,6 +57,7 @@ export default function InstallPWA({
     closeManualHelp,
   } = usePWAInstall();
   const [busy, setBusy] = useState(false);
+  const buttonLabel = locale === 'en' ? t('installButton') : label;
 
   const handleInstall = useCallback(async () => {
     // No native dialog means iOS (never fires) or Android whose engagement
@@ -84,7 +88,7 @@ export default function InstallPWA({
       disabled={busy}
       className={`inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-200 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 ${className ?? ''}`}
     >
-      {busy ? 'جارٍ التثبيت…' : label}
+      {busy ? (locale === 'en' ? t('installing') : 'جارٍ التثبيت…') : buttonLabel}
     </button>
   );
 
@@ -107,14 +111,14 @@ export default function InstallPWA({
   return (
     <>
       <div
-        dir="rtl"
-        className={`fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-emerald-400/30 bg-slate-900/95 p-3 text-right shadow-2xl shadow-emerald-950/40 backdrop-blur sm:left-auto sm:right-6 ${className ?? ''}`}
+        dir={locale === 'en' ? 'ltr' : 'rtl'}
+        className={`fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-emerald-400/30 bg-slate-900/95 p-3 ${locale === 'en' ? 'text-left' : 'text-right'} shadow-2xl shadow-emerald-950/40 backdrop-blur sm:left-auto sm:right-6 ${className ?? ''}`}
       >
         <span aria-hidden className="text-2xl">📱</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-white">ثبّت «{appName}» على شاشتك</p>
+          <p className="truncate text-sm font-bold text-white">{locale === 'en' ? t('installBannerTitle', { appName }) : `ثبّت «${appName}» على شاشتك`}</p>
           <p className="mt-0.5 truncate text-xs text-slate-300">
-            وصول أسرع بلمسة واحدة، ويعمل حتى بدون إنترنت.
+            {locale === 'en' ? t('installBannerDescription') : 'وصول أسرع بلمسة واحدة، ويعمل حتى بدون إنترنت.'}
           </p>
         </div>
         <button
@@ -123,12 +127,12 @@ export default function InstallPWA({
           disabled={busy}
           className="shrink-0 rounded-full bg-emerald-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {busy ? 'جارٍ…' : 'أضف للشاشة'}
+          {busy ? (locale === 'en' ? t('installing') : 'جارٍ…') : buttonLabel}
         </button>
         <button
           type="button"
           onClick={dismiss}
-          aria-label="إخفاء زر التثبيت"
+          aria-label={locale === 'en' ? t('dismissInstall') : 'إخفاء زر التثبيت'}
           className="shrink-0 rounded-full px-2 py-1 text-slate-400 transition hover:bg-white/10 hover:text-white"
         >
           ✕

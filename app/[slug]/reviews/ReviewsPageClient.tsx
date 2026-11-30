@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import ReviewPromptModal from '@/components/public/ReviewPromptModal';
 import { toast } from '@/components/ui/Toast';
 import GoogleReviewButton from '@/components/public/GoogleReviewButton';
+import { useLocale, useTranslations } from 'next-intl';
 
 /**
  * Phase 3b — client island on /{slug}/reviews + main public page.
@@ -21,14 +22,16 @@ export default function ReviewsPageClient({
   googleReviewUrl?: string | null;
   googleReviewLabel?: string;
 }) {
+  const locale = useLocale();
+  const t = useTranslations('publicPage');
   const [open, setOpen] = useState(false);
 
   async function copyReviewsLink() {
     try {
       await navigator.clipboard.writeText(`https://${clinicSlug}.dentairec.com/reviews`);
-      toast.success('تم نسخ رابط التقييم');
+      toast.success(t('reviewLinkCopied'));
     } catch {
-      toast.error('تعذر نسخ الرابط');
+      toast.error(t('reviewLinkCopyError'));
     }
   }
 
@@ -43,17 +46,17 @@ export default function ReviewsPageClient({
         whileTap={{ scale: 0.98 }}
         className="w-full rounded-2xl bg-gradient-to-l from-cyan-500 to-emerald-500 px-6 py-3 text-center text-lg font-bold text-slate-950 transition-all hover:shadow-[0_0_30px_rgba(34,211,238,0.6)] sm:w-auto"
       >
-        ⭐ قيّمنا
+        ⭐ {t('rateUs')}
       </motion.button>
       <button
         type="button"
         onClick={() => void copyReviewsLink()}
         className="w-full rounded-2xl border border-slate-700 bg-slate-950 px-6 py-3 text-center text-sm font-semibold text-slate-200 transition-all hover:border-cyan-500/50 hover:text-white sm:w-auto"
       >
-        🔗 انسخ رابط التقييم
+        🔗 {t('copyReviewLink')}
       </button>
       {googleReviewUrl && (
-        <GoogleReviewButton href={googleReviewUrl} label={googleReviewLabel} />
+        <GoogleReviewButton href={googleReviewUrl} label={locale === 'en' ? t('rateUs') : googleReviewLabel} />
       )}
       <ReviewPromptModal
         open={open}

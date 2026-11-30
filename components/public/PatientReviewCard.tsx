@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import type { PublicReviewItem } from '@/lib/services/reviewsService';
+import { useTranslations } from 'next-intl';
 
 const cardVariants = {
   hidden: { opacity: 0, y: 24 },
@@ -13,6 +14,7 @@ const cardVariants = {
 };
 
 export default function PatientReviewCard({ review }: { review: PublicReviewItem }) {
+  const t = useTranslations('publicPage');
   return (
     <motion.li
       variants={cardVariants}
@@ -34,7 +36,7 @@ export default function PatientReviewCard({ review }: { review: PublicReviewItem
         <span
           className="inline-flex text-amber-400 drop-shadow-md transition-[filter] duration-300 group-hover:drop-shadow-[0_0_9px_rgba(251,191,36,0.8)]"
           role="img"
-          aria-label={`${review.rating} من 5 نجوم`}
+          aria-label={t('starRatingAria', { rating: review.rating })}
           dir="ltr"
         >
           {Array.from({ length: 5 }, (_, index) => (
@@ -64,7 +66,7 @@ export default function PatientReviewCard({ review }: { review: PublicReviewItem
             <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3 w-3">
               <path fill="currentColor" d="M8 0a8 8 0 100 16A8 8 0 008 0zm3.7 5.9l-4.4 4.4a.75.75 0 01-1.06 0L4.3 8.4a.75.75 0 111.06-1.06l1.44 1.44 3.87-3.87A.75.75 0 1111.7 5.9z" />
             </svg>
-            موثّق
+            {t('verified')}
           </span>
         )}
       </div>

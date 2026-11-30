@@ -1,4 +1,7 @@
+'use client';
+
 import React from 'react';
+import { useTranslations } from 'next-intl';
 import type { PublicReviewItem, ReviewStats } from '@/lib/services/reviewsService';
 import ReviewsPageClient from '@/app/[slug]/reviews/ReviewsPageClient';
 import PatientReviewList from './PatientReviewList';
@@ -11,11 +14,12 @@ import PatientReviewList from './PatientReviewList';
  */
 
 function Stars({ rating, className = '' }: { rating: number; className?: string }) {
+  const t = useTranslations('publicPage');
   return (
     <span
       className={`inline-flex ${className}`}
       role="img"
-      aria-label={`${rating} من 5 نجوم`}
+      aria-label={t('starRatingAria', { rating })}
       dir="ltr"
     >
       {[1, 2, 3, 4, 5].map((star) => (
@@ -31,6 +35,7 @@ function Stars({ rating, className = '' }: { rating: number; className?: string 
 }
 
 function DistributionRow({ stars, count, total }: { stars: number; count: number; total: number }) {
+  const t = useTranslations('publicPage');
   const pct = total > 0 ? Math.round((count / total) * 100) : 0;
   return (
     <li className="flex items-center gap-2 text-sm text-slate-300">
@@ -42,7 +47,7 @@ function DistributionRow({ stars, count, total }: { stars: number; count: number
           aria-hidden="true"
         />
       </span>
-      <span className="w-10 shrink-0 tabular-nums" aria-label={`${count} تقييم`}>{count}</span>
+      <span className="w-10 shrink-0 tabular-nums" aria-label={t('reviewCountAria', { count })}>{count}</span>
     </li>
   );
 }
@@ -75,6 +80,7 @@ export default function ReviewsSection({
   /** Maximum number of review cards shown in this section. */
   maxItems?: number;
 }) {
+  const t = useTranslations('publicPage');
   const hasReviews = stats && stats.total > 0;
   const visibleItems = items.slice(0, maxItems);
 
@@ -87,9 +93,9 @@ export default function ReviewsSection({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 id="reviews-heading" className="text-2xl font-bold text-white">
-              آراء مراجعي مركز أمل
+              {t('reviewsTitle')}
             </h2>
-            <p className="mt-1 text-sm text-slate-300">آراء مراجعي {clinicName}</p>
+            <p className="mt-1 text-sm text-slate-300">{t('reviewsOfClinic', { clinicName })}</p>
           </div>
           {clinicSlug ? (
             <ReviewsPageClient
@@ -103,7 +109,7 @@ export default function ReviewsSection({
 
         {!hasReviews ? (
           <p className="mt-6 rounded-2xl border border-dashed border-slate-600 bg-slate-900/60 px-4 py-6 text-center text-sm text-slate-300">
-            لا توجد تقييمات منشورة بعد — كن أول من يقيّم.
+            {t('noReviews')}
           </p>
         ) : (
           <>
@@ -115,14 +121,14 @@ export default function ReviewsSection({
             </span>
             <Stars rating={Math.round(stats.average)} className="mt-2 text-amber-400 drop-shadow-md" />
             <span className="mt-2 text-sm text-slate-300" role="status">
-              {stats.total} تقييم
+              {t('reviewCount', { count: stats.total })}
             </span>
           </div>
 
           {/* Distribution */}
           <div>
-            <h3 className="text-sm font-semibold text-slate-200">توزيع التقييمات</h3>
-            <ul className="mt-3 space-y-2" aria-label="توزيع التقييمات من 1 إلى 5">
+            <h3 className="text-sm font-semibold text-slate-200">{t('ratingDistribution')}</h3>
+            <ul className="mt-3 space-y-2" aria-label={t('ratingDistributionAria')}>
               {[5, 4, 3, 2, 1].map((stars) => (
                 <DistributionRow
                   key={stars}
@@ -146,7 +152,7 @@ export default function ReviewsSection({
               href={viewAllHref}
               className="inline-block rounded-full border border-white/20 px-6 py-2.5 text-sm font-semibold text-slate-100 transition-colors hover:border-amber-400 hover:bg-amber-400 hover:text-slate-950"
             >
-              عرض كل التقييمات ({stats.total})
+              {t('viewAllReviews', { count: stats.total })}
             </a>
           </div>
         )}

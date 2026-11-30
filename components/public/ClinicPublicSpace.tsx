@@ -1,6 +1,9 @@
+'use client';
+
 import type { ReactNode } from 'react';
 import type { ActivityPublicSpace } from '@/lib/services/activityPublicSpace';
 import { ActivitySpaceChrome, ContactBlock, WorkingHoursBlock, InitialsBrandMark } from '@/components/public/ActivitySpaceChrome';
+import { useTranslations } from 'next-intl';
 
 /**
  * Clinic / Doctor Clinic public space (Phase C + premium redesign).
@@ -13,6 +16,7 @@ import { ActivitySpaceChrome, ContactBlock, WorkingHoursBlock, InitialsBrandMark
  */
 
 export function ClinicPublicSpace({ space, servicesCard }: { space: ActivityPublicSpace & { subscriptionExpired?: boolean }; servicesCard?: ReactNode }) {
+  const t = useTranslations('publicPage');
   const ads = Array.isArray(space?.ads) ? space.ads : [];
   const hasProviders = !!space?.providers && space.providers.length > 0;
   const hasAds = ads.length > 0;
@@ -26,15 +30,14 @@ export function ClinicPublicSpace({ space, servicesCard }: { space: ActivityPubl
           {/* Empathy / pain → solution (PR-EMO) */}
           <section className="mb-10 rounded-3xl border border-brand-cyan/25 bg-gradient-to-l from-brand-cyan/10 via-white to-slate-50 p-6 text-center">
             <p className="text-sm leading-relaxed text-slate-600">
-              مشغول في العمل؟ لا وقت للمكالمات؟ اكتب مشكلتك للاستقبال الذكي وسيساعدك على
-              اختيار الخدمة المناسبة وحجز الوقت المناسب — خطوة بخطوة ودون ضغط.
+              {t('assistantIntro')}
             </p>
           </section>
 
           {/* Announcements / offers (clinic_ads) */}
           {hasAds && (
             <section className="mb-10">
-              <h2 className="mb-4 text-xl font-bold text-slate-800">عروض وإعلانات</h2>
+              <h2 className="mb-4 text-xl font-bold text-slate-800">{t('offers')}</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 {ads.map((ad) => (
                   <div
@@ -57,7 +60,7 @@ export function ClinicPublicSpace({ space, servicesCard }: { space: ActivityPubl
           {/* Providers (dentists) */}
           {hasProviders && (
             <section className="mb-10">
-              <h2 className="mb-4 text-xl font-bold text-slate-800">الأطباء</h2>
+              <h2 className="mb-4 text-xl font-bold text-slate-800">{t('doctors')}</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 {space.providers.map((p) => (
                   <div key={p.name} className="public-card flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 hover:border-brand-cyan/50">
@@ -76,21 +79,21 @@ export function ClinicPublicSpace({ space, servicesCard }: { space: ActivityPubl
 
           {/* Hours */}
           <section className="mb-10">
-            <h2 className="mb-4 text-xl font-bold text-slate-800">ساعات العمل</h2>
+            <h2 className="mb-4 text-xl font-bold text-slate-800">{t('workingHours')}</h2>
             <WorkingHoursBlock space={space} />
           </section>
 
           {/* Contact */}
           <section className="mb-10">
-            <h2 className="mb-4 text-xl font-bold text-slate-800">مكان العمل والتواصل</h2>
+            <h2 className="mb-4 text-xl font-bold text-slate-800">{t('locationContact')}</h2>
             <ContactBlock space={space} />
           </section>
 
           {/* Action */}
           <section className="rounded-3xl border border-brand-cyan/30 bg-gradient-to-l from-brand-cyan/15 via-white to-slate-50 p-6 text-center">
-            <h2 className="text-xl font-bold text-slate-800">جاهز للخطوة التالية؟</h2>
+            <h2 className="text-xl font-bold text-slate-800">{t('readyForNextStep')}</h2>
             <p className="mt-2 text-sm text-slate-500">
-              استخدم زر «احجز موعدًا» أعلى الصفحة، أو اسأل الاستقبال الذكي عن أي خدمة.
+              {t('bookingPrompt')}
             </p>
           </section>
         </>

@@ -8,27 +8,29 @@ import { supabase } from '@/lib/supabase';
 import { isSafeDashboardPath, isSafeAdminPath, isSafeInvitePath } from '@/lib/services/dashboardPaths';
 import { PRODUCTION_BASE_URL } from '@/lib/communications/links';
 import { tenantSlugFromHostname } from '@/lib/vercel/domains';
+import { useTranslations } from 'next-intl';
 
 export default function LoginPage() {
   const router = useRouter();
+  const t = useTranslations('auth');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   function humanizeError(message: string): string {
-    if (!message) return 'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى.';
+    if (!message) return t('loginFailed');
     if (message.includes('Invalid login credentials')) {
-      return 'البريد الإلكتروني أو كلمة المرور غير صحيحة. إذا نسيت كلمة المرور استخدم "نسيت كلمة المرور؟" أدناه.';
+      return t('invalidCredentials');
     }
     if (message.includes('Email not confirmed')) {
-      return 'لم يتم تأكيد البريد الإلكتروني بعد. يرجى التحقق من بريدك.';
+      return t('emailUnconfirmed');
     }
     if (message.includes('fetch') || message.includes('Failed to fetch') || message.includes('Network')) {
-      return 'تعذر الاتصال بخدمة المصادقة. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.';
+      return t('networkError');
     }
     if (message.includes('rate limit') || message.includes('Too many')) {
-      return 'محاولات كثيرة. يرجى الانتظار قليلاً ثم إعادة المحاولة.';
+      return t('rateLimit');
     }
     return message;
   }
@@ -103,7 +105,7 @@ export default function LoginPage() {
           if (!membership) {
             const { error: signOutError } = await supabase.auth.signOut();
             if (signOutError) throw signOutError;
-            setError('هذا الحساب لا ينتمي إلى هذه العيادة');
+            setError(t('wrongClinic'));
             setIsSubmitting(false);
             return;
           }
@@ -135,7 +137,7 @@ export default function LoginPage() {
 
       router.replace(safeRequested ?? '/dashboard');
     } catch (caught) {
-      setError('تعذر الاتصال بخدمة المصادقة. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.');
+      setError(t('networkError'));
       setIsSubmitting(false);
     }
   }
@@ -143,13 +145,13 @@ export default function LoginPage() {
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-12 text-slate-100 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md rounded-[2rem] border border-slate-800 bg-slate-900/90 p-8 shadow-xl shadow-slate-950/30">
-        <h1 className="text-3xl font-semibold text-white">تسجيل دخول العيادة</h1>
-        <p className="mt-3 text-slate-400">استخدم البريد الإلكتروني وكلمة المرور لفتح لوحة تحكم موظفة الاستقبال الذكية.</p>
+        <h1 className="text-3xl font-semibold text-white">{t('loginTitle')}</h1>
+        <p className="mt-3 text-slate-400">{t('loginDescription')}</p>
 
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-slate-200">
-              البريد الإلكتروني
+              {t('email')}
             </label>
             <input
               id="email"
@@ -159,13 +161,13 @@ export default function LoginPage() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
-              placeholder="clinic@example.com"
+              placeholder={t('emailPlaceholder')}
               required
             />
           </div>
           <div>
             <label htmlFor="password" className="block text-sm font-medium text-slate-200">
-              كلمة المرور
+              {t('password')}
             </label>
             <PasswordInput
               id="password"
@@ -186,25 +188,25 @@ export default function LoginPage() {
             disabled={isSubmitting}
             className="w-full rounded-3xl bg-cyan-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSubmitting ? 'جارٍ الدخول...' : 'تسجيل الدخول'}
+            {isSubmitting ? t('submitting') : t('signIn')}
           </button>
         </form>
 
         <div className="mt-6 text-center text-sm text-slate-500">
-          <p>ليس لديك حساب؟</p>
+          <p>{t('noAccount')}</p>
           <Link href="/register" className="mt-1 inline-block font-medium text-cyan-300 hover:text-cyan-200">
-            إنشاء حساب جديد
+            {t('createAccount')}
           </Link>
           <p className="mt-3">
             <Link href="/forgot-password" className="font-medium text-cyan-300 hover:text-cyan-200">
-              نسيت كلمة المرور؟
+              {t('forgotPassword')}
             </Link>
           </p>
         </div>
 
         <div className="mt-8 text-center">
           <Link href="/" className="text-sm font-medium text-cyan-300 hover:text-cyan-200">
-            العودة إلى الصفحة الرئيسية
+            {t('home')}
           </Link>
         </div>
       </div>

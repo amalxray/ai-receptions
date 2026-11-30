@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import ChatInterface from '@/components/chat/ChatInterface';
 import ChatInterfaceV2 from '@/components/chat/ChatInterfaceV2';
 import { ChatPersonaAvatar } from '@/components/chat/ChatPersona';
+import { useTranslations } from 'next-intl';
 
 /**
  * Premium floating chat bubble + panel.
@@ -35,6 +36,7 @@ export default function FloatingChatWidget({
   /** Business activity — forwarded to ChatInterface for activity-aware chips. */
   activityType?: string | null;
 }) {
+  const t = useTranslations('publicPage');
   const [open, setOpen] = useState(false);
 
   // ── Voice (Web Speech API) is TENANT-ONLY (mirrors app/chat/page.tsx) ──
@@ -80,7 +82,7 @@ export default function FloatingChatWidget({
             key="bubble"
             type="button"
             onClick={() => setOpen(true)}
-            aria-label="فتح محادثة موظفة الاستقبال"
+            aria-label={t('openReceptionChat')}
             className="pointer-events-auto fixed bottom-6 left-6 z-50 flex items-center gap-3"
             initial={{ opacity: 1, y: 30, scale: 0.8 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -98,11 +100,11 @@ export default function FloatingChatWidget({
             </span>
             <span className="pointer-events-none hidden select-none sm:block">
               <span className="block rounded-2xl bg-white/95 px-4 py-2 text-right text-sm font-semibold text-slate-800 shadow-lg">
-                {clinicName ? clinicName : 'العيادة'}
+                {clinicName ? clinicName : t('clinicNameFallback')}
               </span>
               <span className="mt-1 flex items-center gap-1.5 text-xs font-medium text-emerald-600">
                 <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
-                متاحة الآن
+                {t('availableNow')}
               </span>
             </span>
           </motion.button>
@@ -125,20 +127,20 @@ export default function FloatingChatWidget({
                 <div className="flex items-center gap-3">
                   <ChatPersonaAvatar persona="receptionist" size="small" />
                   <div className="min-w-0">
-                    <p className="truncate text-base font-bold text-slate-800 sm:text-lg">موظفة الاستقبال الذكية</p>
+                    <p className="truncate text-base font-bold text-slate-800 sm:text-lg">{t('smartReceptionist')}</p>
                     {/* Unified status line: emerald dot carries the "online" signal,
                         the text stays light-on-dark for readable contrast (was
                         text-emerald-300 on a cyan/violet wash → barely legible). */}
                     <p className="mt-0.5 flex items-center gap-2 text-sm text-slate-500">
                       <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
-                      متاحة الآن — تجيبك فورًا
+                      {t('receptionistAvailable')}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  aria-label="إغلاق المحادثة"
+                  aria-label={t('closeChat')}
                   className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200"
                 >
                   <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
