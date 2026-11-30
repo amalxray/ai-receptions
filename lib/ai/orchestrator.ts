@@ -656,7 +656,10 @@ export async function handleIncomingMessage(opts: {
           const historicalName = normalizeBookingPatientName(historicalAppointment.patientName) ??
             normalizeBookingPatientName(extractPatientNameFromBookingReply(
               message.content,
-              message.content === text && replyingToPatientNameQuestion,
+              message.content === text && (
+                replyingToPatientNameQuestion ||
+                (!currentState.booking.patient_name?.trim() && Boolean(currentState.booking.slot))
+              ),
             ));
           if (historicalName) currentState.booking.patient_name = historicalName;
           if (historicalAppointment.phone) currentState.booking.phone = historicalAppointment.phone;
@@ -1018,7 +1021,10 @@ export async function handleIncomingMessage(opts: {
             )
           )
         )
-          ? extractPatientNameFromBookingReply(text, replyingToPatientNameQuestion)
+          ? extractPatientNameFromBookingReply(
+              text,
+              replyingToPatientNameQuestion || Boolean(postTurnState.booking.slot),
+            )
           : null;
       const normalizedPatientName = normalizeBookingPatientName(appointment?.patientName) ??
         normalizeBookingPatientName(bookingReplyName);

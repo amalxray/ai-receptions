@@ -17,6 +17,7 @@ import { saveMessage } from '@/lib/services/messageService';
 import { createInAppNotification } from '@/lib/notifications/inAppNotifier';
 import { tenantDashboardUrl } from '@/lib/services/dashboardPaths';
 import { EXPIRED_TRIAL_MESSAGE, getClinicSubscriptionAccess } from '@/lib/subscription/access';
+import { formatArabicBookingTime } from '@/lib/ai/bookingTime';
 
 // AI generation on the Free Tier can legitimately take 10–30s (measured up to
 // 25s); the platform default (~10s on serverless) was cutting successful
@@ -57,10 +58,13 @@ function buildBookingReceipt(
   const service = operatingData.services.find((item) => item.id === serviceId)?.name ?? 'موعد';
   const slot = state.booking.slot ?? state.booking.scheduled_at ?? '';
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(slot);
+  const appointmentTime = formatArabicBookingTime(match?.[2] ?? slot);
   return {
     appointment_id: appointmentId,
+    reference: appointmentId.slice(0, 8).toUpperCase(),
     service,
     appointment_date: match ? `${match[1]} — ${match[2]}` : slot,
+    appointment_time: appointmentTime,
     patient_name: state.booking.patient_name ?? '',
     clinic_name: clinic.name,
     clinic_phone: clinic.phone,
@@ -278,7 +282,7 @@ export async function POST(req: Request) {
       ? buildBookingReceipt(clinic, receptionState, operatingData)
       : null;
     const responseAssistant = bookingCompleted
-      ? { ...safeAssistant, content: '✅ تم تأكيد الحجز' }
+      ? { ...safeAssistant, content: `✅ تم تأكيد الحجز${bookingReceipt?.appointment_time ? ` الساعة ${bookingReceipt.appointment_time}` : ''}. رقم المرجع: ${bookingReceipt?.reference ?? receptionState?.booking.appointment_id?.slice(0, 8).toUpperCase() ?? 'غير متاح'}.` }
       : confirmedByMessage
       ? { ...safeAssistant, content: CHAT_BOOKING_PENDING_MESSAGE }
       : bookingAttemptResult?.action === 'slot_unavailable'
@@ -438,7 +442,7 @@ export async function GET(req: Request) {
       for (let index = (messages ?? []).length - 1; index >= 0; index -= 1) {
         if (messages[index].role === 'assistant') {
           messages[index].content = bookingCompleted
-            ? '✅ تم تأكيد الحجز'
+            ? `✅ تم تأكيد الحجز${bookingConfirmationResult?.appointment_time ? ` الساعة ${bookingConfirmationResult.appointment_time}` : ''}. رقم المرجع: ${bookingConfirmationResult?.reference ?? receptionState?.booking.appointment_id?.slice(0, 8).toUpperCase() ?? 'غير متاح'}.`
             : bookingConfirmation
               ? 'راجعي تفاصيل الموعد في البطاقة. أرسلي «نعم» لإنشاء الحجز، أو عدّلي أي معلومة قبل المتابعة.'
             : hasCompleteBookingDetails
