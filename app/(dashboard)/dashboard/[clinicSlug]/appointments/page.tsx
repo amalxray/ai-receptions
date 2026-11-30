@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
+import { useLocale, useTranslations } from 'next-intl';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, GripVertical, Pencil } from 'lucide-react';
 import DashboardSection from '@/components/dashboard/DashboardSection';
 import EmptyState from '@/components/dashboard/EmptyState';
@@ -11,9 +12,7 @@ import ConfirmDialog from '@/components/dashboard/ConfirmDialog';
 import WaitlistManager from '@/components/dashboard/clinic/WaitlistManager';
 import { useSubscriptionExpired } from '@/components/dashboard/SubscriptionBanner';
 import { useClinicContext } from '@/lib/useClinicContext';
-import { dashboardStatus } from '@/lib/i18n';
 import { getWeekDays, localIsoDate, mondayIndex, type WeekDay } from '@/lib/calendar/weeks';
-import { format12h } from '@/lib/time/format';
 
 type Appointment = {
   id: number;
@@ -37,8 +36,11 @@ const statusToneMap: Record<string, 'success' | 'warning' | 'danger' | 'neutral'
   no_show: 'danger',
 };
 
-const dayNames = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
-const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function formatAppointmentTime(value: string, locale: string): string {
+  const [hour, minute] = value.slice(0, 5).split(':').map(Number);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return value;
+  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+}
 
 // Accent palette for each weekday card (medical + calm + modern).
 const dayAccents = [
@@ -52,6 +54,23 @@ const dayAccents = [
 ];
 
 export default function AppointmentsPage() {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
+  const dayNames = useMemo(
+    () => Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(new Date(2024, 0, index + 1))),
+    [locale]
+  );
+  const monthNames = useMemo(
+    () => Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(locale, { month: 'long' }).format(new Date(2024, index, 1))),
+    [locale]
+  );
+  const appointmentStatus = (status: string) => {
+    const key: Record<string, string> = {
+      confirmed: 'confirmed', scheduled: 'scheduled', pending: 'pending', completed: 'completed',
+      cancelled: 'cancelled', no_show: 'noShow',
+    };
+    return key[status] ? t(`appointmentsPage.${key[status]}`) : status;
+  };
   const { clinicId, authHeaders, loading: clinicLoading, error: clinicError } = useClinicContext();
   const subscriptionExpired = useSubscriptionExpired() === true;
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -110,7 +129,7 @@ export default function AppointmentsPage() {
       const appointmentData = Array.isArray(appointmentPayload?.data) ? appointmentPayload.data : Array.isArray(appointmentPayload) ? appointmentPayload : [];
       setAppointments(appointmentData as Appointment[]);
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : 'حدث خطأ غير معروف');
+      setError(caughtError instanceof Error ? caughtError.message : t('appointmentsPage.unknownError'));
     } finally {
       setLoading(false);
     }
@@ -128,7 +147,7 @@ export default function AppointmentsPage() {
       setPatients(rows.map((patient: any) => ({ id: patient.id, name: patient.name })));
     } catch (caughtError) {
       setPatients([]);
-      setPatientsError(caughtError instanceof Error ? caughtError.message : 'تعذر تحميل المرضى');
+      setPatientsError(caughtError instanceof Error ? caughtError.message : t('appointmentsPage.loadPatientsError'));
     } finally {
       setPatientsLoading(false);
     }
@@ -279,7 +298,7 @@ export default function AppointmentsPage() {
       }
       const createdPayload = await response.json();
       const created = createdPayload?.data ?? createdPayload;
-      const patientName = patients.find((patient) => patient.id === formState.patient_id)?.name ?? 'مريض غير معروف';
+      const patientName = patients.find((patient) => patient.id === formState.patient_id)?.name ?? t('appointmentsPage.patientWithoutName');
       setAppointments((current) => [{
         id: created?.id ?? Date.now(),
         patient_name: patientName,
@@ -291,12 +310,12 @@ export default function AppointmentsPage() {
       }, ...current]);
       setDropFeedback({
         tone: 'success',
-        message: `✅ تم حفظ موعد ${patientName} — ${formState.appointment_date} في ${format12h(formState.appointment_time)}`,
+        message: t('appointmentsPage.appointmentCreated', { patient: patientName, date: formState.appointment_date, time: formatAppointmentTime(formState.appointment_time, locale) }),
       });
       setIsFormOpen(false);
       setFormState({ patient_id: '', service: '', appointment_date: '', appointment_time: '09:00', status: 'scheduled' });
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : 'تعذر حفظ الموعد');
+      setError(caughtError instanceof Error ? caughtError.message : t('appointmentsPage.appointmentError'));
     } finally {
       setSubmitting(false);
     }
@@ -334,7 +353,7 @@ export default function AppointmentsPage() {
     // availability call always failed for walk-in rows).
     if (!rescheduleProviderId) {
       setRescheduleSlots([]);
-      setRescheduleError('اختر الطبيب أولًا ثم اعرض المواعيد المتاحة.');
+      setRescheduleError(t('appointmentsPage.providerAndAvailability'));
       return;
     }
     setRescheduleLoading(true);
@@ -346,7 +365,7 @@ export default function AppointmentsPage() {
       const body = await res.json();
       setRescheduleSlots(Array.isArray(body?.data?.slots) ? body.data.slots : []);
     } catch (e) {
-      setRescheduleError(e instanceof Error ? e.message : 'تعذر تحميل المواعيد المتاحة');
+      setRescheduleError(e instanceof Error ? e.message : t('appointmentsPage.rescheduleFailed'));
     } finally {
       setRescheduleLoading(false);
     }
@@ -355,7 +374,7 @@ export default function AppointmentsPage() {
   async function confirmReschedule(slot: string) {
     if (!rescheduleTarget || !clinicId || !rescheduleDate) return;
     if (!rescheduleProviderId) {
-      setRescheduleError('اختر الطبيب أولًا.');
+      setRescheduleError(t('appointmentsPage.providerRequired'));
       return;
     }
     setRescheduleSaving(true);
@@ -374,18 +393,18 @@ export default function AppointmentsPage() {
         }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body?.error || 'تعذر إعادة جدولة الموعد');
+      if (!res.ok) throw new Error(body?.error || t('appointmentsPage.rescheduleFailed'));
       const updated = body?.data ?? {};
       const providerName = providers.find((provider) => provider.id === rescheduleProviderId)?.name ?? null;
       setAppointments((current) => current.map((a) => a.id === rescheduleTarget.id
         ? { ...a, ...updated, appointment_date: rescheduleDate, appointment_time: time, provider_id: rescheduleProviderId, provider_name: providerName }
         : a));
-      setDropFeedback({ tone: 'success', message: `✅ تم تعديل موعد ${rescheduleTarget.patient_name} إلى ${rescheduleDate} (${format12h(time)})${providerName ? ` مع ${providerName}` : ''}.` });
+      setDropFeedback({ tone: 'success', message: t('appointmentsPage.appointmentRescheduled', { patient: rescheduleTarget.patient_name, date: rescheduleDate, time: formatAppointmentTime(time, locale) }) });
       setRescheduleTarget(null);
       setRescheduleDate('');
       setRescheduleSlots([]);
     } catch (e) {
-      setRescheduleError(e instanceof Error ? e.message : 'تعذر إعادة جدولة الموعد');
+      setRescheduleError(e instanceof Error ? e.message : t('appointmentsPage.rescheduleFailed'));
     } finally {
       setRescheduleSaving(false);
     }
@@ -403,7 +422,7 @@ export default function AppointmentsPage() {
     if (appointment.appointment_date === targetDate) return;
     const time = (appointment.appointment_time || '').slice(0, 5);
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-      setDropFeedback({ tone: 'error', message: 'تعذر إعادة جدولة هذا الموعد لعدم توفر وقت صالح.' });
+      setDropFeedback({ tone: 'error', message: t('appointmentsPage.rescheduleUnavailable') });
       return;
     }
     setDropSavingId(appointment.id);
@@ -421,7 +440,7 @@ export default function AppointmentsPage() {
         }),
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.error || 'تعذر إعادة جدولة الموعد');
+      if (!response.ok) throw new Error(body?.error || t('appointmentsPage.rescheduleFailed'));
       const updated = body?.data ?? {};
       setAppointments((current) => current.map((item) => item.id === appointment.id
         ? { ...item, ...updated, appointment_date: targetDate, appointment_time: updated?.appointment_time ?? time }
@@ -429,20 +448,20 @@ export default function AppointmentsPage() {
       setDropFeedback({
         tone: appointment.provider_id ? 'success' : 'warning',
         message: appointment.provider_id
-          ? `تم تحديث موعد ${appointment.patient_name} إلى ${targetDate} (${time}).`
-          : `تم تحديث موعد ${appointment.patient_name} إلى ${targetDate} (${time})، وسيظل دون مقدّم خدمة؛ لم يُتحقق من جدول طبيب.`,
+          ? t('appointmentsPage.dropSuccess', { patient: appointment.patient_name, date: targetDate, time: formatAppointmentTime(time, locale) })
+          : t('appointmentsPage.dropSuccessWithoutProvider', { patient: appointment.patient_name, date: targetDate, time: formatAppointmentTime(time, locale) }),
       });
     } catch (caughtError) {
       setDropFeedback({
         tone: 'error',
-        message: caughtError instanceof Error ? caughtError.message : 'تعذر إعادة جدولة الموعد',
+        message: caughtError instanceof Error ? caughtError.message : t('appointmentsPage.rescheduleFailed'),
       });
     } finally {
       setDropSavingId(null);
     }
   }
 
-  // Low-risk, reversible status action (تأكيد) — kept direct without a dialog.
+  // Low-risk, reversible confirmation action; kept direct without a dialog.
   async function confirmAppointment(appointment: Appointment) {
     if (!clinicId) return;
     try {
@@ -457,7 +476,7 @@ export default function AppointmentsPage() {
       const updated = payload?.data ?? payload;
       setAppointments((current) => current.map((a) => a.id === appointment.id ? { ...a, ...updated } : a));
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : 'تعذر تحديث الموعد');
+      setError(caughtError instanceof Error ? caughtError.message : t('appointmentsPage.updateFailed'));
     }
   }
 
@@ -478,7 +497,7 @@ export default function AppointmentsPage() {
         body: JSON.stringify({ status: confirmTarget.status }),
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.error || 'تعذر تحديث الموعد');
+      if (!response.ok) throw new Error(payload?.error || t('appointmentsPage.updateFailed'));
       const updated = payload?.data ?? payload;
       setAppointments((current) => current.map((a) => a.id === confirmTarget.appointment.id ? { ...a, ...updated } : a));
       // B52-B — cancelling from inside the edit panel must close that panel too,
@@ -491,7 +510,7 @@ export default function AppointmentsPage() {
       }
       setConfirmTarget(null);
     } catch (caughtError) {
-      setConfirmError(caughtError instanceof Error ? caughtError.message : 'تعذر تحديث الموعد');
+      setConfirmError(caughtError instanceof Error ? caughtError.message : t('appointmentsPage.updateFailed'));
     } finally {
       setConfirmPending(false);
     }
@@ -499,32 +518,32 @@ export default function AppointmentsPage() {
 
   return (
     <div className="space-y-6">
-      <DashboardSection title="المواعيد" subtitle="تقويم وجدولة يومية وأسبوعية وإعادة جدولة بالسحب والإفلات.">
+      <DashboardSection title={t('appointmentsPage.weekTitle')} subtitle={t('appointmentsPage.weekSubtitle')}>
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => setView('week')} className={`rounded-full px-4 py-2 text-sm font-semibold transition ${view === 'week' ? 'bg-cyan-500 text-slate-950' : 'border border-slate-700 text-slate-300 hover:border-cyan-500/70'}`}>عرض الأسبوع</button>
-          <button type="button" onClick={() => setView('day')} className={`rounded-full px-4 py-2 text-sm font-semibold transition ${view === 'day' ? 'bg-cyan-500 text-slate-950' : 'border border-slate-700 text-slate-300 hover:border-cyan-500/70'}`}>عرض اليوم</button>
+          <button type="button" onClick={() => setView('week')} className={`rounded-full px-4 py-2 text-sm font-semibold transition ${view === 'week' ? 'bg-cyan-500 text-slate-950' : 'border border-slate-700 text-slate-300 hover:border-cyan-500/70'}`}>{t('appointmentsPage.weekView')}</button>
+          <button type="button" onClick={() => setView('day')} className={`rounded-full px-4 py-2 text-sm font-semibold transition ${view === 'day' ? 'bg-cyan-500 text-slate-950' : 'border border-slate-700 text-slate-300 hover:border-cyan-500/70'}`}>{t('appointmentsPage.dayView')}</button>
           <button
             type="button"
             onClick={() => setIsFormOpen((current) => !current)}
             disabled={subscriptionExpired}
-            title={subscriptionExpired ? 'اشترك للاستمرار' : undefined}
+            title={subscriptionExpired ? t('appointmentsPage.subscriptionRequired') : undefined}
             className="rounded-full bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            إنشاء موعد
+            {t('appointmentsPage.createAppointment')}
           </button>
         </div>
 
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-950/50 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => moveWeek(-1)} aria-label="الأسبوع السابق" title="الأسبوع السابق" className="flex items-center gap-1 rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
+            <button type="button" onClick={() => moveWeek(-1)} aria-label={t('appointmentsPage.previousWeek')} title={t('appointmentsPage.previousWeek')} className="flex items-center gap-1 rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
               <ChevronRight size={14} />
-              <span>الأسبوع السابق</span>
+              <span>{t('appointmentsPage.previousWeek')}</span>
             </button>
-            <button type="button" onClick={goToToday} title="العودة إلى الأسبوع الحالي" className="rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
-              الأسبوع الحالي
+            <button type="button" onClick={goToToday} title={t('appointmentsPage.currentWeek')} className="rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
+              {t('appointmentsPage.currentWeek')}
             </button>
-            <button type="button" onClick={() => moveWeek(1)} aria-label="الأسبوع التالي" title="الأسبوع التالي" className="flex items-center gap-1 rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
-              <span>الأسبوع التالي</span>
+            <button type="button" onClick={() => moveWeek(1)} aria-label={t('appointmentsPage.nextWeek')} title={t('appointmentsPage.nextWeek')} className="flex items-center gap-1 rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
+              <span>{t('appointmentsPage.nextWeek')}</span>
               <ChevronLeft size={14} />
             </button>
           </div>
@@ -533,7 +552,7 @@ export default function AppointmentsPage() {
 
         {view === 'day' && (
           <div className="mb-5 flex items-center gap-2">
-            <button type="button" onClick={() => moveDay(-1)} aria-label="اليوم السابق" title="اليوم السابق" className="rounded-full border border-slate-700 p-2 text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
+            <button type="button" onClick={() => moveDay(-1)} aria-label={t('appointmentsPage.previousDay')} title={t('appointmentsPage.previousDay')} className="rounded-full border border-slate-700 p-2 text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
               <ChevronRight size={16} />
             </button>
             <div className="flex flex-1 flex-wrap items-center justify-center gap-2">
@@ -548,7 +567,7 @@ export default function AppointmentsPage() {
                 </button>
               ))}
             </div>
-            <button type="button" onClick={() => moveDay(1)} aria-label="اليوم التالي" title="اليوم التالي" className="rounded-full border border-slate-700 p-2 text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
+            <button type="button" onClick={() => moveDay(1)} aria-label={t('appointmentsPage.nextDay')} title={t('appointmentsPage.nextDay')} className="rounded-full border border-slate-700 p-2 text-slate-300 hover:border-cyan-500/70 hover:text-cyan-300">
               <ChevronLeft size={16} />
             </button>
           </div>
@@ -563,13 +582,13 @@ export default function AppointmentsPage() {
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="flex items-center gap-2 text-sm font-semibold text-white"><Pencil size={14} className="text-cyan-300" />تعديل الموعد</p>
+                <p className="flex items-center gap-2 text-sm font-semibold text-white"><Pencil size={14} className="text-cyan-300" />{t('appointmentsPage.editAppointment')}</p>
                 <p className="mt-1 text-xs text-slate-400">
-                  {rescheduleTarget.patient_name} — {rescheduleTarget.service} — {format12h(rescheduleTarget.appointment_time)}
+                  {rescheduleTarget.patient_name} — {rescheduleTarget.service} — {formatAppointmentTime(rescheduleTarget.appointment_time, locale)}
                 </p>
               </div>
               <span className="rounded-full border border-slate-700 px-3 py-1 text-[11px] text-slate-300">
-                الطبيب الحالي: {rescheduleTarget.provider_name ?? 'غير محدد'}
+                {t('appointmentsPage.currentProvider', { name: rescheduleTarget.provider_name ?? t('appointmentsPage.unknownProvider') })}
               </span>
             </div>
 
@@ -586,14 +605,14 @@ export default function AppointmentsPage() {
 
             <div className="mt-4 grid gap-4 md:grid-cols-3">
               <label className="block">
-                <span className="text-xs text-slate-400">الطبيب / مقدّم الخدمة</span>
+                <span className="text-xs text-slate-400">{t('appointmentsPage.providerOrService')}</span>
                 <select
                   value={rescheduleProviderId}
                   onChange={(event) => { setRescheduleProviderId(event.target.value); setRescheduleSlots([]); setRescheduleError(null); }}
                   disabled={providersLoading}
                   className="mt-1 w-full rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100 disabled:opacity-60"
                 >
-                  <option value="">{providersLoading ? 'جارٍ تحميل الأطباء...' : 'اختر الطبيب'}</option>
+                  <option value="">{providersLoading ? t('appointmentsPage.loadingProviders') : t('appointmentsPage.chooseProvider')}</option>
                   {providers.map((provider) => (
                     <option key={provider.id} value={provider.id}>
                       {provider.name}{provider.title ? ` — ${provider.title}` : ''}
@@ -601,11 +620,11 @@ export default function AppointmentsPage() {
                   ))}
                 </select>
                 {!providersLoading && providers.length === 0 && (
-                  <span className="mt-1 block text-[11px] text-amber-300">لا يوجد أطباء مسجّلون لهذه العيادة — أضفهم من صفحة «الفريق» أولًا.</span>
+                  <span className="mt-1 block text-[11px] text-amber-300">{t('appointmentsPage.noProviders')}</span>
                 )}
               </label>
               <label className="block">
-                <span className="text-xs text-slate-400">التاريخ الجديد</span>
+                <span className="text-xs text-slate-400">{t('appointmentsPage.newDate')}</span>
                 <input
                   type="date"
                   value={rescheduleDate}
@@ -621,22 +640,22 @@ export default function AppointmentsPage() {
                   className="rounded-full bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 hover:shadow-[0_0_20px_-4px_rgba(6,182,212,0.7)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {rescheduleLoading ? (
-                    <span className="flex items-center gap-1.5" aria-label="جارٍ تحميل المواعيد المتاحة">
+                    <span className="flex items-center gap-1.5" aria-label={t('appointmentsPage.loadingAvailableTimes')}>
                       {[0, 1, 2].map((bar) => <Skeleton key={bar} className="h-3 w-3 rounded-full" />)}
                     </span>
-                  ) : 'عرض المواعيد المتاحة'}
+                  ) : t('appointmentsPage.loadAvailableTimes')}
                 </button>
               </div>
             </div>
             <div className="mt-4">
               {rescheduleLoading ? (
-                <div className="flex flex-wrap gap-2" aria-busy="true" aria-label="جارٍ تحميل المواعيد المتاحة">
+                <div className="flex flex-wrap gap-2" aria-busy="true" aria-label={t('appointmentsPage.loadingAvailableTimes')}>
                   {[0, 1, 2, 3, 4].map((chip) => <Skeleton key={chip} className="h-7 w-16 rounded-full" />)}
                 </div>
               ) : rescheduleSlots.length === 0 && rescheduleDate ? (
-                <p className="text-sm text-slate-500">لا توجد مواعيد متاحة لهذا التاريخ.</p>
+                <p className="text-sm text-slate-500">{t('appointmentsPage.noAvailableTimes')}</p>
               ) : rescheduleSlots.length === 0 ? (
-                <p className="text-sm text-slate-500">اختر الطبيب والتاريخ لعرض الأوقات المتاحة.</p>
+                <p className="text-sm text-slate-500">{t('appointmentsPage.chooseProviderAndDate')}</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {rescheduleSlots.map((slot) => (
@@ -656,17 +675,17 @@ export default function AppointmentsPage() {
             <div className="mt-4 flex flex-wrap gap-3">
               <button
                 type="button"
-                onClick={() => requestStatusChange(rescheduleTarget, 'cancelled', 'إلغاء الموعد')}
+                onClick={() => requestStatusChange(rescheduleTarget, 'cancelled', t('appointmentsPage.cancelAppointment'))}
                 className="rounded-full bg-red-500/15 px-4 py-2 text-sm font-semibold text-red-300 transition hover:bg-red-500/25 hover:shadow-[0_0_18px_-6px_rgba(239,68,68,0.8)] active:scale-95"
               >
-                إلغاء الموعد
+                {t('appointmentsPage.cancelAppointment')}
               </button>
               <button
                 type="button"
                 onClick={() => { setRescheduleTarget(null); setRescheduleDate(''); setRescheduleSlots([]); setRescheduleError(null); }}
                 className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-slate-800/60 active:scale-95"
               >
-                إغلاق
+                {t('appointmentsPage.close')}
               </button>
             </div>
           </motion.div>
@@ -676,25 +695,25 @@ export default function AppointmentsPage() {
           <form onSubmit={handleCreateAppointment} className="mb-5 rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5">
             <div className="grid gap-4 md:grid-cols-2">
               <select value={formState.patient_id} onChange={(event) => setFormState((current) => ({ ...current, patient_id: event.target.value }))} className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100" required disabled={patientsLoading}>
-                <option value="">{patientsLoading ? 'جارٍ تحميل المرضى...' : 'اختر مريضاً'}</option>
+                <option value="">{patientsLoading ? t('appointmentsPage.loadingPatients') : t('appointmentsPage.choosePatient')}</option>
                 {patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.name}</option>)}
               </select>
               <select value={formState.service} onChange={(event) => setFormState((current) => ({ ...current, service: event.target.value }))} className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100" required disabled={servicesLoading}>
-                <option value="">{servicesLoading ? 'جارٍ تحميل الخدمات...' : 'اختر الخدمة'}</option>
+                <option value="">{servicesLoading ? t('appointmentsPage.loadingServices') : t('appointmentsPage.chooseService')}</option>
                 {services.map((service) => <option key={service.id} value={service.name}>{service.name}</option>)}
               </select>
               <input type="date" value={formState.appointment_date} onChange={(event) => setFormState((current) => ({ ...current, appointment_date: event.target.value }))} className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100" required />
               <input type="time" value={formState.appointment_time} onChange={(event) => setFormState((current) => ({ ...current, appointment_time: event.target.value }))} className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100" required />
             </div>
             <div className="mt-4 flex gap-3">
-              <button type="submit" disabled={subscriptionExpired || submitting || patientsLoading || servicesLoading || services.length === 0} title={subscriptionExpired ? 'اشترك للاستمرار' : undefined} className="rounded-full bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-60">{submitting ? 'جارٍ الحفظ...' : 'حفظ الموعد'}</button>
-              <button type="button" onClick={() => setIsFormOpen(false)} className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300">إلغاء</button>
+              <button type="submit" disabled={subscriptionExpired || submitting || patientsLoading || servicesLoading || services.length === 0} title={subscriptionExpired ? t('appointmentsPage.subscriptionRequired') : undefined} className="rounded-full bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-60">{submitting ? t('appointmentsPage.saving') : t('appointmentsPage.saveAppointment')}</button>
+              <button type="button" onClick={() => setIsFormOpen(false)} className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300">{t('appointmentsPage.cancel')}</button>
             </div>
             {patientsError && <p role="alert" className="mt-3 text-sm text-red-300">{patientsError}</p>}
             {error && <div role="alert" className="mt-3 rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
             {!servicesLoading && services.length === 0 && (
               <p className="mt-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
-                لا توجد خدمات مفعّلة لهذه العيادة — أضف خدمة من صفحة «الخدمات» قبل إنشاء موعد.
+                {t('appointmentsPage.noClinicServices')}
               </p>
             )}
           </form>
@@ -721,10 +740,10 @@ export default function AppointmentsPage() {
             <div className="rounded-[1.5rem] border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 shadow-[0_0_20px_-10px_rgba(251,191,36,0.85)]">
               {displayError}
             </div>
-            <EmptyState title="خدمة المواعيد غير متاحة" description={displayError} />
+            <EmptyState title={t('appointmentsPage.serviceUnavailable')} description={displayError} />
           </div>
         ) : appointments.length === 0 ? (
-          <EmptyState title="لا توجد مواعيد مجدولة" description="ستظهر هنا المواعيد التي تم إنشاؤها من خلال سير عمل العيادة." />
+          <EmptyState title={t('appointmentsPage.noScheduledAppointments')} description={t('appointmentsPage.appointmentsEmpty')} />
         ) : (
           <div className={gridClasses}>
             {headers.map((column) => {
@@ -741,15 +760,15 @@ export default function AppointmentsPage() {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className={`rounded-full border px-3 py-0.5 text-xs font-semibold ${accent.badge}`}>{column.isoDate.slice(5)}</span>
-                    {isToday && <span className="rounded-full bg-cyan-500 px-2 py-0.5 text-[10px] font-bold text-slate-950">اليوم</span>}
+                    {isToday && <span className="rounded-full bg-cyan-500 px-2 py-0.5 text-[10px] font-bold text-slate-950">{t('appointmentsPage.today')}</span>}
                   </div>
                 </div>
                 <div className="mt-4 space-y-3">
                   {column.items.length === 0 ? (
                     <div className={`rounded-2xl border border-dashed px-3 py-8 text-center text-sm text-slate-400 ${accent.ring}`}>
                       <p className="text-3xl">🦷</p>
-                      <p className="mt-2 text-slate-400">لا توجد حجوزات</p>
-                      <p className="text-xs text-slate-500">اليوم متاح</p>
+                      <p className="mt-2 text-slate-400">{t('appointmentsPage.noBookings')}</p>
+                      <p className="text-xs text-slate-500">{t('appointmentsPage.dayAvailable')}</p>
                     </div>
                   ) : (
                     column.items.map((appointment) => {
@@ -766,7 +785,7 @@ export default function AppointmentsPage() {
                         {/* Line 1: patient + time + service + doctor */}
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <p className="text-sm font-bold text-white">{appointment.patient_name}</p>
-                          <span className="flex items-center gap-1 text-xs text-slate-300"><Clock3 size={12} />{format12h(appointment.appointment_time)}</span>
+                          <span className="flex items-center gap-1 text-xs text-slate-300"><Clock3 size={12} />{formatAppointmentTime(appointment.appointment_time, locale)}</span>
                           <span className="text-xs text-slate-300">🦷 {appointment.service}</span>
                           {appointment.provider_name && <span className="text-xs text-slate-400">👨‍⚕️ {appointment.provider_name}</span>}
                         </div>
@@ -775,34 +794,34 @@ export default function AppointmentsPage() {
                           <div className="flex items-center gap-2 text-xs text-slate-400">
                             <CalendarDays size={12} />
                             <span>{column.isoDate}</span>
-                            <StatusPill tone={statusToneMap[appointment.status] ?? 'neutral'}>{dashboardStatus(appointment.status)}</StatusPill>
-                            {!isTouchDevice && <span className="hidden items-center gap-1 text-slate-500 sm:flex"><GripVertical size={11} />اسحب لإعادة الجدولة</span>}
+                            <StatusPill tone={statusToneMap[appointment.status] ?? 'neutral'}>{appointmentStatus(appointment.status)}</StatusPill>
+                            {!isTouchDevice && <span className="hidden items-center gap-1 text-slate-500 sm:flex"><GripVertical size={11} />{t('appointmentsPage.dragToReschedule')}</span>}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {appointment.status !== 'completed' && appointment.status !== 'cancelled' && appointment.status !== 'no_show' && (
                               <button
                                 type="button"
                                 onClick={() => void openReschedule(appointment)}
-                                title="تعديل الطبيب أو التاريخ أو الوقت"
+                                title={t('appointmentsPage.editProviderDateTime')}
                                 className="inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-3 py-1.5 text-xs font-semibold text-blue-200 transition hover:bg-blue-500/25 hover:shadow-[0_0_18px_-6px_rgba(59,130,246,0.9)] active:scale-95"
                               >
-                                <Pencil size={11} />تعديل
+                                <Pencil size={11} />{t('appointmentsPage.edit')}
                               </button>
                             )}
                             {appointment.status !== 'confirmed' && appointment.status !== 'completed' && appointment.status !== 'no_show' && (
-                              <button type="button" onClick={() => confirmAppointment(appointment)} className="rounded-full bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 active:scale-95">تأكيد</button>
+                              <button type="button" onClick={() => confirmAppointment(appointment)} className="rounded-full bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 active:scale-95">{t('appointmentsPage.confirm')}</button>
                             )}
                             {appointment.status !== 'completed' && appointment.status !== 'cancelled' && appointment.status !== 'no_show' && (
-                              <button type="button" onClick={() => requestStatusChange(appointment, 'completed', 'تعليم الموعد كمكتمل')} className="rounded-full bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/25 active:scale-95">مكتمل</button>
+                              <button type="button" onClick={() => requestStatusChange(appointment, 'completed', t('appointmentsPage.markCompleted'))} className="rounded-full bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/25 active:scale-95">{t('appointmentsPage.completed')}</button>
                             )}
                             {appointment.status !== 'cancelled' && appointment.status !== 'completed' && appointment.status !== 'no_show' && (
-                              <button type="button" onClick={() => requestStatusChange(appointment, 'cancelled', 'إلغاء الموعد')} className="rounded-full bg-red-500/15 px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/25 hover:shadow-[0_0_18px_-6px_rgba(239,68,68,0.9)] active:scale-95">إلغاء</button>
+                              <button type="button" onClick={() => requestStatusChange(appointment, 'cancelled', t('appointmentsPage.cancelAppointment'))} className="rounded-full bg-red-500/15 px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/25 hover:shadow-[0_0_18px_-6px_rgba(239,68,68,0.9)] active:scale-95">{t('appointmentsPage.cancel')}</button>
                             )}
                             {appointment.status !== 'cancelled' && appointment.status !== 'completed' && appointment.status !== 'no_show' && (
-                              <button type="button" onClick={() => requestStatusChange(appointment, 'no_show', 'تعليم الموعد كلم يحضر')} className="rounded-full bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 active:scale-95">لم يحضر</button>
+                              <button type="button" onClick={() => requestStatusChange(appointment, 'no_show', t('appointmentsPage.markNoShow'))} className="rounded-full bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 active:scale-95">{t('appointmentsPage.noShow')}</button>
                             )}
                             {(appointment.status === 'cancelled' || appointment.status === 'completed' || appointment.status === 'no_show') && (
-                              <span className="rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-xs text-slate-500">موعد مُغلق — لا إجراءات متاحة</span>
+                              <span className="rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-xs text-slate-500">{t('appointmentsPage.closedNoActions')}</span>
                             )}
                           </div>
                         </div>
@@ -820,9 +839,9 @@ export default function AppointmentsPage() {
         <ConfirmDialog
           open={confirmTarget !== null}
           title={confirmTarget ? `${confirmTarget.label}` : ''}
-          description={confirmTarget ? `سيتم تنفيذ «${confirmTarget.label}» على موعد ${confirmTarget.appointment.patient_name} (${confirmTarget.appointment.service}). هل تريد المتابعة؟` : ''}
-          confirmLabel={confirmTarget?.label ?? 'تأكيد'}
-          cancelLabel="رجوع"
+          description={confirmTarget ? t('appointmentsPage.confirmDialogDescription', { action: confirmTarget.label, patient: confirmTarget.appointment.patient_name, service: confirmTarget.appointment.service }) : ''}
+          confirmLabel={t('appointmentsPage.confirm')}
+          cancelLabel={t('appointmentsPage.back')}
           tone={confirmTarget?.status === 'cancelled' || confirmTarget?.status === 'no_show' ? 'danger' : 'primary'}
           pending={confirmPending}
           error={confirmError}
@@ -833,7 +852,7 @@ export default function AppointmentsPage() {
         />
       </DashboardSection>
 
-      <DashboardSection title="قائمة الانتظار" subtitle="PHASE 2 — المرضى بانتظار موعد شاغر">
+      <DashboardSection title={t('appointmentsPage.waitlist')} subtitle={t('appointmentsPage.waitlistSubtitle')}>
         <WaitlistManager />
       </DashboardSection>
     </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePathname } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 import { useClinicContext } from '@/lib/useClinicContext';
 import {
   fetchClinicDashboardResource,
@@ -152,20 +153,29 @@ const MODULE_FEATURES: Partial<Record<string, FeatureKey>> = {
 export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' | 'drawer' }) {
   const pathname = usePathname();
   const { role, clinicId, clinicSlug, activityType, authHeaders } = useClinicContext();
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const isAdmin = role === 'owner' || role === 'manager';
   const groups = useMemo(() => {
     const modules = getActivityNavigation(activityType);
     const grouped = groupNavLinks(modules);
     const marketing = modules.find((item) => item.module === 'marketing');
-    if (!marketing) return grouped;
-
-    return grouped.map((group) => ({
+    const positioned = marketing ? grouped.map((group) => ({
       ...group,
       items: group.id === 'finance'
         ? [...group.items.filter((item) => item.module !== 'marketing'), marketing]
         : group.items.filter((item) => item.module !== 'marketing'),
+    })) : grouped;
+    if (locale !== 'en' || clinicSlug !== 'hala-clinic') return positioned;
+    return positioned.map((group) => ({
+      ...group,
+      label: t(`navGroups.${group.id}`),
+      items: group.items.map((item) => ({
+        ...item,
+        label: t.has(`nav.${item.module}`) ? t(`nav.${item.module}`) : item.label,
+      })),
     }));
-  }, [activityType]);
+  }, [activityType, clinicSlug, locale, t]);
   const firstGroupId = groups.length > 0 ? groups[0].id : undefined;
   /** The module the user is looking at right now — drives tab + card highlight. */
   const activeModule = moduleFromPathname(pathname);
@@ -285,12 +295,16 @@ export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' |
               href: locked ? `/dashboard/upgrade/${feature}` : hrefFor(item.module),
               active: item.module === activeModule,
               locked,
-              lockTitle: locked && feature ? `متاح في باقة ${getRequiredPlanNameAr(feature)}` : undefined,
+              lockTitle: locked
+                ? locale === 'en' && clinicSlug === 'hala-clinic'
+                  ? t('shell.lockedModule')
+                  : feature ? `متاح في باقة ${getRequiredPlanNameAr(feature)}` : undefined
+                : undefined,
             };
           });
         return { id: group.id, label: group.label, icon: group.icon, items };
       }),
-    [groups, isAdmin, perms, lockedFeatures, hrefFor, activeModule]
+    [groups, isAdmin, perms, lockedFeatures, hrefFor, activeModule, t, locale, clinicSlug]
   );
 
   /** Shared overview snapshot drives the nav chips and the overview page. */
@@ -446,10 +460,10 @@ export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' |
           type="button"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
-          aria-label="إظهار وحدات القسم"
+          aria-label={t(open ? 'shell.hideModules' : 'shell.showModules')}
           className="ms-auto shrink-0 rounded-full border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-cyan-500/50 hover:text-white"
         >
-          {open ? '✕ إغلاق القسم' : '▾ عرض الوحدات'}
+          {open ? `✕ ${t('shell.hideModules')}` : `▾ ${t('shell.showModules')}`}
         </button>
       </div>
 

@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { resolveTenantAccess } from '@/lib/services/tenantAccess';
 import { TenantProvider } from '@/lib/tenantContext';
 import SubscriptionBanner from '@/components/dashboard/SubscriptionBanner';
@@ -29,18 +30,19 @@ export default async function TenantDashboardLayout({
     notFound();
   }
   if (!result.ok) {
+    const t = await getTranslations('dashboard');
     // Authenticated but not a member of this tenant → explicit 403, no data leak.
     return (
       <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-8 text-center">
-        <p className="text-lg font-bold text-red-200">لا تملك صلاحية الوصول إلى هذه العيادة.</p>
+        <p className="text-lg font-bold text-red-200">{t('shell.clinicAccessDenied')}</p>
         <p className="mt-2 text-sm text-slate-300">
-          يمكنك الوصول فقط إلى لوحات التحكم للعيادات التي أنت عضو فيها. سجّل الدخول بالحساب الصحيح ثم أعد المحاولة.
+          {t('shell.clinicAccessDetails')}
         </p>
         <a
           href="/dashboard"
           className="mt-4 inline-block rounded-full bg-cyan-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
         >
-          العودة إلى لوحة التحكم الخاصة بك
+          {t('shell.returnToDashboard')}
         </a>
       </div>
     );

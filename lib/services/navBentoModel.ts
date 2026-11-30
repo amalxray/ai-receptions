@@ -104,6 +104,7 @@ export const NAV_PRESENTATION: Record<string, NavPresentation> = {
   expenses: { emoji: '💸', description: 'المصروفات المسجلة وتصنيفاتها', span: 'wide' },
   revenues: { emoji: '🧾', description: 'الفواتير والمدفوعات المسجلة', span: 'wide' },
   reviews: { emoji: '⭐', description: 'تقييمات المرضى ومتابعتها', span: 'unit' },
+  marketing: { emoji: '📣', description: 'التسويق والحملات', span: 'unit' },
   payroll: { emoji: '💵', description: 'رواتب الفريق', span: 'wide' },
   analytics: { emoji: '📈', description: 'مؤشرات الأداء', span: 'unit' },
   growth: { emoji: '📊', description: 'النمو وقمع المبيعات', span: 'unit' },

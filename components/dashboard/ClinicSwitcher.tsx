@@ -1,16 +1,20 @@
 'use client';
 
 import { useClinicContext } from '@/lib/useClinicContext';
+import { useLocale, useTranslations } from 'next-intl';
 
 export default function ClinicSwitcher() {
   const { memberships, clinicId, clinicName, clinicSlug, setActiveClinicId, loading } = useClinicContext();
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
+  const englishHala = locale === 'en' && clinicSlug === 'hala-clinic';
 
   if (loading) return null;
   if (memberships.length === 0) return null;
 
   return (
     <div className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-950/80 px-4 py-2">
-      <span className="text-xs text-slate-400">المؤسسة:</span>
+      <span className="text-xs text-slate-400">{englishHala ? t('shell.accountLabel') : 'المؤسسة'}:</span>
       <select
         value={clinicId ?? ''}
         onChange={(e) => {

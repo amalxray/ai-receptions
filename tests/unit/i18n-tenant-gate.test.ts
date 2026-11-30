@@ -32,4 +32,19 @@ describe('i18n tenant gate', () => {
       resolveRequestLocale('hala-clinic.dentairec.com', async () => 'fr', async () => 'en')
     ).resolves.toBe('en');
   });
+
+  it('allows the cookie on Hala dashboard routes only', async () => {
+    await expect(
+      resolveRequestLocale('www.dentairec.com', async () => 'en', async () => 'ar', 'hala-clinic')
+    ).resolves.toBe('en');
+
+    let amalCookieRead = false;
+    await expect(
+      resolveRequestLocale('www.dentairec.com', async () => {
+        amalCookieRead = true;
+        return 'en';
+      }, async () => 'en', 'amal-x-ray-center')
+    ).resolves.toBe('ar');
+    expect(amalCookieRead).toBe(false);
+  });
 });

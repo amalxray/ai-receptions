@@ -2,8 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocale, useTranslations } from 'next-intl';
 import { AlertCircle, CalendarDays, CheckCircle2, Clock3, Loader2, Plus, User, X } from 'lucide-react';
-import { appointmentStatusAr, formatTimeAr } from '@/lib/dashboard/labels-ar';
 import { addDaysIso, dateFromIso, localIsoDate } from '@/lib/calendar/weeks';
 import { useSubscriptionExpired } from '@/components/dashboard/SubscriptionBanner';
 
@@ -108,6 +108,31 @@ function AppointmentCard({
   todayIso: string;
   highlighted?: boolean;
 }) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
+  const date = dateFromIso(row.appointment_date);
+  const timeParts = (row.appointment_time ?? '').split(':').map(Number);
+  const timeLabel = Number.isFinite(timeParts[0]) && Number.isFinite(timeParts[1])
+    ? new Date(2000, 0, 1, timeParts[0], timeParts[1]).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+    : t('appointmentsPage.noTime');
+  const statusKeys: Record<string, string> = {
+    scheduled: 'scheduled', confirmed: 'confirmed', pending: 'pending', completed: 'completed', cancelled: 'cancelled', no_show: 'noShow',
+  };
+  const statusLabel = statusKeys[row.status]
+    ? t(`appointmentsPage.${statusKeys[row.status]}`)
+    : row.status;
+  const relativeDay = (() => {
+    if (Number.isNaN(date.getTime())) return '';
+    const today = dateFromIso(todayIso);
+    const diff = Math.round((date.getTime() - today.getTime()) / 86400000);
+    if (locale !== 'en') return relativeDayLabelAr(row.appointment_date, todayIso);
+    if (diff === 0) return t('appointmentsPage.today');
+    if (diff === 1) return t('appointmentsPage.tomorrow');
+    if (diff === -1) return t('appointmentsPage.yesterday');
+    return diff > 1
+      ? t('appointmentsPage.daysFrom', { count: diff })
+      : t('appointmentsPage.daysAgo', { count: Math.abs(diff) });
+  })();
   return (
     <motion.article
       layout
@@ -118,23 +143,23 @@ function AppointmentCard({
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="font-semibold text-slate-100">🦷 {row.service || 'خدمة غير محددة'}</span>
+        <span className="font-semibold text-slate-100">🦷 {row.service || t('appointmentsPage.unknownService')}</span>
         <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${statusClasses(row.status)}`}>
-          {appointmentStatusAr(row.status)}
+          {statusLabel}
         </span>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 font-semibold text-slate-200">
           <CalendarDays className="h-3 w-3" />
-          {row.appointment_date || 'بدون تاريخ'}
+          {row.appointment_date || t('appointmentsPage.noDate')}
         </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-cyan-500/15 px-2.5 py-1 font-bold text-cyan-200">
           <Clock3 className="h-3 w-3" />
-          {formatTimeAr(row.appointment_time ?? '') || 'بدون وقت'}
+          {timeLabel}
         </span>
         <span className="rounded-full bg-slate-900 px-2.5 py-1 text-slate-400">
-          {relativeDayLabelAr(row.appointment_date, todayIso)}
+          {relativeDay}
         </span>
       </div>
 
@@ -145,7 +170,7 @@ function AppointmentCard({
       ) : null}
       {highlighted ? (
         <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-cyan-300">
-          <CheckCircle2 className="h-3 w-3" /> أُضيف الآن
+          <CheckCircle2 className="h-3 w-3" /> {t('appointmentsPage.addedNow')}
         </p>
       ) : null}
     </motion.article>
@@ -162,6 +187,8 @@ export default function PatientAppointmentsPanel({
   variant = 'full',
   onCreated,
 }: PatientAppointmentsPanelProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const subscriptionExpired = useSubscriptionExpired() === true;
   const [services, setServices] = useState<string[]>([]);
   const [servicesLoading, setServicesLoading] = useState(false);
@@ -241,11 +268,11 @@ export default function PatientAppointmentsPanel({
     event.preventDefault();
     if (!clinicId || saving || subscriptionExpired) return;
     if (!form.service.trim()) {
-      setError('اختر الخدمة أولاً');
+      setError(t('appointmentsPage.serviceRequired'));
       return;
     }
     if (providers.length > 0 && !form.provider_id) {
-      setError('اختر الطبيب أولاً');
+      setError(t('appointmentsPage.providerRequired'));
       return;
     }
     setSaving(true);
@@ -270,9 +297,9 @@ export default function PatientAppointmentsPanel({
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok) {
-        if (res.status === 401) throw new Error('انتهت الجلسة — أعد تسجيل الدخول ثم أعد المحاولة');
-        if (res.status === 409) throw new Error(typeof payload?.error === 'string' ? payload.error : 'هذا الوقت محجوز — اختر وقتاً آخر');
-        throw new Error(typeof payload?.error === 'string' ? payload.error : 'تعذر حفظ الموعد — حاول مرة أخرى');
+        if (res.status === 401) throw new Error(t('patientsPage.sessionExpired'));
+        if (res.status === 409) throw new Error(typeof payload?.error === 'string' ? payload.error : t('appointmentsPage.slotConflict'));
+        throw new Error(typeof payload?.error === 'string' ? payload.error : t('appointmentsPage.appointmentError'));
       }
       const created = payload?.data ?? payload;
       const row: PatientAppointmentRow = {
@@ -285,12 +312,16 @@ export default function PatientAppointmentsPanel({
       };
       onCreated?.(row);
       setHighlightId(String(row.id));
-      setFeedback(`✅ تم حفظ الموعد: ${row.service} — ${row.appointment_date} في ${formatTimeAr(row.appointment_time ?? '')}`);
+      const [hour, minute] = (row.appointment_time ?? '').split(':').map(Number);
+      const time = Number.isFinite(hour) && Number.isFinite(minute)
+        ? new Date(2000, 0, 1, hour, minute).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+        : row.appointment_time ?? '';
+      setFeedback(t('appointmentsPage.appointmentSaved', { service: row.service, date: row.appointment_date, time }));
       const slot = defaultSlotFor();
       setForm({ service: form.service, provider_id: form.provider_id, appointment_date: slot.date, appointment_time: slot.time, status: 'scheduled' });
       setOpen(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'تعذر حفظ الموعد — حاول مرة أخرى');
+      setError(caught instanceof Error ? caught.message : t('appointmentsPage.appointmentError'));
     } finally {
       setSaving(false);
     }
@@ -307,10 +338,10 @@ export default function PatientAppointmentsPanel({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-white">
-            📅 المواعيد{upcoming.length > 0 ? ` — ${upcoming.length} قادم` : ''}
+            📅 {t('patientPanel.appointments')}{upcoming.length > 0 ? ` — ${t('appointmentsPage.upcomingCount', { count: upcoming.length })}` : ''}
           </p>
           <p className="text-[11px] text-slate-500">
-            {patientName ? `جدولة موعد جديد في ملف ${patientName}` : 'جدولة موعد جديد لهذا المريض'}
+            {patientName ? t('appointmentsPage.schedulePatient', { patient: patientName }) : t('appointmentsPage.scheduleThisPatient')}
           </p>
         </div>
         <button
@@ -320,12 +351,12 @@ export default function PatientAppointmentsPanel({
             setError(null);
           }}
           disabled={subscriptionExpired}
-          title={subscriptionExpired ? 'اشترك للاستمرار' : undefined}
+          title={subscriptionExpired ? t('appointmentsPage.subscriptionRequired') : undefined}
           aria-expanded={open}
           className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {open ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-          {open ? 'إغلاق' : 'إضافة موعد'}
+          {open ? t('appointmentsPage.close') : t('appointmentsPage.createAppointment')}
         </button>
       </div>
 
@@ -337,9 +368,9 @@ export default function PatientAppointmentsPanel({
 
       {variant === 'full' && (
         <div className="grid grid-cols-3 gap-2">
-          <AppointmentKpi label="قادمة" value={upcoming.length} tone="text-cyan-300" />
-          <AppointmentKpi label="مكتملة" value={completedCount} tone="text-emerald-300" />
-          <AppointmentKpi label="ملغاة / لم يحضر" value={closedCount} tone="text-rose-300" />
+          <AppointmentKpi label={t('patientPanel.upcoming')} value={upcoming.length} tone="text-cyan-300" />
+          <AppointmentKpi label={t('patientPanel.completedSessions')} value={completedCount} tone="text-emerald-300" />
+          <AppointmentKpi label={t('appointmentsPage.closedNoActions')} value={closedCount} tone="text-rose-300" />
         </div>
       )}
 
@@ -352,11 +383,11 @@ export default function PatientAppointmentsPanel({
             className="overflow-hidden"
           >
             <form onSubmit={submit} className="rounded-2xl border border-cyan-500/30 bg-slate-950/70 p-4">
-              <p className="text-sm font-semibold text-white">➕ موعد جديد</p>
-              <p className="mt-1 text-[11px] text-slate-500">الوقت يُحفظ فعلياً مع الموعد — لا مزيد من 09:00 الثابتة.</p>
+              <p className="text-sm font-semibold text-white">➕ {t('appointmentsPage.createAppointment')}</p>
+              <p className="mt-1 text-[11px] text-slate-500">{t('appointmentsPage.appointmentPanelDescription')}</p>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <label className="text-xs font-semibold text-slate-300">
-                  الخدمة
+                  {t('appointmentsPage.chooseService')}
                   <select
                     value={form.service}
                     onChange={(event) => setForm((current) => ({ ...current, service: event.target.value }))}
@@ -364,14 +395,14 @@ export default function PatientAppointmentsPanel({
                     className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100"
                     required
                   >
-                    <option value="">{servicesLoading ? 'جارٍ تحميل الخدمات...' : 'اختر الخدمة'}</option>
+                    <option value="">{servicesLoading ? t('appointmentsPage.loadingServices') : t('appointmentsPage.chooseService')}</option>
                     {services.map((name) => (
                       <option key={name} value={name}>{name}</option>
                     ))}
                   </select>
                 </label>
                 <label className="text-xs font-semibold text-slate-300">
-                  الطبيب
+                  {t('appointmentsPage.chooseProvider')}
                   <select
                     value={form.provider_id}
                     onChange={(event) => setForm((current) => ({ ...current, provider_id: event.target.value }))}
@@ -379,26 +410,26 @@ export default function PatientAppointmentsPanel({
                     className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
                     required={providers.length > 0}
                   >
-                    <option value="">{providersLoading ? 'جارٍ تحميل الأطباء...' : providers.length === 0 ? 'لا يوجد أطباء في هذه العيادة' : 'اختر الطبيب'}</option>
+                    <option value="">{providersLoading ? t('appointmentsPage.loadingProviders') : providers.length === 0 ? t('appointmentsPage.noDoctorAvailable') : t('appointmentsPage.chooseProvider')}</option>
                     {providers.map((provider) => (
                       <option key={provider.id} value={provider.id}>{provider.name}{provider.title ? ` — ${provider.title}` : ''}</option>
                     ))}
                   </select>
                 </label>
                 <label className="text-xs font-semibold text-slate-300">
-                  الحالة
+                  {t('appointmentsPage.statusChanged')}
                   <select
                     value={form.status}
                     onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}
                     className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100"
                   >
-                    <option value="scheduled">قيد الجدولة</option>
-                    <option value="confirmed">مؤكد</option>
-                    <option value="pending">قيد الانتظار</option>
+                    <option value="scheduled">{t('appointmentsPage.scheduled')}</option>
+                    <option value="confirmed">{t('appointmentsPage.confirmed')}</option>
+                    <option value="pending">{t('appointmentsPage.pending')}</option>
                   </select>
                 </label>
                 <label className="text-xs font-semibold text-slate-300">
-                  التاريخ
+                  {t('appointmentsPage.newDate')}
                   <input
                     type="date"
                     value={form.appointment_date}
@@ -408,7 +439,7 @@ export default function PatientAppointmentsPanel({
                   />
                 </label>
                 <label className="text-xs font-semibold text-slate-300">
-                  الوقت
+                  {t('appointmentsPage.time')}
                   <input
                     type="time"
                     value={form.appointment_time}
@@ -427,7 +458,7 @@ export default function PatientAppointmentsPanel({
 
               {!servicesLoading && services.length === 0 && (
                 <p className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  لا توجد خدمات مفعّلة لهذه العيادة — أضف خدمة من صفحة «الخدمات» قبل إنشاء موعد.
+                  {t('appointmentsPage.noClinicServices')}
                 </p>
               )}
 
@@ -435,11 +466,11 @@ export default function PatientAppointmentsPanel({
                 <button
                   type="submit"
                   disabled={subscriptionExpired || saving || services.length === 0}
-                  title={subscriptionExpired ? 'اشترك للاستمرار' : undefined}
+                  title={subscriptionExpired ? t('appointmentsPage.subscriptionRequired') : undefined}
                   className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  {saving ? 'جارٍ الحفظ…' : 'حفظ الموعد'}
+                  {saving ? t('appointmentsPage.saving') : t('appointmentsPage.saveAppointment')}
                 </button>
                 <button
                   type="button"
@@ -449,10 +480,10 @@ export default function PatientAppointmentsPanel({
                   }}
                   className="rounded-full border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
                 >
-                  إلغاء
+                  {t('appointmentsPage.cancel')}
                 </button>
                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                  <AlertCircle className="h-3 w-3" /> المريض مرتبط تلقائياً بهذا الملف
+                  <AlertCircle className="h-3 w-3" /> {t('appointmentsPage.patientLinkedAutomatically')}
                 </span>
               </div>
             </form>
@@ -461,11 +492,11 @@ export default function PatientAppointmentsPanel({
       </AnimatePresence>
 
       {loading ? (
-        <p className="text-sm text-slate-400">جارٍ تحميل المواعيد...</p>
+        <p className="text-sm text-slate-400">{t('appointmentsPage.loadingAvailableTimes')}</p>
       ) : upcomingShown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/40 p-5 text-center">
-          <p className="text-sm text-slate-300">لا مواعيد قادمة لهذا المريض.</p>
-          <p className="mt-1 text-xs text-slate-500">اضغط «إضافة موعد» لجدولة زيارة جديدة.</p>
+          <p className="text-sm text-slate-300">{t('appointmentsPage.noUpcomingForPatient')}</p>
+          <p className="mt-1 text-xs text-slate-500">{t('appointmentsPage.addVisitHint')}</p>
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
@@ -477,7 +508,7 @@ export default function PatientAppointmentsPanel({
 
       {pastShown.length > 0 && (
         <div className="pt-1">
-          <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">الزيارات السابقة ({past.length})</p>
+          <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">{t('appointmentsPage.pastVisits', { count: past.length })}</p>
           <div className="grid gap-3 md:grid-cols-2">
             {pastShown.map((row) => (
               <AppointmentCard key={row.id} row={row} todayIso={todayIso} />

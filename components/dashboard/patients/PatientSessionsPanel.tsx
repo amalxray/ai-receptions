@@ -2,24 +2,24 @@
 
 import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocale, useTranslations } from 'next-intl';
 import { BookText, CalendarDays, CheckCircle2, ChevronDown, Loader2, Plus, RotateCcw, Stethoscope, X } from 'lucide-react';
 import { localIsoDate } from '@/lib/calendar/weeks';
 import {
   PATIENT_TREATMENT_TYPES,
   sessionProgress,
   sessionProcedureTone,
-  sessionStatusAr,
   type PatientSession,
   type PatientSessionDraft,
   type PatientSessionStatus,
 } from '@/components/dashboard/patients/smartProfile';
 
 /**
- * N26 — 🦷 الجلسات (the dental treatment plan).
+ * N26 — Treatment sessions for the dental treatment plan.
  *
  * The plan lives in `patients.metadata.sessions` (no migration needed), so this
  * panel is the only place a session is created or moved between states. It also
- * carries the progress bar "ما تم / ما بقي" («3 من 6 جلسات»), a skeleton instead
+ * carries a progress bar, a skeleton instead
  * of a text loading line, and per-procedure colours so a doctor can read a
  * treatment plan at a glance.
  */
@@ -36,7 +36,7 @@ export type PatientSessionsPanelProps = {
   authHeaders?: () => Promise<Record<string, string>>;
   /** Persists a new session; must reject to surface the failure in the modal. */
   onAdd?: (draft: PatientSessionDraft) => Promise<void>;
-  /** Persists a status change (مكتملة / ملغاة / إرجاع إلى مخطّطة). */
+  /** Persists a session status change. */
   onStatusChange?: (session: PatientSession, status: PatientSessionStatus) => Promise<void>;
 };
 
@@ -99,16 +99,17 @@ export function SessionsSkeleton({ variant = 'full' }: { variant?: 'full' | 'com
   );
 }
 
-/** "ما تم / ما بقي" — the treatment progress rail. */
+/** Treatment progress rail. */
 function TreatmentProgress({ sessions }: { sessions: PatientSession[] }) {
+  const t = useTranslations('dashboard');
   const progress = useMemo(() => sessionProgress(sessions), [sessions]);
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
       <div className="flex flex-wrap items-end justify-between gap-1">
-        <p className="text-sm font-semibold text-white">خطة العلاج</p>
+        <p className="text-sm font-semibold text-white">{t('patientSessions.planTitle')}</p>
         <p className="text-[11px] text-slate-400">
-          ✅ {progress.done} تم · ⏳ {progress.remaining} بقي
-          {progress.cancelled > 0 ? ` · ✖ ${progress.cancelled} ملغاة` : ''}
+          ✅ {t('patientSessions.doneCount', { count: progress.done })} · ⏳ {t('patientSessions.remainingCount', { count: progress.remaining })}
+          {progress.cancelled > 0 ? ` · ✖ ${t('patientSessions.cancelledCount', { count: progress.cancelled })}` : ''}
         </p>
       </div>
 
@@ -123,7 +124,7 @@ function TreatmentProgress({ sessions }: { sessions: PatientSession[] }) {
 
       <div className="mt-2 flex items-center justify-between text-[11px] font-bold">
         <span className="text-cyan-200">{progress.label}</span>
-        <span className="text-slate-400">{progress.percent}٪ مكتمل</span>
+        <span className="text-slate-400">{t('patientSessions.percentComplete', { percent: progress.percent })}</span>
       </div>
     </div>
   );
@@ -191,35 +192,40 @@ function FloatingField({
 }
 
 function PreviewCard({ draft, doctorLabel }: { draft: PatientSessionDraft; doctorLabel?: string }) {
+  const t = useTranslations('dashboard');
   const tone = sessionProcedureTone(draft.treatment_type ?? (draft.service || 'حشوة'));
+  const typeKeys: Record<string, string> = { 'حشوة': 'toothFilling', 'علاج عصب': 'rootCanal', 'خلع': 'extraction', 'تلبيس': 'crown', 'تنظيف': 'cleaning', 'أخرى': 'other' };
+  const treatmentTypeLabel = draft.treatment_type && typeKeys[draft.treatment_type]
+    ? t(`patientSessions.${typeKeys[draft.treatment_type]}`)
+    : draft.treatment_type || t('patientSessions.other');
   return (
     <div className={`overflow-hidden rounded-2xl border p-4 ${tone.ring}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
           <span aria-hidden>{tone.emoji}</span>
-          <span>{draft.service || 'إجراء غير محدد'}</span>
+        <span>{draft.service || t('patientSessions.unknownProcedure')}</span>
         </div>
         <span className={`rounded-full px-2 py-1 text-[10px] font-bold ring-1 ${statusChip(draft.status)}`}>
-          {sessionStatusAr(draft.status)}
+          {draft.status === 'done' ? t('patientSessions.statusDone') : draft.status === 'planned' ? t('patientSessions.statusPlanned') : t('patientSessions.statusCancelled')}
         </span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
         <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">
-          {draft.treatment_type || 'أخرى'}
+          {treatmentTypeLabel}
         </span>
-        {draft.tooth ? <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">سن {draft.tooth}</span> : null}
+        {draft.tooth ? <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">{t('patientSessions.tooth', { number: draft.tooth })}</span> : null}
         {doctorLabel ? (
-          <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">طبيب: {doctorLabel}</span>
+          <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">{t('patientSessions.doctor', { name: doctorLabel })}</span>
         ) : null}
       </div>
       <div className="mt-4 space-y-2 text-xs text-slate-300">
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2">
-          <p className="mb-1 text-[10px] font-bold text-slate-400">ملاحظات</p>
-          <p>{draft.note || 'لا توجد ملاحظات.'}</p>
+          <p className="mb-1 text-[10px] font-bold text-slate-400">{t('patientSessions.notes')}</p>
+          <p>{draft.note || t('patientSessions.noNotes')}</p>
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2">
-          <p className="mb-1 text-[10px] font-bold text-slate-400">الخطة القادمة</p>
-          <p>{draft.next_plan || 'لا توجد خطة محددة بعد الجلسة الحالية.'}</p>
+          <p className="mb-1 text-[10px] font-bold text-slate-400">{t('patientSessions.nextPlan')}</p>
+          <p>{draft.next_plan || t('patientSessions.noNextPlan')}</p>
         </div>
       </div>
     </div>
@@ -235,7 +241,13 @@ function SessionCard({
   busy: boolean;
   onStatusChange: (session: PatientSession, status: PatientSessionStatus) => void;
 }) {
+  const t = useTranslations('dashboard');
+  const locale = useLocale();
   const tone = sessionProcedureTone(session.treatment_type ?? session.service);
+  const typeKeys: Record<string, string> = { 'حشوة': 'toothFilling', 'علاج عصب': 'rootCanal', 'خلع': 'extraction', 'تلبيس': 'crown', 'تنظيف': 'cleaning', 'أخرى': 'other' };
+  const treatmentTypeLabel = session.treatment_type && typeKeys[session.treatment_type]
+    ? t(`patientSessions.${typeKeys[session.treatment_type]}`)
+    : session.treatment_type ?? t('patientSessions.other');
   return (
     <motion.article
       layout
@@ -252,25 +264,27 @@ function SessionCard({
           {session.service}
         </p>
         <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${statusChip(session.status)}`}>
-          {sessionStatusAr(session.status)}
+          {session.status === 'done' ? t('patientSessions.statusDone') : session.status === 'planned' ? t('patientSessions.statusPlanned') : t('patientSessions.statusCancelled')}
         </span>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 font-semibold text-slate-200">
           <CalendarDays className="h-3 w-3" />
-          {session.date || 'بدون تاريخ'}
+          {session.date
+            ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(`${session.date}T00:00:00`))
+            : t('patientSessions.noDate')}
         </span>
         <span className={`rounded-full px-2.5 py-1 font-bold ring-1 ${tone.chip}`}>
-          {session.treatment_type ?? 'أخرى'}
+          {treatmentTypeLabel}
         </span>
         {session.tooth ? (
-          <span className={`rounded-full px-2.5 py-1 font-bold ring-1 ${tone.chip}`}>🦷 سن {session.tooth}</span>
+          <span className={`rounded-full px-2.5 py-1 font-bold ring-1 ${tone.chip}`}>🦷 {t('patientSessions.tooth', { number: session.tooth })}</span>
         ) : null}
       </div>
 
-      {session.doctor_id ? <p className="mt-2 text-[11px] text-slate-300">👨‍⚕️ الطبيب: {session.doctor_id}</p> : null}
-      {session.next_plan ? <p className="mt-2 text-xs leading-relaxed text-cyan-100/90">📌 خطة قادمة: {session.next_plan}</p> : null}
+      {session.doctor_id ? <p className="mt-2 text-[11px] text-slate-300">👨‍⚕️ {t('patientSessions.doctor', { name: session.doctor_id })}</p> : null}
+      {session.next_plan ? <p className="mt-2 text-xs leading-relaxed text-cyan-100/90">📌 {t('patientSessions.nextPlan')}: {session.next_plan}</p> : null}
       {session.note ? <p className="mt-2 text-xs leading-relaxed text-slate-400">{session.note}</p> : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -283,7 +297,7 @@ function SessionCard({
               className="bg-gradient-to-l from-emerald-400 to-cyan-400 text-slate-950"
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-              تسجيل جلسة مكتملة
+              {t('patientSessions.markDone')}
             </RippleButton>
             <button
               type="button"
@@ -291,7 +305,7 @@ function SessionCard({
               onClick={() => onStatusChange(session, 'cancelled')}
               className="rounded-full border border-slate-700 px-3 py-2 text-[11px] font-semibold text-slate-400 transition hover:bg-slate-800 disabled:opacity-50"
             >
-              إلغاء الجلسة
+              {t('patientSessions.cancelSession')}
             </button>
           </>
         ) : (
@@ -301,7 +315,7 @@ function SessionCard({
             className="border border-slate-700 text-slate-300"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            {session.status === 'done' ? 'إرجاع إلى مخطّطة' : 'إعادة إلى الخطة'}
+            {session.status === 'done' ? t('patientSessions.restorePlanned') : t('patientSessions.restorePlan')}
           </RippleButton>
         )}
       </div>
@@ -318,6 +332,14 @@ export default function PatientSessionsPanel({
   onAdd,
   onStatusChange,
 }: PatientSessionsPanelProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
+  const procedureTypeKeys: Record<string, string> = {
+    'حشوة': 'toothFilling', 'علاج عصب': 'rootCanal', 'خلع': 'extraction', 'تلبيس': 'crown', 'تنظيف': 'cleaning', 'أخرى': 'other',
+  };
+  const procedureTypeLabel = (value: string) => procedureTypeKeys[value]
+    ? t(`patientSessions.${procedureTypeKeys[value]}`)
+    : value;
   const [open, setOpen] = useState(false);
   const [providers, setProviders] = useState<Array<{ id: string; name: string; title?: string | null }>>([]);
   const [draft, setDraft] = useState<PatientSessionDraft>(() => ({
@@ -358,7 +380,7 @@ export default function PatientSessionsPanel({
   const sorted = useMemo(() => sortSessions(sessions), [sessions]);
   const shown = variant === 'compact' ? sorted.slice(0, 3) : sorted;
   const progress = useMemo(() => sessionProgress(sessions), [sessions]);
-  const doctorLabel = providers.find((provider) => provider.id === draft.doctor_id)?.name ?? 'بدون طبيب';
+  const doctorLabel = providers.find((provider) => provider.id === draft.doctor_id)?.name ?? t('patientSessions.unavailable');
 
   /** Success notes are transient so the timeline stays clean. */
   useEffect(() => {
@@ -372,7 +394,7 @@ export default function PatientSessionsPanel({
     if (!onAdd || saving) return;
     const service = draft.service.trim();
     if (!service) {
-      setError('اكتب نوع الإجراء أولاً (حشوة، علاج عصب، خلع…)');
+      setError(t('patientSessions.typeRequired'));
       return;
     }
     setSaving(true);
@@ -384,7 +406,7 @@ export default function PatientSessionsPanel({
         treatment_type: draft.treatment_type || 'أخرى',
         date: draft.date || localIsoDate(new Date()),
       });
-      setFeedback(`✅ تمت إضافة جلسة «${service}»`);
+      setFeedback(t('patientSessions.sessionSaved', { service }));
       setDraft({
         date: localIsoDate(new Date()),
         service: '',
@@ -397,7 +419,7 @@ export default function PatientSessionsPanel({
       });
       setOpen(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'تعذر حفظ الجلسة — حاول مرة أخرى');
+      setError(caught instanceof Error ? caught.message : t('patientSessions.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -411,13 +433,13 @@ export default function PatientSessionsPanel({
       await onStatusChange(session, status);
       setFeedback(
         status === 'done'
-          ? `✅ تم تسجيل جلسة «${session.service}» كمكتملة`
+          ? t('patientSessions.sessionMarkedDone', { service: session.service })
           : status === 'cancelled'
-            ? `تم إلغاء جلسة «${session.service}»`
-            : `أُعيدت جلسة «${session.service}» إلى الخطة`
+            ? t('patientSessions.sessionCancelled', { service: session.service })
+            : t('patientSessions.sessionRestored', { service: session.service })
       );
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'تعذر تحديث الجلسة — حاول مرة أخرى');
+      setError(caught instanceof Error ? caught.message : t('patientSessions.updateFailed'));
     } finally {
       setBusyId(null);
     }
@@ -428,9 +450,9 @@ export default function PatientSessionsPanel({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-white">
-            🦷 الجلسات{progress.total > 0 ? ` — ${progress.label}` : ''}
+            🦷 {t('patientPanel.treatmentTab')}{progress.total > 0 ? ` — ${progress.label}` : ''}
           </p>
-          <p className="text-[11px] text-slate-500">خطة العلاج محفوظة داخل ملف المريض نفسه.</p>
+          <p className="text-[11px] text-slate-500">{t('patientSessions.panelSubtitle')}</p>
         </div>
         <button
           type="button"
@@ -442,7 +464,7 @@ export default function PatientSessionsPanel({
           className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-400"
         >
           {open ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-          {open ? 'إغلاق' : 'إضافة جلسة'}
+          {open ? t('patientSessions.close') : t('patientSessions.addSession')}
         </button>
       </div>
 
@@ -465,8 +487,8 @@ export default function PatientSessionsPanel({
 
           {shown.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/40 p-5 text-center">
-              <p className="text-sm text-slate-300">لا جلسات مسجّلة بعد.</p>
-              <p className="mt-1 text-xs text-slate-500">اضغط «إضافة جلسة» لتسجيل أول جلسة في خطة العلاج.</p>
+              <p className="text-sm text-slate-300">{t('patientSessions.noSessions')}</p>
+              <p className="mt-1 text-xs text-slate-500">{t('patientSessions.addFirstSession')}</p>
             </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
@@ -483,7 +505,7 @@ export default function PatientSessionsPanel({
 
           {variant === 'compact' && sorted.length > shown.length && (
             <p className="text-[11px] text-slate-500">
-              و{sorted.length - shown.length} جلسات أخرى في تبويب «🦷 الجلسات».
+              {t('patientSessions.moreSessions', { count: sorted.length - shown.length })}
             </p>
           )}
         </>
@@ -499,7 +521,7 @@ export default function PatientSessionsPanel({
             className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-4 backdrop-blur-md sm:items-center"
             role="dialog"
             aria-modal="true"
-            aria-label="إضافة جلسة"
+            aria-label={t('patientSessions.ariaAddSession')}
           >
             <motion.form
               onSubmit={submit}
@@ -511,13 +533,13 @@ export default function PatientSessionsPanel({
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-base font-bold text-white">🦷 جلسة جديدة</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">تُحفظ داخل ملف المريض مباشرة.</p>
+                  <p className="text-base font-bold text-white">🦷 {t('patientSessions.newSession')}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{t('patientSessions.savedToPatient')}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  aria-label="إغلاق"
+                  aria-label={t('patientSessions.close')}
                   className="rounded-full border border-slate-700 p-1.5 text-slate-400 transition hover:bg-slate-800"
                 >
                   <X className="h-4 w-4" />
@@ -529,7 +551,7 @@ export default function PatientSessionsPanel({
                   <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
                     <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
                       <BookText className="h-4 w-4 text-cyan-300" />
-                      معلومات الجلسة
+                      {t('patientSessions.sessionInfo')}
                     </div>
 
                     <div className="mb-4 flex flex-wrap gap-2">
@@ -545,14 +567,14 @@ export default function PatientSessionsPanel({
                               active ? tone.chip : 'bg-slate-800 text-slate-300 ring-slate-700 hover:bg-slate-700'
                             }`}
                           >
-                            {tone.emoji} {name}
+                            {tone.emoji} {procedureTypeLabel(name)}
                           </button>
                         );
                       })}
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <FloatingField label="الإجراء" className="sm:col-span-2">
+                      <FloatingField label={t('patientSessions.procedure')} className="sm:col-span-2">
                         <input
                           value={draft.service}
                           onChange={(event) => setDraft((current) => ({ ...current, service: event.target.value }))}
@@ -561,7 +583,7 @@ export default function PatientSessionsPanel({
                         />
                       </FloatingField>
 
-                      <FloatingField label="نوع العلاج">
+                      <FloatingField label={t('patientSessions.treatmentType')}>
                         <div className="relative">
                           <select
                             value={draft.treatment_type ?? 'أخرى'}
@@ -571,14 +593,14 @@ export default function PatientSessionsPanel({
                             className="w-full appearance-none rounded-xl border border-slate-800 bg-slate-950 pt-6 pb-2.5 pr-3 pl-9 text-sm text-slate-100 outline-none transition focus:border-cyan-500/60 focus:ring-2 focus:ring-cyan-500/20"
                           >
                             {PATIENT_TREATMENT_TYPES.map((type) => (
-                              <option key={type} value={type}>{type}</option>
+                              <option key={type} value={type}>{procedureTypeLabel(type)}</option>
                             ))}
                           </select>
                           <ChevronDown className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                         </div>
                       </FloatingField>
 
-                      <FloatingField label="التاريخ">
+                      <FloatingField label={t('patientSessions.date')}>
                         <input
                           type="date"
                           value={draft.date}
@@ -587,7 +609,7 @@ export default function PatientSessionsPanel({
                         />
                       </FloatingField>
 
-                      <FloatingField label="السن">
+                      <FloatingField label={t('patientPanel.age')}>
                         <input
                           value={draft.tooth ?? ''}
                           onChange={(event) => setDraft((current) => ({ ...current, tooth: event.target.value }))}
@@ -596,7 +618,7 @@ export default function PatientSessionsPanel({
                         />
                       </FloatingField>
 
-                      <FloatingField label="الطبيب" className="sm:col-span-2">
+                      <FloatingField label={t('patientSessions.provider')} className="sm:col-span-2">
                         <div className="relative">
                           <select
                             value={draft.doctor_id ?? ''}
@@ -604,7 +626,7 @@ export default function PatientSessionsPanel({
                             disabled={!clinicId || providers.length === 0}
                             className="w-full appearance-none rounded-xl border border-slate-800 bg-slate-950 pt-6 pb-2.5 pr-3 pl-9 text-sm text-slate-100 outline-none transition disabled:cursor-not-allowed disabled:opacity-60 focus:border-cyan-500/60 focus:ring-2 focus:ring-cyan-500/20"
                           >
-                            <option value="">{clinicId ? 'اختر الطبيب' : 'غير متاح'}</option>
+                            <option value="">{clinicId ? t('patientSessions.chooseProvider') : t('patientSessions.unavailable')}</option>
                             {providers.map((provider) => (
                               <option key={provider.id} value={provider.id}>
                                 {provider.name}
@@ -618,7 +640,7 @@ export default function PatientSessionsPanel({
                       </FloatingField>
 
                       <div className="sm:col-span-2">
-                        <p className="mb-2 text-[10px] font-bold text-slate-400">الحالة</p>
+                        <p className="mb-2 text-[10px] font-bold text-slate-400">{t('patientSessions.status')}</p>
                         <div className="grid grid-cols-3 gap-2">
                           {(['done', 'planned', 'cancelled'] as PatientSessionStatus[]).map((status) => (
                             <button
@@ -631,7 +653,7 @@ export default function PatientSessionsPanel({
                                   : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-600 hover:bg-slate-800'
                               }`}
                             >
-                              {status === 'done' ? 'مكتملة' : status === 'planned' ? 'مخططة' : 'ملغاة'}
+                              {status === 'done' ? t('patientSessions.statusDone') : status === 'planned' ? t('patientSessions.statusPlanned') : t('patientSessions.statusCancelled')}
                             </button>
                           ))}
                         </div>
@@ -642,10 +664,10 @@ export default function PatientSessionsPanel({
                   <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
                     <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
                       <BookText className="h-4 w-4 text-violet-300" />
-                      ملاحظات
+                      {t('patientSessions.notes')}
                     </div>
                     <div className="space-y-3">
-                      <FloatingField label="ملاحظات الجلسة">
+                      <FloatingField label={t('patientSessions.sessionNotes')}>
                         <textarea
                           value={draft.note ?? ''}
                           onChange={(event) => setDraft((current) => ({ ...current, note: event.target.value }))}
@@ -655,7 +677,7 @@ export default function PatientSessionsPanel({
                         />
                       </FloatingField>
 
-                      <FloatingField label="خطة الجلسة القادمة">
+                      <FloatingField label={t('patientSessions.nextVisitPlan')}>
                         <textarea
                           value={draft.next_plan ?? ''}
                           onChange={(event) => setDraft((current) => ({ ...current, next_plan: event.target.value }))}
@@ -671,7 +693,7 @@ export default function PatientSessionsPanel({
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
                   <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
                     <CalendarDays className="h-4 w-4 text-emerald-300" />
-                    معاينة مباشرة
+                    {t('patientSessions.livePreview')}
                   </div>
                   <PreviewCard draft={draft} doctorLabel={doctorLabel} />
                 </div>
@@ -692,7 +714,7 @@ export default function PatientSessionsPanel({
                   }}
                   className="rounded-full border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
                 >
-                  إلغاء
+                  {t('patientSessions.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -700,7 +722,7 @@ export default function PatientSessionsPanel({
                   className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-l from-emerald-400 to-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:brightness-110 disabled:opacity-50"
                 >
                   {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  {saving ? 'جارٍ الحفظ…' : 'حفظ الجلسة'}
+                  {saving ? t('patientSessions.saving') : t('patientSessions.saveSession')}
                 </button>
               </div>
             </motion.form>

@@ -4,6 +4,9 @@ import path from 'node:path';
 import * as React from 'react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import ar from '@/messages/ar.json';
+import dashboardAr from '@/messages/dashboard/ar.json';
 import DashboardNav, { getActivityNavigation } from '@/components/dashboard/DashboardNav';
 import DashboardTopNav from '@/components/dashboard/DashboardTopNav';
 import NavBentoGrid, { type BentoGroup } from '@/components/dashboard/NavBentoGrid';
@@ -38,6 +41,13 @@ import {
 
 const projectRoot = path.resolve(__dirname, '../..');
 const read = (relative: string) => fs.readFileSync(path.join(projectRoot, relative), 'utf8');
+const renderInArabicIntl = (element: React.ReactNode) => renderToStaticMarkup(
+  createElement(
+    NextIntlClientProvider,
+    { locale: 'ar', timeZone: 'Asia/Jerusalem', messages: { ...ar, dashboard: { ...ar.dashboard, ...dashboardAr } } },
+    element
+  )
+);
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href?: unknown; children?: unknown }) =>
@@ -63,7 +73,7 @@ vi.mock('@/lib/useClinicContext', () => ({
   }),
 }));
 
-/** The owner's exact 35 modules → emoji contract (the "nothing was deleted" list). */
+/** The owner's 36 modules → emoji contract (the "nothing was deleted" list). */
 const OWNER_EMOJI: Record<string, string> = {
   overview: '🏠',
   appointments: '📅',
@@ -89,6 +99,7 @@ const OWNER_EMOJI: Record<string, string> = {
   payroll: '💵',
   analytics: '📈',
   growth: '📊',
+  marketing: '📣',
   subscription: '💳',
   'my-payslips': '🎫',
   'knowledge-base': '📚',
@@ -102,9 +113,9 @@ const OWNER_EMOJI: Record<string, string> = {
   setup: '⚙️',
 };
 
-describe('N29 — the 35 modules survive the redesign', () => {
+describe('N29 — the 36 modules survive the redesign', () => {
   it('a clinic includes the finance modules', () => {
-    expect(getActivityNavigation('clinic')).toHaveLength(35);
+    expect(getActivityNavigation('clinic')).toHaveLength(36);
   });
 
   it('every module keeps its owner-specified emoji', () => {
@@ -242,7 +253,7 @@ const TAB_LABELS = ['التشغيل اليومي', 'التواصل', 'المال
 
 describe('N29 — SSR scenarios', () => {
   it('(أ) sticky bar: identity + tenant switcher + the four tabs, panel closed', () => {
-    const html = renderToStaticMarkup(createElement(DashboardTopNav));
+    const html = renderInArabicIntl(createElement(DashboardTopNav));
     expect(html).toContain('Amal X-Ray Center');
     expect(html).toContain('موظفة استقبال الأسنان الذكية');
     expect(html).toContain('sticky top-0');
@@ -258,7 +269,7 @@ describe('N29 — SSR scenarios', () => {
   });
 
   it('(ب) drawer surface: all four groups and every module label', () => {
-    const html = renderToStaticMarkup(createElement(DashboardNav, { surface: 'drawer' }));
+    const html = renderInArabicIntl(createElement(DashboardNav, { surface: 'drawer' }));
     for (const label of TAB_LABELS) expect(html).toContain(label);
     for (const link of getActivityNavigation('clinic')) {
       expect(html, link.module).toContain(link.label);
@@ -282,7 +293,7 @@ describe('N29 — SSR scenarios', () => {
         locked: false,
       })),
     };
-    const html = renderToStaticMarkup(
+    const html = renderInArabicIntl(
       createElement(NavBentoGrid, {
         group,
         variant: 'panel',
@@ -313,7 +324,7 @@ describe('N29 — SSR scenarios', () => {
         },
       ],
     };
-    const html = renderToStaticMarkup(createElement(NavBentoGrid, { group, variant: 'panel', stats: {} }));
+    const html = renderInArabicIntl(createElement(NavBentoGrid, { group, variant: 'panel', stats: {} }));
     expect(html).toContain('التحليلات');
     expect(html).toContain('🔒');
     expect(html).toContain('/dashboard/upgrade/analytics');

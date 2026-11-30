@@ -12,12 +12,17 @@ export function isI18nEnabledForHost(hostname: string): boolean {
   return tenantSlugFromHostname(hostname) === 'hala-clinic';
 }
 
+export function isI18nEnabledForDashboard(slug: string | undefined): boolean {
+  return slug === 'hala-clinic';
+}
+
 export async function resolveRequestLocale(
   hostname: string,
   readCookieLocale: () => Promise<string | undefined>,
-  readClinicLocale: () => Promise<string | undefined>
+  readClinicLocale: () => Promise<string | undefined>,
+  dashboardClinicSlug?: string
 ): Promise<SupportedLocale> {
-  if (!isI18nEnabledForHost(hostname)) {
+  if (!isI18nEnabledForHost(hostname) && !isI18nEnabledForDashboard(dashboardClinicSlug)) {
     return 'ar';
   }
 

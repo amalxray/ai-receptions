@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { useClinicContext } from '@/lib/useClinicContext';
 import type { ConversationSummary, ThreadMessage } from '@/lib/services/clinicMessaging';
 
@@ -16,6 +17,8 @@ type FilePreview = {
 };
 
 export default function MessagingInterface({ clinicId }: Props) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const { authHeaders, activityType } = useClinicContext();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [partners, setPartners] = useState<Array<{ partner_id: string; partner_name: string; partner_type: string | null }>>([]);
@@ -61,7 +64,7 @@ export default function MessagingInterface({ clinicId }: Props) {
       const headers = await authHeaders();
       const res = await fetch(`/api/clinic/messages?clinic_id=${clinicId}`, { headers });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'فشل تحميل المحادثات');
+      if (!res.ok) throw new Error(json.error || t('messaging.failedConversations'));
       setConversations(json.data ?? []);
       setPartners(json.partners ?? []);
       // Fallback: لو الـ deployment القديم لا يعيد `partners` (ملف المسار غير
@@ -105,7 +108,7 @@ export default function MessagingInterface({ clinicId }: Props) {
       );
       setUnreadCount(totalUnread);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'حدث خطأ');
+      setError(err instanceof Error ? err.message : t('messaging.unknownError'));
     } finally {
       setLoading(false);
     }
@@ -122,10 +125,10 @@ export default function MessagingInterface({ clinicId }: Props) {
           { headers }
         );
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error || 'فشل تحميل الرسائل');
+        if (!res.ok) throw new Error(json.error || t('messaging.failedMessages'));
         setMessages(json.data ?? []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'حدث خطأ');
+        setError(err instanceof Error ? err.message : t('messaging.unknownError'));
       } finally {
         setThreadLoading(false);
       }
@@ -196,7 +199,7 @@ export default function MessagingInterface({ clinicId }: Props) {
       body: formData,
     });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'فشل رفع الملف');
+    if (!res.ok) throw new Error(json.error || t('messaging.failedUpload'));
     // Route contract: { data: { file_url, file_name, file_size } }
     return {
       url: json.data.file_url as string,
@@ -213,7 +216,7 @@ export default function MessagingInterface({ clinicId }: Props) {
       body: JSON.stringify(body),
     });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'فشل إرسال الرسالة');
+    if (!res.ok) throw new Error(json.error || t('messaging.failedSend'));
     return { ...json.data, direction: 'outgoing' } as ThreadMessage;
   }
 
@@ -272,7 +275,7 @@ export default function MessagingInterface({ clinicId }: Props) {
       clearFiles();
       void fetchConversations();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'حدث خطأ');
+      setError(err instanceof Error ? err.message : t('messaging.unknownError'));
     } finally {
       setSending(false);
     }
@@ -283,7 +286,7 @@ export default function MessagingInterface({ clinicId }: Props) {
     if (!clinicId) return;
     const q = attachQuery.trim().replace(/^0+/, '').replace(/\s+/g, '');
     if (!q) {
-      setAttachError('اكتب اسم المريض أو رقم هاتفه للبحث');
+      setAttachError(t('messaging.searchPatientPrompt'));
       return;
     }
     setAttachBusy(true);
@@ -295,21 +298,21 @@ export default function MessagingInterface({ clinicId }: Props) {
         { headers }
       );
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'فشل البحث');
+      if (!res.ok) throw new Error(json.error || t('messaging.searchFailed'));
       const list = Array.isArray(json) ? json : json.data ?? [];
       setAttachResults(
         list.map((p: any) => ({
           id: p.id ?? p.patient_id,
-          name: p.name ?? p.full_name ?? 'مريض',
+          name: p.name ?? p.full_name ?? t('messaging.patient'),
           phone: p.phone ?? p.phone_number ?? '',
         }))
       );
       if (list.length === 0) {
-        setAttachError('لم يُعثر على مريض مطابق. يمكنك إنشاء مريض جديد.');
-        setAttachSuccess('لم يُعثر على مريض — أضف مريضاً جديداً.');
+        setAttachError(t('messaging.noPatientFound'));
+        setAttachSuccess(t('messaging.addPatientInstead'));
       }
     } catch (err) {
-      setAttachError(err instanceof Error ? err.message : 'حدث خطأ أثناء البحث');
+      setAttachError(err instanceof Error ? err.message : t('messaging.searchError'));
     } finally {
       setAttachBusy(false);
     }
@@ -320,7 +323,7 @@ export default function MessagingInterface({ clinicId }: Props) {
     const name = newPatientName.trim();
     const phone = newPatientPhone.trim().replace(/^0+/, '').replace(/\s+/g, '');
     if (!name || !phone) {
-      setAttachError('أدخل اسم المريض ورقم هاتف ساري (بدون الصفر البادئ)');
+      setAttachError(t('messaging.patientPhoneWithoutZeroRequired'));
       return;
     }
     setAttachBusy(true);
@@ -334,11 +337,11 @@ export default function MessagingInterface({ clinicId }: Props) {
         body: JSON.stringify({ clinic_id: clinicId, name, phone }),
       });
       const createdJson = await createdRes.json();
-      if (!createdRes.ok) throw new Error(createdJson.error || 'فشل إنشاء المريض');
+      if (!createdRes.ok) throw new Error(createdJson.error || t('messaging.createPatientFailed'));
       const patientId = createdJson.id ?? createdJson.patient_id;
       await runAttach(patientId);
     } catch (err) {
-      setAttachError(err instanceof Error ? err.message : 'حدث خطأ');
+      setAttachError(err instanceof Error ? err.message : t('messaging.unknownError'));
     } finally {
       setAttachBusy(false);
     }
@@ -356,8 +359,8 @@ export default function MessagingInterface({ clinicId }: Props) {
       }
     );
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'تعذر إرفاق الملف');
-    setAttachSuccess('تم إرفاق الملف إلى ملف المريض بنجاح ✓');
+    if (!res.ok) throw new Error(json.error || t('messaging.attachFailed'));
+    setAttachSuccess(t('messaging.attachedSuccessfully'));
     setAttachResults([]);
     setNewPatientOpen(false);
     setNewPatientName('');
@@ -367,12 +370,12 @@ export default function MessagingInterface({ clinicId }: Props) {
   // ── PHASE I: Suggest-clinic (imaging center → partner dental clinic) ──
   async function sendSuggestion() {
     if (!clinicId || !suggestPartnerId) {
-      setAttachError('اختر عيادة شريكة أولاً');
+      setAttachError(t('messaging.choosePartnerFirst'));
       return;
     }
     const phone = suggestPhone.trim().replace(/^0+/, '').replace(/\s+/g, '');
     if (!suggestName.trim() || !phone) {
-      setAttachError('أدخل اسم المريض ورقم هاتف ساري');
+      setAttachError(t('messaging.patientNameAndPhoneRequired'));
       return;
     }
     setSuggestBusy(true);
@@ -380,8 +383,8 @@ export default function MessagingInterface({ clinicId }: Props) {
     setAttachSuccess(null);
     try {
       const headers = await authHeaders();
-      let content = `🏥 اقتراح مريض جديد للمراجعة\nالمريض: ${suggestName.trim()}\nالهاتف: ${suggestPhone.trim()}`;
-      if (suggestNotes.trim()) content += `\nملاحظات: ${suggestNotes.trim()}`;
+      let content = `${t('messaging.suggestMessageTitle')}\n${t('messaging.suggestPatientLabel')}: ${suggestName.trim()}\n${t('messaging.suggestPhoneLabel')}: ${suggestPhone.trim()}`;
+      if (suggestNotes.trim()) content += `\n${t('messaging.suggestNotesLabel')}: ${suggestNotes.trim()}`;
       let file_url: string | null = null;
       let file_name: string | null = null;
       let file_size: number | null = null;
@@ -394,7 +397,7 @@ export default function MessagingInterface({ clinicId }: Props) {
           body: fd,
         });
         const upJson = await up.json();
-        if (!up.ok) throw new Error(upJson.error || 'فشل رفع المرفق');
+        if (!up.ok) throw new Error(upJson.error || t('messaging.uploadAttachmentFailed'));
         file_url = upJson.data.file_url;
         file_name = upJson.data.file_name;
         file_size = upJson.data.file_size;
@@ -414,8 +417,8 @@ export default function MessagingInterface({ clinicId }: Props) {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'فشل إرسال الاقتراح');
-      setAttachSuccess('تم إرسال اقتراح العيادة إلى العيادة الشريكة ✓');
+      if (!res.ok) throw new Error(json.error || t('messaging.suggestionFailed'));
+      setAttachSuccess(t('messaging.suggestionSent'));
       setSuggestOpen(false);
       setSuggestPartnerId('');
       setSuggestName('');
@@ -424,7 +427,7 @@ export default function MessagingInterface({ clinicId }: Props) {
       setSuggestFile(null);
       void fetchConversations();
     } catch (err) {
-      setAttachError(err instanceof Error ? err.message : 'حدث خطأ');
+      setAttachError(err instanceof Error ? err.message : t('messaging.unknownError'));
     } finally {
       setSuggestBusy(false);
     }
@@ -442,7 +445,7 @@ export default function MessagingInterface({ clinicId }: Props) {
       <div className="w-full max-w-xs overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950/50">
         <div className="border-b border-slate-800 p-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-white">الرسائل</h2>
+            <h2 className="text-lg font-semibold text-white">{t('messaging.title')}</h2>
             {(activityType === 'imaging_center' || activityType === 'dental_lab') && allPartners.length > 0 && (
               <button
                 type="button"
@@ -457,9 +460,9 @@ export default function MessagingInterface({ clinicId }: Props) {
                   setAttachSuccess(null);
                 }}
                 className="rounded-full bg-violet-500/20 px-3 py-1 text-[11px] font-semibold text-violet-200 hover:bg-violet-500/30"
-                title="اقتراح مريض جديد لعيادة شريكة"
+                title={t('messaging.suggestPatient')}
               >
-                🏥 اقتراح عيادة
+                🏥 {t('messaging.newClinicSuggestion')}
               </button>
             )}
           </div>
@@ -468,12 +471,12 @@ export default function MessagingInterface({ clinicId }: Props) {
             onClick={() => setNewChatOpen((v) => !v)}
             className="mt-2 w-full rounded-full bg-cyan-500/20 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/30"
           >
-            ➕ محادثة جديدة
+            ➕ {t('messaging.newConversation')}
           </button>
           {newChatOpen && (
             <div className="mt-2 rounded-xl border border-slate-700 bg-slate-900/60 p-2">
               {allPartners.length === 0 ? (
-                <p className="p-2 text-center text-xs text-slate-500">لا يوجد شركاء مرتبطون. أرسل طلب ارتباط أولاً.</p>
+                <p className="p-2 text-center text-xs text-slate-500">{t('messaging.noPartners')}</p>
               ) : (
                 allPartners.map((p) => (
                   <button
@@ -504,19 +507,19 @@ export default function MessagingInterface({ clinicId }: Props) {
             </div>
           )}
           {unreadCount > 0 && (
-            <span className="mt-1 block text-xs text-cyan-300">{unreadCount} رسائل غير مقروءة</span>
+            <span className="mt-1 block text-xs text-cyan-300">{t('messaging.unreadCount', { count: unreadCount })}</span>
           )}
         </div>
         {loading ? (
-          <div className="p-4 text-center text-slate-500">جارٍ التحميل...</div>
+          <div className="p-4 text-center text-slate-500">{t('messaging.loading')}</div>
         ) : conversations.length === 0 && allPartners.length === 0 ? (
           <div className="p-4 text-center text-slate-500">
-            لا يوجد شركاء مرتبطون. أرسل طلب ارتباط أولاً.
+            {t('messaging.noPartners')}
           </div>
         ) : conversations.length === 0 && allPartners.length > 0 ? (
           <div className="p-4 text-center text-slate-500">
-            <p>لا توجد محادثات بعد.</p>
-            <p className="mt-1 text-xs">اضغط «➕ محادثة جديدة» لبدء محادثة مع أحد الشركاء ({allPartners.length}).</p>
+            <p>{t('messaging.noConversations')}</p>
+            <p className="mt-1 text-xs">{t('messaging.startWithPartner', { count: allPartners.length })}</p>
           </div>
         ) : (
           <ul className="divide-y divide-slate-800">
@@ -540,10 +543,10 @@ export default function MessagingInterface({ clinicId }: Props) {
                     )}
                   </div>
                   <p className="mt-0.5 max-w-[calc(100%-16px)] truncate text-xs text-slate-400">
-                    {c.last_content || c.last_file_name || 'رسالة مرفقة'}
+                    {c.last_content || c.last_file_name || t('messaging.attachedMessage')}
                   </p>
                   <p className="mt-1 text-[10px] text-slate-500">
-                    {new Date(c.last_created_at).toLocaleString('ar-EG', {
+                    {new Date(c.last_created_at).toLocaleString(locale === 'en' ? 'en-US' : 'ar-EG', {
                       dateStyle: 'short',
                       timeStyle: 'short',
                     })}
@@ -559,7 +562,7 @@ export default function MessagingInterface({ clinicId }: Props) {
       <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/50">
         <div className="border-b border-slate-800 p-4">
           <h3 className="text-lg font-semibold text-white">
-            {selectedPartner?.partner_name ?? 'اختر محادثة'}
+            {selectedPartner?.partner_name ?? t('messaging.chooseConversation')}
           </h3>
           {selectedPartner?.partner_activity && (
             <p className="text-sm text-slate-400">{selectedPartner.partner_activity}</p>
@@ -569,15 +572,15 @@ export default function MessagingInterface({ clinicId }: Props) {
         <div className="flex-1 overflow-y-auto p-4">
           {!selectedPartner ? (
             <div className="flex h-full items-center justify-center text-slate-500">
-              <p>اختر محادثة من القائمة الجانبية</p>
+              <p>{t('messaging.chooseConversationHint')}</p>
             </div>
           ) : threadLoading ? (
             <div className="flex h-full items-center justify-center text-slate-500">
-              <p>جارٍ تحميل الرسائل...</p>
+              <p>{t('messaging.loadingMessages')}</p>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex h-full items-center justify-center text-slate-500">
-              <p>لا رسائل بعد. ابدأ المحادثة!</p>
+              <p>{t('messaging.noMessages')}</p>
             </div>
           ) : (
             <ul className="space-y-3">
@@ -626,15 +629,15 @@ export default function MessagingInterface({ clinicId }: Props) {
                         setNewPatientOpen(false);
                       }}
                       className="mt-2 inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20"
-                      title="إرفاق الملف إلى ملف المريض (البحث أو إنشاء مريض)"
+                      title={t('messaging.attachFileTitle')}
                     >
-                      📁 إرفاق إلى ملف المريض
+                      📁 {t('messaging.attachPatientFile')}
                     </button>
                   )}
                   {(m.patient_name || m.patient_phone || m.patient_notes) && (
                     <div className="mt-2 rounded-xl border border-slate-700/30 bg-slate-900/30 p-2">
                       <p className="text-xs text-slate-300">
-                        <strong>مريض:</strong> {m.patient_name ?? '—'}
+                        <strong>{t('messaging.patient')}</strong> {m.patient_name ?? '—'}
                         {m.patient_phone ? ` — ${m.patient_phone}` : ''}
                       </p>
                       {m.patient_notes && (
@@ -663,12 +666,12 @@ export default function MessagingInterface({ clinicId }: Props) {
         <div className="border-t border-slate-800 p-3">
             {!selectedPartner && allPartners.length === 0 && (
               <p className="mb-2 text-xs text-cyan-300/80">
-                لا يوجد شركاء مرتبطون بعد — أنشئ ارتباطاً من إعدادات الشراكات، وسيظهر حقل الكتابة هنا بعد اختيار شريك.
+                {t('messaging.emptyPartnerHint')}
               </p>
             )}
             {!selectedPartner && allPartners.length > 0 && (
               <p className="mb-2 text-xs text-cyan-300/80">
-                اختر شريكاً من القائمة لبدء المحادثة — يمكنك الكتابة بعد الاختيار.
+                {t('messaging.choosePartner')}
               </p>
             )}
             {error && <p className="mb-2 text-xs text-rose-400">{error}</p>}
@@ -691,7 +694,7 @@ export default function MessagingInterface({ clinicId }: Props) {
                     )}
                     <button
                       type="button"
-                      aria-label={`إزالة ${f.file.name}`}
+                      aria-label={t('messaging.removeFile', { file: f.file.name })}
                       onClick={() => {
                         if (f.preview) URL.revokeObjectURL(f.preview);
                         setFiles((prev) => prev.filter((_, j) => j !== i));
@@ -711,21 +714,21 @@ export default function MessagingInterface({ clinicId }: Props) {
                   type="text"
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
-                  placeholder="اسم المريض"
+                  placeholder={t('messaging.patientName')}
                   className="rounded-lg border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                 />
                 <input
                   type="tel"
                   value={patientPhone}
                   onChange={(e) => setPatientPhone(e.target.value)}
-                  placeholder="هاتف المريض"
+                  placeholder={t('messaging.patientPhone')}
                   className="rounded-lg border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                 />
                 <input
                   type="text"
                   value={patientNotes}
                   onChange={(e) => setPatientNotes(e.target.value)}
-                  placeholder="ملاحظات عن الحالة"
+                  placeholder={t('messaging.caseNotes')}
                   className="rounded-lg border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                 />
               </div>
@@ -736,7 +739,7 @@ export default function MessagingInterface({ clinicId }: Props) {
                 type="text"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="اكتب رسالتك..."
+                placeholder={t('messaging.messagePlaceholder')}
                 className="flex-1 rounded-xl border border-slate-700 bg-slate-900/50 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
@@ -748,7 +751,7 @@ export default function MessagingInterface({ clinicId }: Props) {
               <button
                 type="button"
                 onClick={() => setShowPatient((v) => !v)}
-                title="إرفاق معلومات مريض"
+                title={t('messaging.attachPatientInfo')}
                 className={`rounded-full px-3 py-2 text-sm transition ${
                   showPatient || patientName || patientPhone || patientNotes
                     ? 'bg-emerald-500/20 text-emerald-300'
@@ -773,7 +776,7 @@ export default function MessagingInterface({ clinicId }: Props) {
                 disabled={sending || !selectedPartner || (!content.trim() && files.length === 0)}
                 className="rounded-full bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
               >
-                {sending ? 'جارٍ الإرسال...' : '🚀 إرسال'}
+                {sending ? t('messaging.sending') : `🚀 ${t('messaging.send')}`}
               </button>
             </div>
           </div>
@@ -787,12 +790,12 @@ export default function MessagingInterface({ clinicId }: Props) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
-              <h4 className="text-base font-semibold text-white">📁 إرفاق إلى ملف المريض</h4>
+              <h4 className="text-base font-semibold text-white">📁 {t('messaging.attachPatientFile')}</h4>
               <button
                 type="button"
                 onClick={() => setAttachTarget(null)}
                 className="rounded-full bg-slate-800 px-2.5 py-1 text-sm text-slate-300 hover:bg-slate-700"
-                aria-label="إغلاق"
+                aria-label={t('messaging.close')}
               >
                 ×
               </button>
@@ -818,7 +821,7 @@ export default function MessagingInterface({ clinicId }: Props) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void handleAttachSearch();
                 }}
-                placeholder="ابحث بالاسم أو الهاتف..."
+                placeholder={t('messaging.searchByNameOrPhone')}
                 className="flex-1 rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
               />
               <button
@@ -827,7 +830,7 @@ export default function MessagingInterface({ clinicId }: Props) {
                 disabled={attachBusy}
                 className="rounded-full bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
               >
-                {attachBusy ? '...' : 'بحث'}
+                {attachBusy ? '...' : t('messaging.search')}
               </button>
             </div>
 
@@ -853,14 +856,14 @@ export default function MessagingInterface({ clinicId }: Props) {
                         try {
                           await runAttach(p.id);
                         } catch (err) {
-                          setAttachError(err instanceof Error ? err.message : 'حدث خطأ');
+                          setAttachError(err instanceof Error ? err.message : t('messaging.unknownError'));
                         } finally {
                           setAttachBusy(false);
                         }
                       }}
                       className="rounded-full bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50"
                     >
-                      إرفاق
+                      {t('messaging.attach')}
                     </button>
                   </li>
                 ))}
@@ -874,7 +877,7 @@ export default function MessagingInterface({ clinicId }: Props) {
                 onClick={() => setNewPatientOpen(true)}
                 className="text-xs font-medium text-cyan-300 underline hover:text-cyan-200"
               >
-                + مريض جديد (غير موجود في السجل)
+                {t('messaging.newPatient')}
               </button>
             ) : (
               <div className="mt-2 space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
@@ -882,14 +885,14 @@ export default function MessagingInterface({ clinicId }: Props) {
                   type="text"
                   value={newPatientName}
                   onChange={(e) => setNewPatientName(e.target.value)}
-                  placeholder="اسم المريض"
+                  placeholder={t('messaging.patientName')}
                   className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                 />
                 <input
                   type="tel"
                   value={newPatientPhone}
                   onChange={(e) => setNewPatientPhone(e.target.value)}
-                  placeholder="رقم الهاتف (بدون الصفر البادئ)"
+                  placeholder={t('messaging.phoneWithoutLeadingZero')}
                   className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                 />
                 <div className="flex gap-2">
@@ -899,14 +902,14 @@ export default function MessagingInterface({ clinicId }: Props) {
                     disabled={attachBusy}
                     className="flex-1 rounded-full bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50"
                   >
-                    {attachBusy ? 'جارٍ الإنشاء والإرفاق...' : 'إنشاء وإرفاق'}
+                    {attachBusy ? t('messaging.creatingAndAttaching') : t('messaging.createAndAttach')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setNewPatientOpen(false)}
                     className="rounded-full bg-slate-800 px-3 py-2 text-xs text-slate-300 hover:bg-slate-700"
                   >
-                    إلغاء
+                    {t('messaging.cancel')}
                   </button>
                 </div>
               </div>
@@ -923,12 +926,12 @@ export default function MessagingInterface({ clinicId }: Props) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
-              <h4 className="text-base font-semibold text-white">🏥 اقتراح عيادة لمريض جديد</h4>
+              <h4 className="text-base font-semibold text-white">🏥 {t('messaging.suggestClinicForPatient')}</h4>
               <button
                 type="button"
                 onClick={() => setSuggestOpen(false)}
                 className="rounded-full bg-slate-800 px-2.5 py-1 text-sm text-slate-300 hover:bg-slate-700"
-                aria-label="إغلاق"
+                aria-label={t('messaging.close')}
               >
                 ×
               </button>
@@ -939,7 +942,7 @@ export default function MessagingInterface({ clinicId }: Props) {
               onChange={(e) => setSuggestPartnerId(e.target.value)}
               className="mb-3 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 focus:border-violet-500/70 focus:outline-none"
             >
-              <option value="">اختر العيادة الشريكة...</option>
+              <option value="">{t('messaging.choosePartnerClinic')}</option>
               {allPartners.map((p) => (
                 <option key={p.partner_id} value={p.partner_id}>{p.partner_name}</option>
               ))}
@@ -950,28 +953,28 @@ export default function MessagingInterface({ clinicId }: Props) {
                 type="text"
                 value={suggestName}
                 onChange={(e) => setSuggestName(e.target.value)}
-                placeholder="اسم المريض"
+                placeholder={t('messaging.patientName')}
                 className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-violet-500/70 focus:outline-none"
               />
               <input
                 type="tel"
                 value={suggestPhone}
                 onChange={(e) => setSuggestPhone(e.target.value)}
-                placeholder="هاتف المريض"
+                placeholder={t('messaging.patientPhone')}
                 className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-violet-500/70 focus:outline-none"
               />
             </div>
             <textarea
               value={suggestNotes}
               onChange={(e) => setSuggestNotes(e.target.value)}
-              placeholder="ملاحظات الحالة (اختياري)"
+              placeholder={t('messaging.optionalCaseNotes')}
               rows={2}
               className="mb-3 w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-violet-500/70 focus:outline-none"
             />
 
             <label className="mb-1 flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-              <span className="rounded-full bg-slate-800 px-3 py-1.5 text-slate-300 hover:bg-slate-700">📎 إرفاق صورة/أشعة</span>
-              <span className="text-slate-500">{suggestFile ? suggestFile.name : '(اختياري)'}</span>
+              <span className="rounded-full bg-slate-800 px-3 py-1.5 text-slate-300 hover:bg-slate-700">📎 {t('messaging.attachImage')}</span>
+              <span className="text-slate-500">{suggestFile ? suggestFile.name : t('messaging.optional')}</span>
               <input
                 type="file"
                 hidden
@@ -987,14 +990,14 @@ export default function MessagingInterface({ clinicId }: Props) {
                 disabled={suggestBusy}
                 className="flex-1 rounded-full bg-violet-500 px-4 py-2 text-xs font-bold text-white hover:bg-violet-400 disabled:opacity-50"
               >
-                {suggestBusy ? 'جارٍ الإرسال...' : 'إرسال الاقتراح للعيادة'}
+                {suggestBusy ? t('messaging.sendingSuggestion') : t('messaging.sendSuggestion')}
               </button>
               <button
                 type="button"
                 onClick={() => setSuggestOpen(false)}
                 className="rounded-full bg-slate-800 px-4 py-2 text-xs text-slate-300 hover:bg-slate-700"
               >
-                إلغاء
+                {t('messaging.cancel')}
               </button>
             </div>
           </div>
