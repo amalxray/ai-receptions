@@ -1,0 +1,19 @@
+{
+  "common": {
+    "appName": "سنّي",
+    "loading": "جارٍ التحميل",
+    "save": "حفظ",
+    "cancel": "إلغاء"
+  },
+  "auth": {
+    "signIn": "تسجيل الدخول",
+    "signOut": "تسجيل الخروج",
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور"
+  },
+  "dashboard": {
+    "title": "لوحة التحكم",
+    "overview": "نظرة عامة",
+    "appointments": "المواعيد"
+  }
+}

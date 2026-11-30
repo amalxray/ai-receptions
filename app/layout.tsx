@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
+import { NextIntlClientProvider } from 'next-intl';
+import { getLocale, getMessages } from 'next-intl/server';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
 import './globals.css';
@@ -82,15 +84,20 @@ function OrganizationJsonLd() {
   );
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getLocale();
+  const messages = await getMessages();
+
   return (
-    <html lang="ar" dir="rtl" className={tajawal.variable}>
+    <html lang={locale} dir={locale === 'en' ? 'ltr' : 'rtl'} className={tajawal.variable}>
       <head>
         <link id="dynamic-favicon" rel="icon" href="/icons/icon-32.png" />
       </head>
       <body>
         <OrganizationJsonLd />
-        {children}
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          {children}
+        </NextIntlClientProvider>
         {/* PWA - stash `beforeinstallprompt` the moment Chrome fires it. The event
             is never replayed, and the install button lives in a client component
             that attaches its own listener after hydration, so a prompt that

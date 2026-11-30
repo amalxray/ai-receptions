@@ -1,0 +1,19 @@
+{
+  "common": {
+    "appName": "Sinni",
+    "loading": "Loading",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "email": "Email",
+    "password": "Password"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "overview": "Overview",
+    "appointments": "Appointments"
+  }
+}
