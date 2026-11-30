@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Document, Page, pdfjs } from 'react-pdf';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
@@ -10,6 +11,7 @@ type PatientPdfDocumentProps = {
 };
 
 export default function PatientPdfDocument({ fileUrl }: PatientPdfDocumentProps) {
+  const t = useTranslations('dashboard');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [pageCount, setPageCount] = useState(0);
@@ -34,7 +36,7 @@ export default function PatientPdfDocument({ fileUrl }: PatientPdfDocumentProps)
     <div
       ref={containerRef}
       className="h-full w-full overflow-auto bg-slate-950"
-      aria-label="عارض ملف PDF"
+      aria-label={t('patientRecord.pdfViewer')}
     >
       <Document
         file={fileUrl}
@@ -43,12 +45,12 @@ export default function PatientPdfDocument({ fileUrl }: PatientPdfDocumentProps)
         }}
         loading={
           <div className="flex min-h-full items-center justify-center p-6 text-sm text-slate-300" role="status">
-            جارٍ تحميل مستند PDF...
+            {t('patientRecord.loadingPdf')}
           </div>
         }
         error={
           <div className="flex min-h-full items-center justify-center p-6 text-center text-sm text-rose-300" role="alert">
-            تعذر عرض ملف PDF
+            {t('patientRecord.pdfRenderFailed')}
           </div>
         }
         className="w-full"

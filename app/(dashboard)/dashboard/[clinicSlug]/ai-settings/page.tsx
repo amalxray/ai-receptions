@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import DashboardSection from '@/components/dashboard/DashboardSection';
 import EmptyState from '@/components/dashboard/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
@@ -26,14 +27,17 @@ type AISettings = {
   safety_controls?: Record<string, unknown> | null;
 };
 
-function aiSettingsErrorMessage(status?: number): string {
-  if (status === 401) return 'انتهت جلسة تسجيل الدخول. سجّل الدخول مرة أخرى.';
-  if (status === 403) return 'لا تملك صلاحية تعديل إعدادات الذكاء الاصطناعي لهذه العيادة.';
-  if (status === 400) return 'تعذر حفظ الإعدادات: تحقّق من القيم المدخلة.';
-  return 'تعذر حفظ إعدادات الذكاء الاصطناعي. حاول مرة أخرى.';
+type AISettingsErrorKey = 'loginExpired' | 'permissionDenied' | 'invalidValues' | 'saveFailed';
+
+function aiSettingsErrorKey(status?: number): AISettingsErrorKey {
+  if (status === 401) return 'loginExpired';
+  if (status === 403) return 'permissionDenied';
+  if (status === 400) return 'invalidValues';
+  return 'saveFailed';
 }
 
 export default function AISettingsPage() {
+  const t = useTranslations('dashboard');
   const { isConfigured: isSupabaseConfigured, checkFailed } = useSupabaseConfig();
   const {
     clinicId,
@@ -54,14 +58,14 @@ export default function AISettingsPage() {
     try {
       const headers = await authHeaders();
       const res = await fetch(`/api/clinic/ai-settings?clinic_id=${encodeURIComponent(id)}`, { headers });
-      if (!res.ok) throw new Error(aiSettingsErrorMessage(res.status));
+      if (!res.ok) throw new Error(t(`aiSettingsPage.${aiSettingsErrorKey(res.status)}`));
       const payload = await res.json();
       const data = payload?.data ?? {};
       setSettings({
-        assistant_name: data.assistant_name ?? 'موظفة الاستقبال الذكية',
+        assistant_name: data.assistant_name ?? t('aiSettingsPage.defaultAssistantName'),
         tone: data.tone ?? 'friendly',
         language: data.language ?? 'ar',
-        greeting: data.greeting ?? 'مرحبًا! كيف يمكنني مساعدتك؟',
+        greeting: data.greeting ?? t('aiSettingsPage.defaultGreeting'),
         lead_detection_enabled: data.lead_detection_enabled ?? true,
         appointment_booking_enabled: data.appointment_booking_enabled ?? true,
         knowledge_retrieval_enabled: data.knowledge_retrieval_enabled ?? true,
@@ -69,7 +73,7 @@ export default function AISettingsPage() {
         safety_controls: data.safety_controls ?? {},
       });
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : 'تعذر تحميل إعدادات الذكاء الاصطناعي.');
+      setError(caughtError instanceof Error ? caughtError.message : t('aiSettingsPage.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -100,39 +104,39 @@ export default function AISettingsPage() {
         headers: { 'content-type': 'application/json', ...headers },
         body: JSON.stringify(settings),
       });
-      if (!res.ok) throw new Error(aiSettingsErrorMessage(res.status));
+      if (!res.ok) throw new Error(t(`aiSettingsPage.${aiSettingsErrorKey(res.status)}`));
       const payload = await res.json();
       setSettings((current) => ({ ...current, ...(payload?.data ?? {}) }));
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : 'تعذر حفظ إعدادات الذكاء الاصطناعي. حاول مرة أخرى.');
+      setError(caughtError instanceof Error ? caughtError.message : t('aiSettingsPage.saveFailed'));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <DashboardSection title="إعدادات الذكاء الاصطناعي" subtitle="تحكم بسلوك المساعد ونبرته والترحيب واللغات وقواعد العمل.">
+    <DashboardSection title={t('aiSettingsPage.title')} subtitle={t('aiSettingsPage.subtitle')}>
       {loading ? (
         <div className="grid gap-4 md:grid-cols-2">
           <Skeleton className="h-40" />
           <Skeleton className="h-40" />
         </div>
       ) : !isSupabaseConfigured && !checkFailed ? (
-        <EmptyState title="Supabase غير مهيأ" description="فعّل بيئة العيادة الخلفية لتحميل إعدادات الذكاء الاصطناعي وحفظها." />
+        <EmptyState title={t('aiSettingsPage.databaseTitle')} description={t('aiSettingsPage.databaseDetails')} />
       ) : displayError ? (
         <div className="space-y-4">
           <div className="rounded-[1.5rem] border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 shadow-[0_0_20px_-10px_rgba(251,191,36,0.85)]">
-            {displayError}
+            {error || t('aiSettingsPage.unavailable')}
           </div>
-          <EmptyState title="إعدادات الذكاء الاصطناعي غير متاحة" description={displayError} />
+          <EmptyState title={t('aiSettingsPage.unavailable')} description={error || t('aiSettingsPage.unavailable')} />
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-5">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5">
-              <label className="block text-sm text-slate-400">اسم المساعد</label>
+              <label className="block text-sm text-slate-400">{t('aiSettingsPage.assistantName')}</label>
               <input
                 value={settings.assistant_name ?? ''}
                 onChange={(e) => setSettings((current) => ({ ...current, assistant_name: e.target.value }))}
@@ -140,32 +144,32 @@ export default function AISettingsPage() {
               />
             </div>
             <div className="rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5">
-              <label className="block text-sm text-slate-400">النبرة والشخصية</label>
+              <label className="block text-sm text-slate-400">{t('aiSettingsPage.tone')}</label>
               <select
                 value={settings.tone ?? 'friendly'}
                 onChange={(e) => setSettings((current) => ({ ...current, tone: e.target.value }))}
                 className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100 outline-none focus:border-cyan-500"
               >
-                <option value="friendly">ودود</option>
-                <option value="professional">احترافي</option>
-                <option value="warm">دافئ</option>
-                <option value="concise">مختصر</option>
+                <option value="friendly">{t('aiSettingsPage.friendly')}</option>
+                <option value="professional">{t('aiSettingsPage.professional')}</option>
+                <option value="warm">{t('aiSettingsPage.warm')}</option>
+                <option value="concise">{t('aiSettingsPage.concise')}</option>
               </select>
             </div>
             <div className="rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5">
-              <label className="block text-sm text-slate-400">اللغة</label>
+              <label className="block text-sm text-slate-400">{t('aiSettingsPage.language')}</label>
               <select
                 value={settings.language ?? 'ar'}
                 onChange={(e) => setSettings((current) => ({ ...current, language: e.target.value }))}
                 className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100 outline-none focus:border-cyan-500"
               >
-                <option value="ar">العربية</option>
-                <option value="en">الإنجليزية</option>
-                <option value="both">العربية والإنجليزية</option>
+                <option value="ar">{t('aiSettingsPage.arabic')}</option>
+                <option value="en">{t('aiSettingsPage.english')}</option>
+                <option value="both">{t('aiSettingsPage.bothLanguages')}</option>
               </select>
             </div>
             <div className="rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5">
-              <label className="block text-sm text-slate-400">حد الثقة</label>
+              <label className="block text-sm text-slate-400">{t('aiSettingsPage.confidenceThreshold')}</label>
               <input
                 type="number"
                 min={0}
@@ -179,7 +183,7 @@ export default function AISettingsPage() {
           </div>
 
           <div className="rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5">
-            <label className="block text-sm text-slate-400">رسالة الترحيب</label>
+            <label className="block text-sm text-slate-400">{t('aiSettingsPage.greeting')}</label>
             <textarea
               value={settings.greeting ?? ''}
               onChange={(e) => setSettings((current) => ({ ...current, greeting: e.target.value }))}
@@ -190,7 +194,7 @@ export default function AISettingsPage() {
 
           <div className="grid gap-4 md:grid-cols-3">
             <label className="flex items-center justify-between rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5 text-sm text-slate-300">
-              <span>اكتشاف العملاء المحتملين</span>
+              <span>{t('aiSettingsPage.leadDetection')}</span>
               <input
                 type="checkbox"
                 checked={settings.lead_detection_enabled ?? true}
@@ -199,7 +203,7 @@ export default function AISettingsPage() {
               />
             </label>
             <label className="flex items-center justify-between rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5 text-sm text-slate-300">
-              <span>حجز المواعيد</span>
+              <span>{t('aiSettingsPage.appointmentBooking')}</span>
               <input
                 type="checkbox"
                 checked={settings.appointment_booking_enabled ?? true}
@@ -208,7 +212,7 @@ export default function AISettingsPage() {
               />
             </label>
             <label className="flex items-center justify-between rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5 text-sm text-slate-300">
-              <span>استرجاع المعرفة</span>
+              <span>{t('aiSettingsPage.knowledgeRetrieval')}</span>
               <input
                 type="checkbox"
                 checked={settings.knowledge_retrieval_enabled ?? true}
@@ -219,20 +223,20 @@ export default function AISettingsPage() {
           </div>
 
           <div className="rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5">
-            <p className="text-sm font-semibold text-slate-200">سياسات العيادة</p>
+            <p className="text-sm font-semibold text-slate-200">{t('aiSettingsPage.clinicPolicies')}</p>
             <p className="mt-1 text-xs text-slate-500">
-              تظهر للذكاء الاصطناعي عند سؤال المرضى. اترك الحقل فارغاً إذا لم تُحدد السياسة بعد — سيتعامل المساعد بحذر ويحوّل للموظف عند الحاجة.
+              {t('aiSettingsPage.policiesDetails')}
             </p>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               {([
-                ['booking', 'سياسة الحجز'],
-                ['cancellation', 'سياسة الإلغاء'],
-                ['rescheduling', 'سياسة إعادة الجدولة'],
-                ['emergency', 'حالات الطوارئ'],
-                ['payment_methods', 'طرق الدفع المقبولة'],
+                ['booking', 'bookingPolicy'],
+                ['cancellation', 'cancellationPolicy'],
+                ['rescheduling', 'reschedulingPolicy'],
+                ['emergency', 'emergencyPolicy'],
+                ['payment_methods', 'paymentPolicy'],
               ] as const).map(([key, label]) => (
                 <div key={key}>
-                  <label className="block text-sm text-slate-400">{label}</label>
+                  <label className="block text-sm text-slate-400">{t(`aiSettingsPage.${label}`)}</label>
                   <textarea
                     value={(settings.policies?.[key] as string) ?? ''}
                     onChange={(e) =>
@@ -242,7 +246,7 @@ export default function AISettingsPage() {
                       }))
                     }
                     rows={2}
-                    placeholder="غير محدد"
+                    placeholder={t('aiSettingsPage.notSpecified')}
                     className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100 outline-none focus:border-cyan-500"
                   />
                 </div>
@@ -252,9 +256,9 @@ export default function AISettingsPage() {
 
           <div className="flex items-center gap-3">
             <button type="submit" disabled={saving} className="rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}
+              {saving ? t('aiSettingsPage.saving') : t('aiSettingsPage.save')}
             </button>
-            {saved ? <span className="text-sm text-emerald-400">تم حفظ الإعدادات بنجاح.</span> : null}
+            {saved ? <span className="text-sm text-emerald-400">{t('aiSettingsPage.saved')}</span> : null}
             {error ? <span className="text-sm text-red-400">{error}</span> : null}
           </div>
         </form>

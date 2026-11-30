@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -63,8 +64,8 @@ import SmartPatientProfile, {
  *
  * N30 — the tab set is ACTIVITY-AWARE (`patientFileTabs(activity_type)`): a
  * dental clinic keeps its treatment-session and file tabs exactly as before,
- * while an imaging center gets 🩹 طلبات الأشعة (the referral inbox for this
- * patient) and 🩻 الدراسات (the same files, read as radiology studies). Nothing
+ * while an imaging center gets the referral inbox for this patient and the
+ * same files displayed as radiology studies. Nothing
  * is migrated and no other domain changes: an unknown activity type (or a
  * transient unresolved one) falls back to the dental reading.
  */
@@ -121,6 +122,7 @@ function statusPill(status: string): string {
 
 
 export default function PatientDetailPage() {
+  const t = useTranslations('dashboard');
   const { patientId, clinicSlug } = useParams<{ patientId: string; clinicSlug: string }>();
   const { clinicId, authHeaders, role, activityType, loading: clinicLoading } = useClinicContext();
 
@@ -189,7 +191,7 @@ export default function PatientDetailPage() {
   useEffect(() => {
     if (clinicLoading) return;
     if (!clinicId || !patientId) {
-      setError(clinicId ? 'المريض غير موجود' : 'لم يتم تحديد العيادة');
+      setError(clinicId ? t('patientRecord.patientMissing') : t('patientRecord.clinicMissing'));
       setLoading(false);
       return;
     }
@@ -200,21 +202,20 @@ export default function PatientDetailPage() {
         const headers = await authHeaders();
         // B37: read this patient directly instead of fetching the patients list
         // and `.find()`-ing it. That list route returns the NEWEST 50 patients
-        // only, so every older patient looked deleted ("المريض غير موجود في هذه
-        // العيادة") even though the row was intact.
+        // only, so older patient rows remain visible instead of appearing deleted.
         const res = await fetch(
           `/api/patients/${encodeURIComponent(patientId)}?clinic_id=${encodeURIComponent(clinicId)}`,
           { headers }
         );
-        if (res.status === 401) throw new Error('انتهت الجلسة — أعد تسجيل الدخول ثم أعد المحاولة');
-        if (res.status === 403) throw new Error('لا تملك صلاحية الوصول إلى هذا المريض');
-        if (res.status === 404) throw new Error('لم يُعثر على هذا المريض في هذه العيادة');
-        if (!res.ok) throw new Error('تعذر تحميل بيانات المريض');
+        if (res.status === 401) throw new Error(t('patientRecord.sessionExpired'));
+        if (res.status === 403) throw new Error(t('patientRecord.permissionDenied'));
+        if (res.status === 404) throw new Error(t('patientRecord.patientMissing'));
+        if (!res.ok) throw new Error(t('patientRecord.loadError'));
         const found = (await res.json()) as PatientRecord;
-        if (!found || typeof found !== 'object' || !found.id) throw new Error('بيانات المريض غير متاحة');
+        if (!found || typeof found !== 'object' || !found.id) throw new Error(t('patientRecord.patientUnavailable'));
         setPatient(found);
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'حدث خطأ');
+        setError(e instanceof Error ? e.message : t('patientRecord.unknownError'));
       } finally {
         setLoading(false);
       }
@@ -233,7 +234,7 @@ export default function PatientDetailPage() {
       try {
         const headers = await authHeaders();
         /**
-         * B48 — عُلّة «الموعد يُسجَّل ثم يختفي».
+         * B48 — Fix the "appointment is saved then disappears" issue.
          *
          * GET /api/appointments answers `{ data: [...] }`, but this effect checked
          * `Array.isArray(body)` and therefore stored an EMPTY list on every load.
@@ -248,7 +249,7 @@ export default function PatientDetailPage() {
         );
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body?.error || 'تعذر تحميل المواعيد');
+          throw new Error(t('patientRecord.appointmentsLoadError'));
         }
         const payload = await res.json().catch(() => null);
         const rows: PatientAppointment[] = Array.isArray(payload)
@@ -261,7 +262,7 @@ export default function PatientDetailPage() {
         setAppointments(rows.filter((a) => a.patient_id === patientId));
       } catch (error) {
         setAppointments([]);
-        setAppointmentsError(error instanceof Error ? error.message : 'تعذر تحميل المواعيد');
+        setAppointmentsError(error instanceof Error ? error.message : t('patientRecord.appointmentsLoadError'));
       } finally {
         setApptsLoading(false);
       }
@@ -340,13 +341,13 @@ export default function PatientDetailPage() {
         const res = await fetch(`/api/clinic/patients/${patientId}/communications?clinic_id=${encodeURIComponent(clinicId)}`, { headers });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(body?.error || 'تعذر تحميل سجل التواصل');
+          throw new Error(t('patientRecord.communicationsLoadError'));
         }
         const json = await res.json();
         setCommunications((Array.isArray(json) ? json : json.data ?? []) as PatientCommunication[]);
       } catch (error) {
         setCommunications([]);
-        setCommunicationsError(error instanceof Error ? error.message : 'تعذر تحميل سجل التواصل');
+        setCommunicationsError(error instanceof Error ? error.message : t('patientRecord.communicationsLoadError'));
       } finally {
         setCommsLoading(false);
       }
@@ -364,7 +365,7 @@ export default function PatientDetailPage() {
   }, [effectiveTab, tab]);
 
   /**
-   * N30 — the 🩻 الدراسات tab shows WHICH referral each study documents, so it
+   * N30 — the studies tab shows which referral each study documents, so it
    * needs an id → label index of this patient's requests. It runs only while
    * that tab is open (the 🩹 tab loads the full rows itself), which keeps the
    * two tabs from ever fetching the same list in the same view.
@@ -403,7 +404,7 @@ export default function PatientDetailPage() {
   }, [imagingMode, effectiveTab, studiesTab, clinicId, patientId]);
 
   /**
-   * B39 — "ملاحظة سريعة" only toggled a collapsed block, so nothing was ever
+   * B39 — the quick-note button only toggled a collapsed block, so nothing was ever
    * stored (and for a patient with no notes the click did nothing at all).
    * Notes are appended to `patients.metadata.quick_notes` through
    * appendQuickNote, and only that key is sent: the PUT route shallow-merges
@@ -437,9 +438,9 @@ export default function PatientDetailPage() {
       );
 
       if (!res.ok) {
-        if (res.status === 401) throw new Error('انتهت الجلسة — أعد تسجيل الدخول ثم أعد المحاولة');
-        if (res.status === 404) throw new Error('لم يُعثر على هذا المريض في هذه العيادة');
-        throw new Error('تعذر حفظ الملاحظة — حاول مرة أخرى');
+        if (res.status === 401) throw new Error(t('patientRecord.sessionExpired'));
+        if (res.status === 404) throw new Error(t('patientRecord.patientMissing'));
+        throw new Error(t('patientRecord.saveNoteError'));
       }
 
       setPatient((prev) =>
@@ -523,7 +524,7 @@ export default function PatientDetailPage() {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || 'تعذر حفظ بيانات المريض');
+        throw new Error(t('patientRecord.patientSaveError'));
       }
 
       const saved = (await res.json()) as Partial<PatientRecord>;
@@ -554,10 +555,10 @@ export default function PatientDetailPage() {
 
       setPatient(nextPatient);
       setShowEditModal(false);
-      setTransferMsg('تم حفظ بيانات المريض بنجاح.');
+      setTransferMsg(t('patientRecord.patientSaveSuccess'));
     } catch (error) {
       console.error('Error updating patient', error);
-      setTransferMsg(error instanceof Error ? error.message : 'تعذر حفظ تعديل المريض.');
+      setTransferMsg(error instanceof Error ? error.message : t('patientRecord.patientSaveError'));
     } finally {
       setSavingPatient(false);
     }
@@ -575,7 +576,7 @@ export default function PatientDetailPage() {
    */
   const persistSessions = useCallback(
     async (next: { sessions: PatientSession[] }, failureMessage: string) => {
-      if (!clinicId || !patient) throw new Error('لم يتم تحديد المريض');
+      if (!clinicId || !patient) throw new Error(t('patientRecord.selectPatient'));
       const headers = await authHeaders();
       const res = await fetch(
         `/api/patients/${encodeURIComponent(patient.id)}?clinic_id=${encodeURIComponent(clinicId)}`,
@@ -586,8 +587,8 @@ export default function PatientDetailPage() {
         }
       );
       if (!res.ok) {
-        if (res.status === 401) throw new Error('انتهت الجلسة — أعد تسجيل الدخول ثم أعد المحاولة');
-        if (res.status === 404) throw new Error('لم يُعثر على هذا المريض في هذه العيادة');
+        if (res.status === 401) throw new Error(t('patientRecord.sessionExpired'));
+        if (res.status === 404) throw new Error(t('patientRecord.patientMissing'));
         throw new Error(failureMessage);
       }
       setPatient((prev) =>
@@ -599,18 +600,18 @@ export default function PatientDetailPage() {
 
   const addSession = useCallback(
     async (draft: PatientSessionDraft) => {
-      if (!patient) throw new Error('لم يتم تحديد المريض');
-      await persistSessions(appendPatientSession(patient.metadata, draft), 'تعذر حفظ الجلسة — حاول مرة أخرى');
+      if (!patient) throw new Error(t('patientRecord.selectPatient'));
+      await persistSessions(appendPatientSession(patient.metadata, draft), t('patientRecord.sessionSaveError'));
     },
     [patient, persistSessions]
   );
 
   const changeSessionStatus = useCallback(
     async (session: PatientSession, status: PatientSessionStatus) => {
-      if (!patient) throw new Error('لم يتم تحديد المريض');
+      if (!patient) throw new Error(t('patientRecord.selectPatient'));
       await persistSessions(
         updatePatientSession(patient.metadata, session.id, { status }),
-        'تعذر تحديث الجلسة — حاول مرة أخرى'
+        t('patientRecord.sessionUpdateError')
       );
     },
     [patient, persistSessions]
@@ -623,7 +624,7 @@ export default function PatientDetailPage() {
 
   const persistPatientMetadata = useCallback(
     async (nextMetadata: Record<string, unknown>, failureMessage: string) => {
-      if (!clinicId || !patient) throw new Error('لم يتم تحديد المريض');
+      if (!clinicId || !patient) throw new Error(t('patientRecord.selectPatient'));
       const headers = await authHeaders();
       const res = await fetch(
         `/api/patients/${encodeURIComponent(patient.id)}?clinic_id=${encodeURIComponent(clinicId)}`,
@@ -676,12 +677,12 @@ export default function PatientDetailPage() {
     try {
       const nextMetadata =
         treatmentModal?.mode === 'close'
-          ? closePatientTreatment(patient.metadata, { reason: 'إغلاق العلاج' })
-          : reopenPatientTreatment(patient.metadata, { note: 'إعادة فتح الحساب' });
-      await persistPatientMetadata(nextMetadata, treatmentModal?.mode === 'close' ? 'تعذر إنهاء العلاج' : 'تعذر إعادة فتح الحساب');
+          ? closePatientTreatment(patient.metadata, { reason: t('patientRecord.treatmentCloseReason') })
+          : reopenPatientTreatment(patient.metadata, { note: t('patientRecord.treatmentReopenNote') });
+      await persistPatientMetadata(nextMetadata, treatmentModal?.mode === 'close' ? t('patientRecord.treatmentCloseError') : t('patientRecord.treatmentReopenError'));
       setTreatmentModal(null);
     } catch (error) {
-      setTreatmentError(error instanceof Error ? error.message : 'تعذر تحديث حالة العلاج');
+      setTreatmentError(error instanceof Error ? error.message : t('patientRecord.treatmentUpdateError'));
     }
   }, [outstandingDebt, patient, persistPatientMetadata, treatmentModal]);
 
@@ -732,7 +733,7 @@ export default function PatientDetailPage() {
           href={`/dashboard/${clinicSlug}/patients`}
           className="rounded-full border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs text-slate-300 transition hover:border-cyan-500/50 hover:text-white"
         >
-          ← العودة للمرضى
+          ← {t('patientRecord.returnToPatients')}
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           {patient && <h1 className="text-lg font-bold text-white">👤 {patient.name}</h1>}
@@ -744,7 +745,7 @@ export default function PatientDetailPage() {
                   : 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/40'
               }`}
             >
-              {treatmentStatus === 'closed' ? '⚫ منتهي' : '🟢 نشط'}
+              {treatmentStatus === 'closed' ? `⚫ ${t('patientRecord.treatmentClosed')}` : `🟢 ${t('patientRecord.treatmentActive')}`}
             </span>
           )}
           {patient && (
@@ -757,7 +758,7 @@ export default function PatientDetailPage() {
                   : 'border-amber-500/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
               }`}
             >
-              {treatmentStatus === 'closed' ? '🔓 إعادة فتح حساب جديد' : '🛑 إنهاء العلاج'}
+              {treatmentStatus === 'closed' ? `🔓 ${t('patientRecord.reopenAccount')}` : `🛑 ${t('patientRecord.closeTreatment')}`}
             </button>
           )}
           {patient && clinicId && !clinicLoading && activityType === 'clinic' && (
@@ -766,7 +767,7 @@ export default function PatientDetailPage() {
               onClick={() => setShowTransfer(true)}
               className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
             >
-              🩻 تحويل لمركز تصوير
+              🩻 {t('patientRecord.transferToImaging')}
             </button>
           )}
           {patient && clinicId && !clinicLoading && activityType === 'imaging_center' && (
@@ -775,7 +776,7 @@ export default function PatientDetailPage() {
               onClick={() => setShowReverseTransfer(true)}
               className="rounded-full border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200 transition hover:bg-violet-500/20"
             >
-              ↩️ إعادة تحويل إلى عيادة
+              ↩️ {t('patientRecord.reverseTransfer')}
             </button>
           )}
           {patient && (
@@ -787,10 +788,10 @@ export default function PatientDetailPage() {
                   window.open(reviewWhatsAppHref, '_blank', 'noopener,noreferrer');
                 }
               }}
-              title={reviewWhatsAppHref ? 'إرسال طلب تقييم عبر واتساب' : 'لا يوجد رقم هاتف مسجل للمريض'}
+              title={reviewWhatsAppHref ? t('patientRecord.sendReview') : t('patientRecord.noPatientPhone')}
               className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              ⭐ طلب تقييم
+              ⭐ {t('patientRecord.requestReview')}
             </button>
           )}
         </div>
@@ -820,7 +821,7 @@ export default function PatientDetailPage() {
             onClick={() => setReloadKey((k) => k + 1)}
             className="rounded-full border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/20"
           >
-            🔄 إعادة المحاولة
+            🔄 {t('patientRecord.retry')}
           </button>
         </div>
       )}
@@ -828,7 +829,7 @@ export default function PatientDetailPage() {
       {!loading && !error && patient && (
         <>
           <nav
-            aria-label="أقسام ملف المريض"
+            aria-label={t('patientRecord.tabsLabel')}
             className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/70 p-1.5"
           >
             {tabs.map((t) => (
@@ -873,13 +874,13 @@ export default function PatientDetailPage() {
 
                 <div className="grid gap-4 lg:grid-cols-2">
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-                    <p className="text-sm font-semibold text-white">تفاصيل التواصل</p>
+                    <p className="text-sm font-semibold text-white">{t('patientRecord.contactDetails')}</p>
                     <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                      <dt className="text-slate-500">الهاتف</dt>
+                      <dt className="text-slate-500">{t('patientRecord.phone')}</dt>
                       <dd className="text-slate-200" dir="ltr">{patient.phone || '—'}</dd>
-                      <dt className="text-slate-500">البريد</dt>
+                      <dt className="text-slate-500">{t('patientRecord.email')}</dt>
                       <dd className="text-slate-200" dir="ltr">{patient.email || '—'}</dd>
-                      <dt className="text-slate-500">العمر</dt>
+                      <dt className="text-slate-500">{t('patientRecord.age')}</dt>
                       <dd className="text-slate-200">{resolvePatientAgeLabel(patient.metadata)}</dd>
                     </dl>
                   </div>
@@ -895,7 +896,7 @@ export default function PatientDetailPage() {
                         >
                           <div className="flex items-center gap-2 font-semibold">
                             <span>⚠️</span>
-                            <span>تعذّر تحميل المواعيد</span>
+                            <span>{t('patientRecord.appointmentsLoadFailed')}</span>
                           </div>
                           <p className="mt-2 text-rose-100/90">{appointmentsError}</p>
                         </motion.div>
@@ -913,24 +914,24 @@ export default function PatientDetailPage() {
                           onCreated={handleAppointmentCreated}
                         />
                         <p className="mt-4 text-xs text-slate-500">
-                          التفاصيل الكاملة في تبويب «📅 المواعيد» — {past.length} زيارة سابقة.
+                          {t('patientRecord.appointmentsTabHint', { count: past.length })}
                         </p>
                       </>
                     )}
                   </div>
                 </div>
 
-                {/* N26 — خطة العلاج: شريط «ما تم / ما بقي» وأقرب الجلسات دون مغادرة النظرة العامة.
+                {/* N26 — The treatment plan shows completed/remaining sessions and upcoming visits.
                     N30 — an imaging center has no treatment plan, so the same slot
                     carries its referral workload (🩹) with a one-click jump. */}
                 {imagingMode ? (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
                     <div>
-                      <p className="text-sm font-semibold text-white">🩹 طلبات الأشعة لهذا المريض</p>
+                      <p className="text-sm font-semibold text-white">🩹 {t('patientRecord.imagingRequests')}</p>
                       <p className="mt-1 text-xs text-slate-400">
                         {overviewCounts.referralsCount > 0
-                          ? `${overviewCounts.referralsCount} طلب مرتبط بهذا الملف (واردة من عيادات محوِّلة أو صادرة).`
-                          : 'لا توجد طلبات أشعة مرتبطة بهذا الملف حتى الآن.'}
+                          ? t('patientRecord.referralCount', { count: overviewCounts.referralsCount })
+                          : t('patientRecord.noImagingRequests')}
                       </p>
                     </div>
                     <button
@@ -938,7 +939,7 @@ export default function PatientDetailPage() {
                       onClick={() => setTab('requests')}
                       className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
                     >
-                      عرض الطلبات
+                      {t('patientRecord.viewRequests')}
                     </button>
                   </div>
                 ) : (
@@ -970,7 +971,7 @@ export default function PatientDetailPage() {
               />
             )}
 
-            {/* N30 — 🩹 طلبات الأشعة: imaging centers only (never rendered for a
+            {/* N30 — Imaging requests are only rendered for imaging centers.
                 clinic, whose tab set has no 'requests' key at all). */}
             {effectiveTab === 'requests' && clinicId && (
               <PatientImagingRequestsPanel
@@ -1042,7 +1043,7 @@ export default function PatientDetailPage() {
                 className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5"
               >
                 {commsLoading ? (
-                  <div className="space-y-2" aria-busy="true" aria-label="جارٍ تحميل سجل التواصل">
+                  <div className="space-y-2" aria-busy="true" aria-label={t('notifications.loading')}>
                     <Skeleton className="h-4 w-2/3" />
                     <Skeleton className="h-4 w-1/2" />
                   </div>
@@ -1057,13 +1058,13 @@ export default function PatientDetailPage() {
                     >
                       <div className="flex items-center gap-2 font-semibold">
                         <span>⚠️</span>
-                        <span>تعذّر تحميل سجل التواصل</span>
+                        <span>{t('patientRecord.communicationLoadFailed')}</span>
                       </div>
                       <p className="mt-2 text-rose-100/90">{communicationsError}</p>
                     </motion.div>
                   </AnimatePresence>
                 ) : communications.length === 0 ? (
-                  <p className="text-sm text-slate-500">لا توجد عمليات تواصل بعد.</p>
+                  <p className="text-sm text-slate-500">{t('patientRecord.noCommunications')}</p>
                 ) : (
                   <div className="space-y-2">
                     {communications.map((comm) => (
@@ -1078,10 +1079,10 @@ export default function PatientDetailPage() {
                         </div>
                         <div className="mt-1 text-xs text-slate-400">
                           <span>{COMMUNICATION_CHANNEL_AR[comm.channel] ?? comm.channel}</span>
-                          {comm.sent_at ? ` • أُرسلت: ${comm.sent_at.slice(0, 16).replace('T', ' ')}` : ''}
-                          {comm.attempt_count > 0 ? ` • محاولات: ${comm.attempt_count}` : ''}
+                          {comm.sent_at ? ` • ${t('patientRecord.sent')}: ${comm.sent_at.slice(0, 16).replace('T', ' ')}` : ''}
+                          {comm.attempt_count > 0 ? ` • ${t('patientRecord.attempts')}: ${comm.attempt_count}` : ''}
                         </div>
-                        {comm.last_error && <div className="mt-1 text-xs text-red-400">خطأ: {comm.last_error}</div>}
+                        {comm.last_error && <div className="mt-1 text-xs text-red-400">{t('patientRecord.error')} {comm.last_error}</div>}
                       </div>
                     ))}
                   </div>
@@ -1126,19 +1127,19 @@ export default function PatientDetailPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-xl rounded-3xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-white">تعديل بيانات المريض</h2>
+              <h2 className="text-lg font-bold text-white">{t('patientRecord.editPatient')}</h2>
               <button
                 type="button"
                 onClick={() => setShowEditModal(false)}
                 className="rounded-full border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
               >
-                إغلاق
+                {t('patientRecord.close')}
               </button>
             </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="sm:col-span-2 text-sm text-slate-300">
-                الاسم
+                {t('patientRecord.name')}
                 <input
                   value={editForm.name}
                   onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
@@ -1146,7 +1147,7 @@ export default function PatientDetailPage() {
                 />
               </label>
               <label className="text-sm text-slate-300">
-                الهاتف
+                {t('patientRecord.phone')}
                 <input
                   value={editForm.phone}
                   onChange={(e) => setEditForm((prev) => ({ ...prev, phone: e.target.value }))}
@@ -1154,7 +1155,7 @@ export default function PatientDetailPage() {
                 />
               </label>
               <label className="text-sm text-slate-300">
-                البريد الإلكتروني
+                {t('profilePage.email')}
                 <input
                   value={editForm.email}
                   onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
@@ -1162,7 +1163,7 @@ export default function PatientDetailPage() {
                 />
               </label>
               <label className="text-sm text-slate-300">
-                تاريخ الميلاد
+                {t('patientRecord.birthDate')}
                 <input
                   type="date"
                   value={editForm.date_of_birth}
@@ -1171,13 +1172,13 @@ export default function PatientDetailPage() {
                 />
               </label>
               <div className="sm:col-span-2 text-sm text-slate-300">
-                <span className="mb-2 block text-sm text-slate-300">الجنس</span>
+                <span className="mb-2 block text-sm text-slate-300">{t('patientRecord.gender')}</span>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {[
-                    { value: 'male', label: 'ذكر', icon: '👨' },
-                    { value: 'female', label: 'أنثى', icon: '👩' },
-                    { value: 'mr', label: 'سيد', icon: '🧔' },
-                    { value: 'mrs', label: 'سيدة', icon: '👩‍🦰' },
+                    { value: 'male', label: t('patientRecord.male'), icon: '👨' },
+                    { value: 'female', label: t('patientRecord.female'), icon: '👩' },
+                    { value: 'mr', label: t('patientRecord.mr'), icon: '🧔' },
+                    { value: 'mrs', label: t('patientRecord.mrs'), icon: '👩‍🦰' },
                   ].map((option) => {
                     const active = editForm.gender === option.value;
                     return (
@@ -1208,7 +1209,7 @@ export default function PatientDetailPage() {
                 </div>
               </div>
               <label className="sm:col-span-2 text-sm text-slate-300">
-                ملاحظات
+                {t('patientRecord.notes')}
                 <textarea
                   rows={4}
                   value={editForm.notes}
@@ -1224,7 +1225,7 @@ export default function PatientDetailPage() {
                 onClick={() => setShowEditModal(false)}
                 className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm text-slate-200 hover:bg-slate-700"
               >
-                إلغاء
+                {t('patientRecord.cancel')}
               </button>
               <button
                 type="button"
@@ -1232,7 +1233,7 @@ export default function PatientDetailPage() {
                 disabled={savingPatient}
                 className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {savingPatient ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+                {savingPatient ? t('patientRecord.saving') : t('patientRecord.saveChanges')}
               </button>
             </div>
           </div>
@@ -1249,9 +1250,9 @@ export default function PatientDetailPage() {
           >
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">تأكيد</p>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">{t('patientRecord.confirm')}</p>
                 <h3 className="mt-1 text-xl font-black text-white">
-                  {treatmentModal.mode === 'close' ? 'إنهاء العلاج' : 'إعادة فتح الحساب'}
+                  {treatmentModal.mode === 'close' ? t('patientRecord.closeTreatment') : t('patientRecord.reopenAccount')}
                 </h3>
               </div>
               <button
@@ -1259,21 +1260,21 @@ export default function PatientDetailPage() {
                 onClick={() => setTreatmentModal(null)}
                 className="rounded-full border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
               >
-                إغلاق
+                {t('patientRecord.close')}
               </button>
             </div>
 
             <div className="mt-4 space-y-3 rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-100">
               {treatmentModal.mode === 'close' ? (
                 <>
-                  <p className="font-semibold text-amber-200">⚠️ قبل إنهاء العلاج</p>
+                  <p className="font-semibold text-amber-200">⚠️ {t('patientRecord.treatmentCloseWarning')}</p>
                   <ul className="space-y-2 text-amber-100/90">
-                    <li>• فواتير غير مدفوعة: {outstandingDebt} شيكل</li>
-                    <li>• مواعيد قادمة: {upcomingAppointmentsCount}</li>
+                    <li>• {t('patientRecord.outstandingInvoices', { amount: outstandingDebt.toFixed(2) })}</li>
+                    <li>• {t('patientRecord.upcomingAppointments', { count: upcomingAppointmentsCount })}</li>
                   </ul>
                 </>
               ) : (
-                <p className="font-medium text-emerald-100">سيتم إنشاء حساب جديد مع جلسة علاج جديدة.</p>
+                <p className="font-medium text-emerald-100">{t('patientRecord.createNewTreatment')}</p>
               )}
             </div>
 
@@ -1292,7 +1293,7 @@ export default function PatientDetailPage() {
                 }}
                 className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm text-slate-200 hover:bg-slate-700"
               >
-                إلغاء
+                {t('patientRecord.cancel')}
               </button>
               <button
                 type="button"
@@ -1304,7 +1305,7 @@ export default function PatientDetailPage() {
                     : 'bg-emerald-400 hover:bg-emerald-300'
                 }`}
               >
-                {treatmentModal.mode === 'close' ? 'تأكيد الإغلاق' : 'تأكيد إعادة الفتح'}
+                {treatmentModal.mode === 'close' ? t('patientRecord.confirmClose') : t('patientRecord.confirmReopen')}
               </button>
             </div>
           </motion.div>

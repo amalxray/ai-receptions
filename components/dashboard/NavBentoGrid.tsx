@@ -6,6 +6,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useLocale } from 'next-intl';
 import type { NavGroupId } from '@/lib/services/dashboardNavModel';
 import {
   STAT_TONE_CLASS,
@@ -213,6 +215,8 @@ function readStoredOrder(groupId: NavGroupId, fallback: string[]) {
 }
 
 export default function NavBentoGrid({ group, stats, onNavigate }: NavBentoGridProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const defaultOrder = useMemo(() => group.items.map((item) => item.module), [group.items]);
   const [orderedModules, setOrderedModules] = useState<string[]>(() => readStoredOrder(group.id, defaultOrder));
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -256,11 +260,11 @@ export default function NavBentoGrid({ group, stats, onNavigate }: NavBentoGridP
             {group.items.length}
           </span>
         </p>
-        <p className="text-xs text-slate-400">اسحب الأزرار لترتيبها</p>
+        <p className="text-xs text-slate-400">{locale === 'en' ? t('shell.reorderHint') : 'اسحب الأزرار لترتيبها'}</p>
       </header>
 
       {orderedItems.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-700 p-3 text-center text-sm text-slate-400">لا وحدات متاحة في هذا القسم.</p>
+        <p className="rounded-xl border border-dashed border-slate-700 p-3 text-center text-sm text-slate-400">{locale === 'en' ? t('shell.emptyGroup') : 'لا وحدات متاحة في هذا القسم.'}</p>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={orderedModules} strategy={rectSortingStrategy}>
@@ -296,6 +300,8 @@ function SortableButton({
   fallbackTone: ReturnType<typeof navTone>;
   onNavigate?: () => void;
 }) {
+  const t = useTranslations('dashboard');
+  const locale = useLocale();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.module });
   const presentation = navPresentation(item.module);
   const tone = BUTTON_TONES[item.module] ?? {
@@ -318,7 +324,7 @@ function SortableButton({
       <Link
         href={item.href}
         onClick={onNavigate}
-        title={item.locked ? item.lockTitle : presentation.description}
+        title={item.locked ? item.lockTitle : locale === 'en' ? item.label : presentation.description}
         aria-current={item.active ? 'page' : undefined}
         className={`group relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-xl border bg-slate-900/90 p-2 pb-7 text-sm shadow-sm transition-all duration-300 hover:-translate-y-0.5 ${tone.border} ${tone.glow} ${
           item.active ? 'ring-2 ring-white/40' : 'ring-1 ring-white/5'
@@ -340,12 +346,12 @@ function SortableButton({
             </span>
           ) : null}
         </span>
-        {item.active ? <span className="text-xs font-medium text-emerald-200">الوحدة الحالية</span> : null}
+        {item.active ? <span className="text-xs font-medium text-emerald-200">{locale === 'en' ? t('shell.activeModule') : 'الوحدة الحالية'}</span> : null}
       </Link>
 
       <button
         type="button"
-        aria-label={`إعادة ترتيب ${item.label}`}
+        aria-label={locale === 'en' ? t('shell.reorderModule', { module: item.label }) : `إعادة ترتيب ${item.label}`}
         className="absolute bottom-1 right-1 z-20 flex h-4 w-4 cursor-grab items-center justify-center rounded border border-white/30 bg-slate-950/90 text-[8px] leading-none text-slate-300 shadow-sm active:cursor-grabbing"
         {...attributes}
         {...listeners}

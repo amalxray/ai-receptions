@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useClinicContext } from '@/lib/useClinicContext';
 import {
@@ -42,14 +43,19 @@ import {
  * (a constraint name, `violates`, a column error) becomes one clear sentence
  * plus the action that fixes it.
  */
-function humanizePanelError(message: string): string {
-  if (!message) return 'حدث خطأ غير متوقع. أعد المحاولة.';
+function humanizePanelError(message: string, locale = 'ar'): string {
+  if (!message) return locale === 'en' ? 'An unexpected error occurred. Please try again.' : 'حدث خطأ غير متوقع. أعد المحاولة.';
   if (/foreign key|violates|constraint|duplicate key|syntax error|column .* does not exist|relation .* does not exist/i.test(message)) {
     if (/service/i.test(message)) {
-      return 'الخدمة المختارة ليست ضمن كتالوج خدمات هذا المركز: حدّث الصفحة واختر الخدمة من قائمة الكتالوج، أو اكتب وصف البند يدويًا.';
+      return locale === 'en'
+        ? "The selected service is not in this clinic's catalog. Refresh and select a catalog service, or enter a description manually."
+        : 'الخدمة المختارة ليست ضمن كتالوج خدمات هذا المركز: حدّث الصفحة واختر الخدمة من قائمة الكتالوج، أو اكتب وصف البند يدويًا.';
     }
-    return 'تعذّر حفظ العملية بسبب تعارض في البيانات المرتبطة. أعد تحميل الصفحة ثم حاول مرة أخرى — ولو تكرر الخطأ فأبلغ الدعم.';
+    return locale === 'en'
+      ? 'The operation could not be saved because linked data conflicts. Reload the page and try again; contact support if it continues.'
+      : 'تعذّر حفظ العملية بسبب تعارض في البيانات المرتبطة. أعد تحميل الصفحة ثم حاول مرة أخرى — ولو تكرر الخطأ فأبلغ الدعم.';
   }
+  if (locale === 'en' && /[\u0600-\u06FF]/.test(message)) return 'An error occurred. Please try again.';
   return message;
 }
 
@@ -157,12 +163,10 @@ type Props = {
   patientName?: string | null;
 };
 
-const METHOD_AR: Record<string, string> = {
-  cash: 'نقداً',
-  card: 'بطاقة',
-  bank_transfer: 'تحويل بنكي',
-  insurance: 'تأمين',
-  other: 'أخرى',
+const METHODS = ['cash', 'card', 'bank_transfer', 'insurance', 'other'] as const;
+const methodLabel = (method: string | null | undefined, t: ReturnType<typeof useTranslations>) => {
+  const key = method === 'cash' ? 'cash' : method === 'card' ? 'card' : method === 'bank_transfer' ? 'bankTransfer' : method === 'insurance' ? 'insurance' : method === 'other' ? 'other' : null;
+  return key ? t(`patientFinancial.${key}`) : method ?? '—';
 };
 
 /** Minimal HTML escaping for values interpolated into the print document. */
@@ -173,7 +177,7 @@ const escapeHtml = (value: unknown): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-function buildPrintHtml(data: PrintDocumentData): string {
+function buildPrintHtml(data: PrintDocumentData, t: ReturnType<typeof useTranslations>, locale: string): string {
   const isReceipt = data.type === 'receipt';
   const printConfig = data.profile.print_config ?? DEFAULT_CLINIC_PRINT_CONFIG;
   const headerColor = /^#[0-9a-fA-F]{6}$/.test(printConfig.header_color)
@@ -187,31 +191,31 @@ function buildPrintHtml(data: PrintDocumentData): string {
     ?? DEFAULT_CLINIC_PRINT_CONFIG.logo_size;
   const receiptLabels = { ...DEFAULT_CLINIC_RECEIPT_LABELS, ...printConfig.labels };
   const title = isReceipt
-    ? 'سند قبض'
-    : `فاتورة ${data.invoice.invoice_number ?? ''}`.trim();
+    ? t('patientFinancial.receipt')
+    : `${t('patientFinancial.invoiceFallback')} ${data.invoice.invoice_number ?? ''}`.trim();
   const logoUrl = resolvePrintLogoUrl(data.profile.logo_url, window.location.origin);
   const logo = logoUrl
-    ? `<img class="logo logo-${logoSize}" src="${escapeHtml(logoUrl)}" alt="شعار ${escapeHtml(data.clinicName ?? 'العيادة')}">`
+    ? `<img class="logo logo-${logoSize}" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(t('patientFinancial.clinicLogo', { name: data.clinicName ?? t('patientFinancial.clinic') }))}">`
     : '';
   const clinicDetails = [
     printConfig.show_phone && data.profile.phone
-      ? `<span>هاتف: ${escapeHtml(data.profile.phone)}</span>`
+      ? `<span>${escapeHtml(t('patientFinancial.phone'))} ${escapeHtml(data.profile.phone)}</span>`
       : '',
     printConfig.show_address && data.profile.address
       ? `<span>${escapeHtml(data.profile.address)}</span>`
       : '',
     printConfig.tax_number?.trim()
-      ? `<span>الرقم الضريبي: ${escapeHtml(printConfig.tax_number.trim())}</span>`
+      ? `<span>${escapeHtml(t('patientFinancial.taxNumber'))} ${escapeHtml(printConfig.tax_number.trim())}</span>`
       : '',
     printConfig.commercial_register?.trim()
-      ? `<span>السجل التجاري: ${escapeHtml(printConfig.commercial_register.trim())}</span>`
+      ? `<span>${escapeHtml(t('patientFinancial.commercialRegister'))} ${escapeHtml(printConfig.commercial_register.trim())}</span>`
       : '',
   ].filter(Boolean).join('<span class="contact-separator">•</span>');
   const header = `
     <header class="clinic-header logo-align-${logoAlign}">
       ${logo}
       <div class="clinic-details">
-        <div class="clinic-name">${escapeHtml(data.clinicName ?? 'العيادة')}</div>
+        <div class="clinic-name">${escapeHtml(data.clinicName ?? t('patientFinancial.clinic'))}</div>
         ${clinicDetails ? `<div class="clinic-contact">${clinicDetails}</div>` : ''}
       </div>
     </header>
@@ -224,31 +228,31 @@ function buildPrintHtml(data: PrintDocumentData): string {
   if (isReceipt) {
     const payment = data.payment;
     const date = payment.created_at ? new Date(payment.created_at).toLocaleDateString('en-GB') : '—';
-    const method = METHOD_AR[payment.method ?? ''] ?? payment.method ?? '—';
+    const method = methodLabel(payment.method, t);
     const amount = Number(payment.amount ?? 0).toFixed(2);
     const remaining = data.remainingAmount;
     const services = data.items
       .map((item) => item.description?.trim())
       .filter((description): description is string => Boolean(description))
-      .join('، ')
+      .join(locale === 'en' ? ', ' : '، ')
       || data.invoice?.description?.trim()
-      || (data.invoice ? `خدمات الفاتورة رقم ${data.invoice.invoice_number ?? data.invoice.id.slice(0, 8)}` : 'خدمات العيادة');
+      || (data.invoice ? t('patientFinancial.invoiceServices', { number: data.invoice.invoice_number ?? data.invoice.id.slice(0, 8) }) : t('patientFinancial.clinicServices'));
     const invoiceNumber = data.invoice
       ? data.invoice.invoice_number ?? data.invoice.id.slice(0, 8)
       : '—';
     body = `
       <h1 class="receipt-title">${title}</h1>
-      <h2 class="receipt-table-title">بيانات السند</h2>
+      <h2 class="receipt-table-title">${escapeHtml(t('patientFinancial.receiptDetails'))}</h2>
       <table class="receipt-details">
         <tbody>
           <tr><th>${escapeHtml(receiptLabels.name)}</th><td>${escapeHtml(data.patientName ?? '—')}</td></tr>
           <tr><th>${escapeHtml(receiptLabels.service)}</th><td>${escapeHtml(services)}</td></tr>
-          <tr class="receipt-amount-row"><th>${escapeHtml(receiptLabels.amount)}</th><td><span class="receipt-amount">${amount} ₪ — ${escapeHtml(method)}</span></td></tr>
+          <tr class="receipt-amount-row"><th>${escapeHtml(receiptLabels.amount)}</th><td><span class="receipt-amount">${amount} ILS — ${escapeHtml(method)}</span></td></tr>
           <tr><th>${escapeHtml(receiptLabels.date)}</th><td>${escapeHtml(date)}</td></tr>
           <tr><th>${escapeHtml(receiptLabels.receipt_number)}</th><td>${escapeHtml(payment.receipt_number ?? '—')}</td></tr>
           <tr><th>${escapeHtml(receiptLabels.invoice_number)}</th><td>${escapeHtml(invoiceNumber)}</td></tr>
           ${remaining !== null && Number.isFinite(remaining) && remaining > 0
-            ? `<tr><th>${escapeHtml(receiptLabels.remaining)}</th><td>${remaining.toFixed(2)} ₪</td></tr>`
+            ? `<tr><th>${escapeHtml(receiptLabels.remaining)}</th><td>${remaining.toFixed(2)} ILS</td></tr>`
             : ''}
         </tbody>
       </table>
@@ -256,14 +260,14 @@ function buildPrintHtml(data: PrintDocumentData): string {
       <div class="receipt-signatures">
         <div class="clinic-signature">
           <div class="stamp-space"></div>
-          <span class="signature-label">توقيع/ختم العيادة</span>
+          <span class="signature-label">${escapeHtml(t('patientFinancial.clinicSignature'))}</span>
         </div>
       </div>`;
   } else {
     const invoice = data.invoice;
     const total = Number(invoice.total_amount ?? invoice.total ?? invoice.total_due ?? 0);
-    const date = invoice.created_at ? new Date(invoice.created_at).toLocaleDateString('ar') : '—';
-    const status = invoiceStatusLabel(invoice.status);
+    const date = invoice.created_at ? new Date(invoice.created_at).toLocaleDateString(locale) : '—';
+    const status = invoiceStatusLabel(invoice.status, t);
     const items = data.items ?? [];
     const itemRows = items.map((item) => `
       <tr>
@@ -274,23 +278,23 @@ function buildPrintHtml(data: PrintDocumentData): string {
       </tr>`).join('');
     body = `
       <h1>${escapeHtml(title)}</h1>
-      <p class="subtitle">فاتورة خدمات — ضريبة حسب النافذ</p>
+      <p class="subtitle">${escapeHtml(t('patientFinancial.serviceInvoice'))}</p>
       <table class="details">
-        <tr><th>المريض</th><td>${escapeHtml(data.patientName ?? '')}</td></tr>
-        <tr><th>رقم الفاتورة</th><td>${escapeHtml(invoice.invoice_number ?? invoice.id.slice(0, 8))}</td></tr>
-        <tr><th>التاريخ</th><td>${escapeHtml(date)}</td></tr>
-        <tr><th>الحالة</th><td>${escapeHtml(status)}</td></tr>
+        <tr><th>${escapeHtml(t('patientFinancial.patient'))}</th><td>${escapeHtml(data.patientName ?? '')}</td></tr>
+        <tr><th>${escapeHtml(t('patientFinancial.invoiceNumber'))}</th><td>${escapeHtml(invoice.invoice_number ?? invoice.id.slice(0, 8))}</td></tr>
+        <tr><th>${escapeHtml(t('patientFinancial.date'))}</th><td>${escapeHtml(date)}</td></tr>
+        <tr><th>${escapeHtml(t('patientFinancial.status'))}</th><td>${escapeHtml(status)}</td></tr>
       </table>
       ${items.length
         ? `<table class="items">
-            <thead><tr><th>الخدمة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+            <thead><tr><th>${escapeHtml(t('patientFinancial.service'))}</th><th>${escapeHtml(t('patientFinancial.quantity'))}</th><th>${escapeHtml(t('patientFinancial.price'))}</th><th>${escapeHtml(t('patientFinancial.total'))}</th></tr></thead>
             <tbody>${itemRows}
-              <tr class="total-row"><td colspan="3">إجمالي المبلغ</td><td>${total.toFixed(2)} ₪</td></tr>
+              <tr class="total-row"><td colspan="3">${escapeHtml(t('patientFinancial.total'))}</td><td>${total.toFixed(2)} ILS</td></tr>
             </tbody>
           </table>`
         : `<table class="items">
-            <tr><th>الخدمة</th><td>فاتورة خدمات العيادة (حسب السجل المالي)</td></tr>
-            <tr class="total-row"><th>إجمالي المبلغ</th><td>${total.toFixed(2)} ₪</td></tr>
+            <tr><th>${escapeHtml(t('patientFinancial.service'))}</th><td>${escapeHtml(t('patientFinancial.clinicInvoiceRecord'))}</td></tr>
+            <tr class="total-row"><th>${escapeHtml(t('patientFinancial.total'))}</th><td>${total.toFixed(2)} ILS</td></tr>
           </table>`}
       `;
   }
@@ -299,7 +303,7 @@ function buildPrintHtml(data: PrintDocumentData): string {
     data.clinicName?.trim(),
     printConfig.show_phone ? data.profile.phone?.trim() : null,
   ].filter(Boolean).join(' — ');
-  const receiptFooterText = `صادر عن: ${issuerDetails || 'العيادة'}`;
+  const receiptFooterText = t('patientFinancial.issuedBy', { issuer: issuerDetails || t('patientFinancial.clinic') });
   const footerText = isReceipt
     ? receiptFooterText
     : typeof printConfig.footer_text === 'string'
@@ -312,7 +316,7 @@ function buildPrintHtml(data: PrintDocumentData): string {
     ? `<div class="receipt-document">${receiptHeader}${body}${footer}</div>`
     : `${header}${body}${footer}`;
   return `<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="${locale}" dir="${locale === 'en' ? 'ltr' : 'rtl'}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -411,15 +415,17 @@ const isVoidedStatus = (value?: string | null) => {
   return ['voided', 'cancelled', 'canceled', 'ملغاة', 'ملغية', 'ملغي', 'ملغى'].includes(normalized);
 };
 
-const invoiceStatusLabel = (value?: string | null): string => {
+const invoiceStatusLabel = (value: string | undefined | null, t: ReturnType<typeof useTranslations>): string => {
   const normalized = normalizeStatusValue(value);
-  if (isVoidedStatus(value)) return 'ملغاة';
-  if (normalized === 'paid') return 'مدفوعة';
-  if (normalized === 'partially_paid') return 'مدفوعة جزئياً';
-  return 'غير مدفوعة';
+  if (isVoidedStatus(value)) return t('patientFinancial.voided');
+  if (normalized === 'paid') return t('patientFinancial.paid');
+  if (normalized === 'partially_paid') return t('patientFinancial.partiallyPaid');
+  return t('patientFinancial.unpaid');
 };
 
 export default function PatientFinancialFilesPanel({ patientId, patientName }: Props) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const { clinicId, authHeaders, clinicName } = useClinicContext();
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
@@ -510,7 +516,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       { headers }
     );
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'فشل تحميل الفواتير');
+    if (!response.ok) throw new Error(t('patientFinancial.loadInvoicesFailed'));
     const invoicesList: InvoiceRow[] = (payload.data ?? []).map((row: Record<string, unknown>) => ({
       ...row,
       id: String(row.invoice_id ?? row.id ?? ''),
@@ -526,7 +532,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       { headers }
     );
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'فشل تحميل الرصيد');
+    if (!response.ok) throw new Error(t('patientFinancial.loadBalanceFailed'));
     setBalances(payload.data ?? []);
   }, [clinicId, patientId, authHeaders]);
 
@@ -549,10 +555,10 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       const pay = await payRes.json();
       const bal = await balRes.json();
       const fl = await fileRes.json();
-      if (!invRes.ok) throw new Error(inv.error || 'فشل تحميل الفواتير');
-      if (!payRes.ok) throw new Error(pay.error || 'فشل تحميل المدفوعات');
-      if (!balRes.ok) throw new Error(bal.error || 'فشل تحميل الرصيد');
-      if (!fileRes.ok) throw new Error(fl.error || 'فشل تحميل الملفات');
+      if (!invRes.ok) throw new Error(t('patientFinancial.loadInvoicesFailed'));
+      if (!payRes.ok) throw new Error(t('patientFinancial.loadPaymentsFailed'));
+      if (!balRes.ok) throw new Error(t('patientFinancial.loadBalanceFailed'));
+      if (!fileRes.ok) throw new Error(t('patientFinancial.loadFilesFailed'));
       if (svcRes.ok) {
         const svc = await svcRes.json();
         setServices(
@@ -576,7 +582,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       setFiles(fl.data ?? []);
       setFilesCursor(fl.next_cursor ?? null);
     } catch (err) {
-      setError(humanizePanelError(err instanceof Error ? err.message : 'حدث خطأ في تحميل البيانات'));
+      setError(humanizePanelError(err instanceof Error ? err.message : t('patientFinancial.loadDataFailed'), locale));
     } finally {
       setLoading(false);
     }
@@ -605,11 +611,11 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       });
       const response = await fetch(`/api/clinic/medical-files/list?${params.toString()}`, { headers });
       const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.error || 'تعذر تحميل المزيد من الملفات');
+      if (!response.ok) throw new Error(t('patientFinancial.loadMoreFilesFailed'));
       setFiles((previous) => [...previous, ...(payload?.data ?? [])]);
       setFilesCursor(payload?.next_cursor ?? null);
     } catch (loadError) {
-      setActionError(humanizePanelError(loadError instanceof Error ? loadError.message : 'تعذر تحميل المزيد من الملفات'));
+      setActionError(humanizePanelError(loadError instanceof Error ? loadError.message : t('patientFinancial.loadMoreFilesFailed'), locale));
     } finally {
       setLoadingMoreFiles(false);
     }
@@ -622,10 +628,10 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
         const headers = await authHeaders();
         const res = await fetch(`/api/clinic/medical-files/${fileId}?clinic_id=${clinicId}`, { headers });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error || 'تعذر فتح الملف');
+        if (!res.ok) throw new Error(t('patientFinancial.openFileFailed'));
         window.open(json.data.signed_url, '_blank', 'noopener,noreferrer');
       } catch (err) {
-        setActionError(humanizePanelError(err instanceof Error ? err.message : 'تعذر فتح الملف'));
+        setActionError(humanizePanelError(err instanceof Error ? err.message : t('patientFinancial.openFileFailed'), locale));
       }
     },
     [clinicId, authHeaders]
@@ -650,7 +656,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       );
 
     if (items.length === 0) {
-      setActionError('أضف بنداً واحداً على الأقل: اختر خدمة (أو اكتب وصفاً) وأدخل الكمية والسعر');
+      setActionError(t('patientFinancial.atLeastOneItem'));
       return;
     }
     setSubmitting(true);
@@ -669,8 +675,8 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'فشل إصدار الفاتورة');
-      setActionSuccess(`تم إصدار الفاتورة بنجاح${json.data?.invoiceNumber ? ` (${json.data.invoiceNumber})` : ''} — عدد البنود: ${items.length}`);
+      if (!res.ok) throw new Error(t('patientFinancial.issueInvoiceFailed'));
+      setActionSuccess(t('patientFinancial.invoiceIssued', { details: json.data?.invoiceNumber ? ` (${json.data.invoiceNumber})` : '', count: items.length }));
       setShowInvoiceForm(false);
       setInvLines([{ key: 'l1', service_id: '', description: '', quantity: '1', unit_price: '' }]);
       setReissueFrom(null);
@@ -678,12 +684,12 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       const failedRefresh = refreshResults.find((result) => result.status === 'rejected');
       if (failedRefresh?.status === 'rejected') {
         setError(humanizePanelError(
-          failedRefresh.reason instanceof Error ? failedRefresh.reason.message : 'فشل تحديث بيانات الفاتورة'
+          failedRefresh.reason instanceof Error ? failedRefresh.reason.message : t('patientFinancial.refreshInvoiceFailed'), locale
         ));
       }
     } catch (err) {
       // B50 — the API answers with Arabic now; this guards any legacy path.
-      setActionError(humanizePanelError(err instanceof Error ? err.message : 'حدث خطأ'));
+      setActionError(humanizePanelError(err instanceof Error ? err.message : t('patientFinancial.genericError'), locale));
     } finally {
       setSubmitting(false);
     }
@@ -706,7 +712,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
   const confirmVoid = async () => {
     if (!clinicId || !voidingInvoice) return;
     if (!voidReason.trim()) {
-      setVoidError('سبب الإلغاء مطلوب');
+      setVoidError(t('patientFinancial.voidReasonRequired'));
       return;
     }
     setVoidBusy(true);
@@ -719,12 +725,12 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
         body: JSON.stringify({ reason: voidReason.trim() }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'فشل إلغاء الفاتورة');
-      setActionSuccess(`تم إلغاء الفاتورة ${voidingInvoice.invoice_number ?? ''} — يمكنك إعادة إصدارها مباشرة.`);
+      if (!res.ok) throw new Error(t('patientFinancial.voidInvoiceFailed'));
+      setActionSuccess(t('patientFinancial.invoiceVoided', { number: voidingInvoice.invoice_number ?? '' }));
       setVoidingInvoice(null);
       await loadAll();
     } catch (err) {
-      setVoidError(humanizePanelError(err instanceof Error ? err.message : 'حدث خطأ أثناء الإلغاء'));
+      setVoidError(humanizePanelError(err instanceof Error ? err.message : t('patientFinancial.genericError'), locale));
     } finally {
       setVoidBusy(false);
     }
@@ -733,7 +739,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
   const confirmPaymentVoid = async () => {
     if (!clinicId || !voidingPayment) return;
     if (!paymentVoidReason.trim()) {
-      setPaymentVoidError('سبب إلغاء الدفعة مطلوب');
+      setPaymentVoidError(t('patientFinancial.voidPaymentReasonRequired'));
       return;
     }
     setPaymentVoidBusy(true);
@@ -746,12 +752,12 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
         body: JSON.stringify({ reason: paymentVoidReason.trim() }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'فشل إلغاء الدفعة');
-      setActionSuccess(`تم إلغاء الدفعة ${voidingPayment.receipt_number ?? ''} — لا تُحسب في الإجمالي.`);
+      if (!res.ok) throw new Error(t('patientFinancial.voidPaymentFailed'));
+      setActionSuccess(t('patientFinancial.paymentVoided', { number: voidingPayment.receipt_number ?? '' }));
       setVoidingPayment(null);
       await loadAll();
     } catch (err) {
-      setPaymentVoidError(humanizePanelError(err instanceof Error ? err.message : 'حدث خطأ أثناء إلغاء الدفعة'));
+      setPaymentVoidError(humanizePanelError(err instanceof Error ? err.message : t('patientFinancial.genericError'), locale));
     } finally {
       setPaymentVoidBusy(false);
     }
@@ -781,10 +787,10 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       setReissueFrom(inv.invoice_number ?? null);
       setInvLines(prefilled);
       setShowInvoiceForm(true);
-      setActionSuccess(`إعادة إصدار من: ${inv.invoice_number ?? ''} — عدّل البيانات ثم أصدِر الفاتورة الجديدة`);
+      setActionSuccess(t('patientFinancial.reissueFrom', { number: inv.invoice_number ?? '' }));
       if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setActionError(humanizePanelError(err instanceof Error ? err.message : 'تعذر تحضير إعادة الإصدار'));
+      setActionError(humanizePanelError(err instanceof Error ? err.message : t('patientFinancial.prepareReissueFailed'), locale));
     } finally {
       setReissueBusy(false);
     }
@@ -794,11 +800,11 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
     if (!clinicId) return;
     const amount = Number(payAmount);
     if (!payInvoiceId || !Number.isFinite(amount) || amount <= 0) {
-      setActionError('اختر فاتورة وأدخل مبلغاً صحيحاً');
+      setActionError(t('patientFinancial.chooseInvoiceAmount'));
       return;
     }
     if (!UUID_RE.test(payInvoiceId)) {
-      setActionError('معرّف الفاتورة غير صالح — أعد تحميل الصفحة وحاول مجدداً');
+      setActionError(t('patientFinancial.invalidInvoice'));
       return;
     }
     setSubmitting(true);
@@ -819,14 +825,14 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'فشل تسجيل الدفعة');
-      setActionSuccess(`تم تسجيل الدفعة بنجاح${json.data?.receiptNumber ? ` (${json.data.receiptNumber})` : ''}`);
+      if (!res.ok) throw new Error(t('patientFinancial.recordPaymentFailed'));
+      setActionSuccess(t('patientFinancial.paymentRecorded', { details: json.data?.receiptNumber ? ` (${json.data.receiptNumber})` : '' }));
       setShowPaymentForm(false);
       setPayAmount('');
       setPayDate(new Date().toISOString().split('T')[0]);
       await loadAll();
     } catch (err) {
-      setActionError(humanizePanelError(err instanceof Error ? err.message : 'حدث خطأ'));
+      setActionError(humanizePanelError(err instanceof Error ? err.message : t('patientFinancial.genericError'), locale));
     } finally {
       setSubmitting(false);
     }
@@ -863,12 +869,12 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       });
       const startJson = await startRes.json().catch(() => null);
       if (!startRes.ok || !startJson?.data?.storage_path) {
-        throw new Error(startJson?.error || 'تعذر تجهيز جلسة رفع الملف');
+        throw new Error(t('patientFinancial.uploadSessionFailed'));
       }
 
       const { storage_path, file_type: confirmedFileType } = startJson.data;
       if (startJson.data.already_confirmed) {
-        setActionSuccess('تم حفظ الملف مسبقًا؛ تم تحديث قائمة الملفات.');
+        setActionSuccess(t('patientFinancial.fileAlreadySaved'));
         await loadAll();
         return;
       }
@@ -902,13 +908,13 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       });
       const confirmJson = await confirmRes.json().catch(() => null);
       if (!confirmRes.ok || !confirmJson?.data) {
-        throw new Error(confirmJson?.error || 'فشل توثيق وحفظ الملف');
+        throw new Error(t('patientFinancial.fileUploadFailed'));
       }
 
-      setActionSuccess('تم رفع الملف الطبي ✓');
+      setActionSuccess(t('patientFinancial.fileSaved'));
       await loadAll();
     } catch (err) {
-      setActionError(humanizePanelError(err instanceof Error ? err.message : 'حدث خطأ في الرفع'));
+      setActionError(humanizePanelError(err instanceof Error ? err.message : t('patientFinancial.fileUploadFailed'), locale));
     } finally {
       cancelTusUploadRef.current = null;
       setUploadBusy(false);
@@ -918,12 +924,12 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
 
   const openPrintWindow = () => {
     const printWindow = window.open('', '_blank', 'width=760,height=800');
-    if (!printWindow) setActionError('تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.');
+    if (!printWindow) setActionError(t('patientFinancial.printPopupBlocked'));
     return printWindow;
   };
 
   const loadClinicPrintProfile = async (): Promise<ClinicPrintProfile> => {
-    if (!clinicId) throw new Error('تعذر تحديد العيادة الحالية');
+    if (!clinicId) throw new Error(t('patientFinancial.clinicNotResolved'));
     const headers = await authHeaders();
     const res = await fetch(`/api/clinic/print-profile?clinic_id=${encodeURIComponent(clinicId)}`, {
       headers,
@@ -933,14 +939,14 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       | { data?: ClinicPrintProfile; error?: string }
       | null;
     if (!res.ok || !json?.data) {
-      throw new Error(json?.error ?? 'تعذر تحميل بيانات ترويسة العيادة');
+      throw new Error(t('patientFinancial.clinicHeaderFailed'));
     }
     return json.data;
   };
 
   const writePrintDocument = (printWindow: Window, data: PrintDocumentData) => {
     printWindow.document.open();
-    printWindow.document.write(buildPrintHtml(data));
+    printWindow.document.write(buildPrintHtml(data, t, locale));
     printWindow.document.close();
   };
 
@@ -956,7 +962,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
         const res = await fetch(`/api/clinic/accounting/invoices/${inv.id}?clinic_id=${clinicId}`, { headers });
         const json = await res.json().catch(() => null);
         if (!res.ok) {
-          setActionError(json?.error ?? 'تعذر تحميل بنود الفاتورة؛ ستتم طباعة بياناتها الإجمالية فقط.');
+          setActionError(t('patientFinancial.invoiceItemsFailed'));
         } else {
           items = (json?.data?.items ?? []) as InvoiceItemRow[];
         }
@@ -971,7 +977,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       });
     } catch (err) {
       printWindow.close();
-      setActionError(err instanceof Error ? err.message : 'تعذر تجهيز الفاتورة للطباعة');
+      setActionError(err instanceof Error ? err.message : t('patientFinancial.prepareInvoicePrintFailed'));
     }
   };
 
@@ -995,10 +1001,10 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
             invoice = invoice ?? json.data as InvoiceRow;
             items = Array.isArray(json.data.items) ? json.data.items as InvoiceItemRow[] : [];
           } else {
-            setActionError(json?.error ?? 'تعذر تحميل خدمات الفاتورة؛ سيظهر وصفها العام في السند.');
+            setActionError(t('patientFinancial.invoiceServicesFailed'));
           }
         } catch {
-          setActionError('تعذر تحميل خدمات الفاتورة؛ سيظهر وصفها العام في السند.');
+          setActionError(t('patientFinancial.invoiceServicesFailed'));
         }
       }
       let remainingAmount: number | null = null;
@@ -1024,7 +1030,7 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
       });
     } catch (err) {
       printWindow.close();
-      setActionError(err instanceof Error ? err.message : 'تعذر تجهيز سند القبض للطباعة');
+      setActionError(err instanceof Error ? err.message : t('patientFinancial.prepareReceiptFailed'));
     }
   };
 
@@ -1068,26 +1074,26 @@ export default function PatientFinancialFilesPanel({ patientId, patientName }: P
 return (
     <div className="mt-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-white">الملف المالي والطبي {patientName ? `— ${patientName}` : ''}</p>
+        <p className="text-sm font-semibold text-white">{t('patientFinancial.panelTitle')} {patientName ? `— ${patientName}` : ''}</p>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setShowInvoiceForm((v) => !v)}
             className="rounded-full bg-cyan-500/20 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/30"
           >
-            + إصدار فاتورة
+            {t('patientFinancial.issueInvoice')}
           </button>
           <button
             type="button"
             onClick={() => setShowPaymentForm((v) => !v)}
             className="rounded-full bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30"
           >
-            + إضافة دفعة
+            {t('patientFinancial.addPayment')}
           </button>
           <label
             className={`cursor-pointer rounded-full bg-violet-500/20 px-3 py-1.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30 ${uploadBusy ? 'opacity-50' : ''}`}
           >
-            {uploadBusy ? 'جارٍ الرفع...' : '+ إرفاق ملف'}
+            {uploadBusy ? t('patientFinancial.uploading') : t('patientFinancial.attachFile')}
             <input
               type="file"
               hidden
@@ -1147,11 +1153,11 @@ return (
       {/* Balance summary */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 transition-all duration-200 hover:border-cyan-500/40 hover:bg-slate-900">
-          <p className="text-xs text-slate-400">إجمالي الفواتير</p>
+          <p className="text-xs text-slate-400">{t('patientFinancial.totalInvoices')}</p>
           <p className="mt-1 text-lg font-bold text-white">{invoiceTotal.toFixed(2)}</p>
         </div>
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 transition-all duration-200 hover:border-emerald-500/40 hover:bg-slate-900">
-          <p className="text-xs text-slate-400">المدفوع</p>
+          <p className="text-xs text-slate-400">{t('patientFinancial.paidAmount')}</p>
           <p className="mt-1 text-lg font-bold text-emerald-300">{paymentTotal.toFixed(2)}</p>
         </div>
         <motion.div
@@ -1165,7 +1171,7 @@ return (
                 : 'border-slate-800 bg-slate-900/60'
           }`}
         >
-          <p className="text-xs text-slate-400">{primaryBalance.label}</p>
+          <p className="text-xs text-slate-400">{primaryBalance.kind === 'credit' ? t('patientFinancial.creditBalance') : t('patientFinancial.remainingBalance')}</p>
           <p className={`mt-1 text-lg font-bold ${
             primaryBalance.kind === 'credit'
               ? 'text-emerald-300'
@@ -1173,7 +1179,7 @@ return (
                 ? 'text-red-300'
                 : 'text-slate-300'
           }`}>
-            {primaryBalance.value} {primaryBalance.kind === 'credit' || primaryBalance.kind === 'due' ? 'شيكل' : ''}
+            {primaryBalance.value} {primaryBalance.kind === 'credit' || primaryBalance.kind === 'due' ? t('patientFinancial.shekel') : ''}
           </p>
         </motion.div>
       </div>
@@ -1181,11 +1187,11 @@ return (
       {showInvoiceForm && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <p className="mb-3 text-sm font-semibold text-white">
-            {reissueFrom ? `🔄 إعادة إصدار من: ${reissueFrom}` : 'إصدار فاتورة جديدة'}
+            {reissueFrom ? `🔄 ${t('patientFinancial.reissueFrom', { number: reissueFrom })}` : t('patientFinancial.newInvoice')}
           </p>
           {reissueFrom && (
             <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-              الفاتورة الأصلية <span className="font-mono">{reissueFrom}</span> ملغاة — هذا نموذج مستقل يصدر فاتورة جديدة برقم تسلسلي جديد. عدّل المبلغ ثم أصدِر.
+              {t('patientFinancial.voidedInvoiceDetails', { number: reissueFrom })}
             </p>
           )}
           {/* Line items: the patient must see WHAT was billed, so each row is a
@@ -1199,7 +1205,7 @@ return (
                     onChange={(e) => pickService(line.key, e.target.value)}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 focus:border-cyan-500/70 focus:outline-none"
                   >
-                    <option value="">— خدمة من القائمة (أو اكتب وصفاً أدناه) —</option>
+                    <option value="">{t('patientFinancial.chooseServiceOrDescription')}</option>
                     {services.map((service) => (
                       <option key={service.id} value={service.id}>{service.name}</option>
                     ))}
@@ -1208,7 +1214,7 @@ return (
                     type="text"
                     value={line.description}
                     onChange={(e) => updateLine(line.key, { description: e.target.value })}
-                    placeholder={`وصف البند ${index + 1} (يُملأ تلقائياً عند اختيار خدمة)`}
+                    placeholder={t('patientFinancial.lineDescription', { number: index + 1 })}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                   />
                 </div>
@@ -1218,7 +1224,7 @@ return (
                   step="1"
                   value={line.quantity}
                   onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
-                  placeholder="الكمية"
+                  placeholder={t('patientFinancial.lineQuantity')}
                   className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                 />
                 <input
@@ -1227,7 +1233,7 @@ return (
                   step="0.01"
                   value={line.unit_price}
                   onChange={(e) => updateLine(line.key, { unit_price: e.target.value })}
-                  placeholder="السعر"
+                  placeholder={t('patientFinancial.linePrice')}
                   className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
                 />
                 <button
@@ -1236,7 +1242,7 @@ return (
                   disabled={invLines.length === 1}
                   className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:border-rose-500/60 hover:text-rose-300 disabled:opacity-40"
                 >
-                  حذف
+                  {t('patientFinancial.delete')}
                 </button>
               </div>
             ))}
@@ -1248,10 +1254,10 @@ return (
               onClick={addLine}
               className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:border-cyan-500/60"
             >
-              + إضافة بند
+              {t('patientFinancial.addLineItem')}
             </button>
             <p className="text-sm text-slate-300">
-              الإجمالي قبل الإصدار:{' '}
+              {t('patientFinancial.preIssueTotal')}{' '}
               <span className="font-bold text-cyan-300">{draftTotal.toFixed(2)} ₪</span>
             </p>
           </div>
@@ -1262,14 +1268,14 @@ return (
               disabled={submitting}
               className="rounded-full bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
             >
-              {submitting ? 'جارٍ الإصدار...' : 'إصدار الفاتورة'}
+              {submitting ? t('patientFinancial.issuing') : t('patientFinancial.issueInvoiceButton')}
             </button>
             <button
               type="button"
               onClick={() => setShowInvoiceForm(false)}
               className="rounded-full bg-slate-800 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700"
             >
-              إلغاء
+              {t('patientRecord.cancel')}
             </button>
           </div>
         </div>
@@ -1278,17 +1284,17 @@ return (
       {/* Payment form */}
       {showPaymentForm && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <p className="mb-3 text-sm font-semibold text-white">تسجيل دفعة</p>
+          <p className="mb-3 text-sm font-semibold text-white">{t('patientFinancial.recordPayment')}</p>
           <div className="grid gap-3 sm:grid-cols-5">
             <select
               value={payInvoiceId}
               onChange={(e) => setPayInvoiceId(e.target.value)}
               className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 focus:border-cyan-500/70 focus:outline-none sm:col-span-2"
             >
-              <option value="">اختر الفاتورة...</option>
+              <option value="">{t('patientFinancial.chooseInvoice')}</option>
               {invoices.map((inv) => (
                 <option key={inv.id} value={inv.id}>
-                  {inv.invoice_number ?? 'فاتورة'} — {(inv.total_amount ?? inv.total ?? '')}
+                  {inv.invoice_number ?? t('patientFinancial.invoiceFallback')} — {(inv.total_amount ?? inv.total ?? '')}
                 </option>
               ))}
             </select>
@@ -1298,7 +1304,7 @@ return (
               step="0.01"
               value={payAmount}
               onChange={(e) => setPayAmount(e.target.value)}
-              placeholder="المبلغ"
+              placeholder={t('patientFinancial.paymentAmount')}
               className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/70 focus:outline-none"
             />
             <select
@@ -1306,8 +1312,8 @@ return (
               onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
               className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 focus:border-cyan-500/70 focus:outline-none"
             >
-              {Object.entries(METHOD_AR).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
+              {METHODS.map((method) => (
+                <option key={method} value={method}>{methodLabel(method, t)}</option>
               ))}
             </select>
             <input
@@ -1315,7 +1321,7 @@ return (
               value={payDate}
               onChange={(e) => setPayDate(e.target.value)}
               className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-100 focus:border-cyan-500/70 focus:outline-none"
-              aria-label="تاريخ الدفعة"
+              aria-label={t('patientFinancial.paymentDate')}
             />
           </div>
           <div className="mt-3 flex gap-2">
@@ -1325,23 +1331,23 @@ return (
               disabled={submitting}
               className="rounded-full bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
             >
-              {submitting ? 'جارٍ التسجيل...' : 'تسجيل الدفعة'}
+              {submitting ? t('patientFinancial.recording') : t('patientFinancial.recordPaymentButton')}
             </button>
             <button
               type="button"
               onClick={() => setShowPaymentForm(false)}
               className="rounded-full bg-slate-800 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700"
             >
-              إلغاء
+              {t('patientRecord.cancel')}
             </button>
           </div>
         </div>
       )}
 {/* Invoices list */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-        <p className="mb-3 text-sm font-semibold text-white">الفواتير ({invoices.length})</p>
+        <p className="mb-3 text-sm font-semibold text-white">{t('patientFinancial.invoices', { count: invoices.length })}</p>
         {invoices.length === 0 ? (
-          <p className="text-sm text-slate-500">لا توجد فواتير لهذا المريض.</p>
+          <p className="text-sm text-slate-500">{t('patientFinancial.noInvoices')}</p>
         ) : (
           <ul className="divide-y divide-slate-800">
             {invoices.map((inv) => (
@@ -1353,7 +1359,7 @@ return (
                 <div className="text-left">
                   <p className="font-bold text-white">{Number(inv.total_amount ?? inv.total ?? 0).toFixed(2)}</p>
                   <p className={`text-xs ${isVoidedStatus(inv.status) ? 'text-slate-400' : normalizeStatusValue(inv.status) === 'paid' ? 'text-emerald-300' : 'text-amber-300'}`}>
-                    {invoiceStatusLabel(inv.status)}
+                    {invoiceStatusLabel(inv.status, t)}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1361,18 +1367,18 @@ return (
                     type="button"
                     onClick={() => void printInvoice(inv)}
                     className="rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 hover:text-white"
-                    title="طباعة الفاتورة"
+                    title={t('patientFinancial.printInvoice')}
                   >
-                    🖨️ طباعة
+                    🖨️ {t('patientFinancial.print')}
                   </button>
                   {!isVoidedStatus(inv.status) && (
                     <button
                       type="button"
                       onClick={() => openVoidDialog(inv)}
                       className="rounded-full bg-red-500/20 px-3 py-1 text-xs font-semibold text-red-300 transition hover:bg-red-500/30"
-                      title="إلغاء الفاتورة (تبقى برقمها بحالة ملغاة)"
+                      title={t('patientFinancial.cancelInvoiceTitle')}
                     >
-                      ❌ إلغاء
+                      ❌ {t('patientFinancial.cancelInvoice')}
                     </button>
                   )}
                   {isVoidedStatus(inv.status) && (
@@ -1381,9 +1387,9 @@ return (
                       onClick={() => void startReissue(inv)}
                       disabled={reissueBusy}
                       className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/30 disabled:opacity-50"
-                      title="إصدار فاتورة جديدة بنفس البيانات (المبلغ قابل للتعديل)"
+                      title={t('patientFinancial.reissueInvoiceTitle')}
                     >
-                      {reissueBusy ? '…' : '🔄 إعادة إصدار'}
+                      {reissueBusy ? '…' : `🔄 ${t('patientFinancial.reissue')}`}
                     </button>
                   )}
                 </div>
@@ -1395,9 +1401,9 @@ return (
 
       {/* Payments list */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-        <p className="mb-3 text-sm font-semibold text-white">الدفعات ({payments.length})</p>
+        <p className="mb-3 text-sm font-semibold text-white">{t('patientFinancial.payments', { count: payments.length })}</p>
         {payments.length === 0 ? (
-          <p className="text-sm text-slate-500">لا توجد دفعات مسجلة لهذا المريض.</p>
+          <p className="text-sm text-slate-500">{t('patientFinancial.noPayments')}</p>
         ) : (
           <ul className="divide-y divide-slate-800">
             {payments.map((p) => {
@@ -1406,10 +1412,10 @@ return (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <div>
                     <p className="font-medium text-slate-200">
-                      {METHOD_AR[p.method ?? ''] ?? p.method} {p.receipt_number ? `· ${p.receipt_number}` : ''}
+                      {methodLabel(p.method, t)} {p.receipt_number ? `· ${p.receipt_number}` : ''}
                     </p>
                     {p.created_at && <p className="text-xs text-slate-500">{new Date(p.created_at).toLocaleDateString('ar')}</p>}
-                    {isVoided && <p className="mt-1 text-[11px] font-medium text-slate-400">ملغاة</p>}
+                    {isVoided && <p className="mt-1 text-[11px] font-medium text-slate-400">{t('patientFinancial.voided')}</p>}
                   </div>
                   <div className="flex items-center gap-2">
                     <p className={`font-bold ${isVoided ? 'text-slate-400' : 'text-emerald-300'}`}>
@@ -1422,14 +1428,14 @@ return (
                           onClick={() => void printPaymentReceipt(p)}
                           className="rounded-full bg-blue-500/20 px-2.5 py-1 text-[10px] font-semibold text-blue-200 transition hover:bg-blue-500/30"
                         >
-                          طباعة سند قبض
+                          {t('patientFinancial.printReceipt')}
                         </button>
                         <button
                           type="button"
                           onClick={() => openPaymentVoidDialog(p)}
                           className="rounded-full bg-red-500/20 px-2.5 py-1 text-[10px] font-semibold text-red-300 transition hover:bg-red-500/30"
                         >
-                          إلغاء دفعة
+                          {t('patientFinancial.cancelPayment')}
                         </button>
                       </>
                     )}
@@ -1443,15 +1449,15 @@ return (
 
       {/* Medical files list */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-        <p className="mb-3 text-sm font-semibold text-white">الملفات الطبية ({files.length})</p>
+        <p className="mb-3 text-sm font-semibold text-white">{t('patientFinancial.medicalFiles', { count: files.length })}</p>
         {files.length === 0 ? (
-          <p className="text-sm text-slate-500">لا توجد ملفات طبية بعد. يمكنك إرفاق ملف أو نسخ مرفق من المحادثات.</p>
+          <p className="text-sm text-slate-500">{t('patientFinancial.noMedicalFiles')}</p>
         ) : (
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {files.map((f) => (
               <li key={f.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-200">{f.original_filename ?? f.file_type ?? 'ملف'}</p>
+                  <p className="truncate text-sm font-medium text-slate-200">{f.original_filename ?? f.file_type ?? t('patientFinancial.fileFallback')}</p>
                   <p className="text-xs text-slate-500">
                     {f.file_type ?? ''} · {f.size_bytes != null ? `${(f.size_bytes / 1024).toFixed(1)} KB` : ''} ·{' '}
                     {f.created_at ? new Date(f.created_at).toLocaleDateString('ar') : ''}
@@ -1462,7 +1468,7 @@ return (
                     <PatientPdfPreviewButton
                       fileId={f.id}
                       clinicId={clinicId}
-                      filename={f.original_filename ?? 'ملف PDF'}
+                    filename={f.original_filename ?? t('patientFinancial.pdfFallback')}
                       authHeaders={authHeaders}
                     />
                   )}
@@ -1471,7 +1477,7 @@ return (
                     onClick={() => void openFile(f.id)}
                     className="rounded-full bg-cyan-500/20 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/30"
                   >
-                    فتح
+                  {t('patientFinancial.open')}
                   </button>
                 </div>
               </li>
@@ -1486,7 +1492,7 @@ return (
               disabled={loadingMoreFiles}
               className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
             >
-              {loadingMoreFiles ? 'جارٍ التحميل...' : 'تحميل المزيد من الملفات'}
+              {loadingMoreFiles ? t('patientFinancial.loadingMore') : t('patientFinancial.loadMoreFiles')}
             </button>
           </div>
         )}
@@ -1503,18 +1509,18 @@ return (
             className="absolute inset-0 bg-slate-950/80"
           />
           <div role="dialog" aria-modal="true" className="relative w-full max-w-md rounded-[2rem] border border-slate-800 bg-slate-950 p-6 shadow-2xl">
-            <h2 className="text-base font-bold text-white">❌ إلغاء الدفعة</h2>
+            <h2 className="text-base font-bold text-white">❌ {t('patientFinancial.cancelPaymentTitle')}</h2>
             <p className="mt-2 text-sm text-slate-300">
-              الدفعة: <span className="font-mono">{voidingPayment.receipt_number ?? '—'}</span> —{' '}
-              <span className="font-bold">{Number(voidingPayment.amount ?? 0).toFixed(2)}₪</span>
+              {t('patientFinancial.paymentNumber')} <span className="font-mono">{voidingPayment.receipt_number ?? '—'}</span> —{' '}
+              <span className="font-bold">{Number(voidingPayment.amount ?? 0).toFixed(2)} {t('patientFinancial.shekel')}</span>
             </p>
-            <p className="mt-1 text-xs text-slate-500">تُحذف من الحسابات كإلغاء محاسبي دون حذف السجل نفسه.</p>
-            <label className="mt-4 block text-xs text-slate-400">سبب الإلغاء (إلزامي):</label>
+            <p className="mt-1 text-xs text-slate-500">{t('patientFinancial.voidAccountingDetails')}</p>
+            <label className="mt-4 block text-xs text-slate-400">{t('patientFinancial.voidReason')}</label>
             <textarea
               value={paymentVoidReason}
               onChange={(e) => setPaymentVoidReason(e.target.value)}
               rows={3}
-              placeholder="مثال: تم إرجاع المبلغ — مراعاة للصحيحة"
+              placeholder={t('patientFinancial.voidPaymentPlaceholder')}
               className="mt-1 w-full rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-red-500/70 focus:outline-none"
             />
             {paymentVoidError && (
@@ -1529,7 +1535,7 @@ return (
                 disabled={!paymentVoidReason.trim() || paymentVoidBusy}
                 className="rounded-full bg-red-500 px-5 py-2 text-sm font-semibold text-white transition hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {paymentVoidBusy ? 'جارٍ الإلغاء...' : 'تأكيد إلغاء الدفعة'}
+                {paymentVoidBusy ? t('expensesPage.voiding') : t('patientFinancial.confirmVoidPayment')}
               </button>
               <button
                 type="button"
@@ -1537,7 +1543,7 @@ return (
                 disabled={paymentVoidBusy}
                 className="rounded-full border border-slate-700 px-5 py-2 text-sm font-semibold text-slate-300 transition hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                رجوع
+                {t('patientFinancial.back')}
               </button>
             </div>
           </div>
@@ -1555,20 +1561,20 @@ return (
             className="absolute inset-0 bg-slate-950/80"
           />
           <div role="dialog" aria-modal="true" className="relative w-full max-w-md rounded-[2rem] border border-slate-800 bg-slate-950 p-6 shadow-2xl">
-            <h2 className="text-base font-bold text-white">❌ إلغاء الفاتورة</h2>
+            <h2 className="text-base font-bold text-white">❌ {t('patientFinancial.cancelInvoiceModalTitle')}</h2>
             <p className="mt-2 text-sm text-slate-300">
-              الفاتورة: <span className="font-mono">{voidingInvoice.invoice_number ?? ''}</span> —{' '}
-              <span className="font-bold">{Number(voidingInvoice.total_amount ?? voidingInvoice.total ?? 0).toFixed(2)}₪</span>
+              {t('patientFinancial.invoiceReference')} <span className="font-mono">{voidingInvoice.invoice_number ?? ''}</span> —{' '}
+              <span className="font-bold">{Number(voidingInvoice.total_amount ?? voidingInvoice.total ?? 0).toFixed(2)} {t('patientFinancial.shekel')}</span>
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              تبقى الفاتورة محفوظة برقمها بحالة «ملغاة» (لا تُحذف أبداً). فاتورة عليها دفعات مسجلة يجب عكس دفعاتها أولاً.
+              {t('patientFinancial.invoiceVoidDetails')}
             </p>
-            <label className="mt-4 block text-xs text-slate-400">سبب الإلغاء (إلزامي):</label>
+            <label className="mt-4 block text-xs text-slate-400">{t('patientFinancial.voidReason')}</label>
             <textarea
               value={voidReason}
               onChange={(e) => setVoidReason(e.target.value)}
               rows={3}
-              placeholder="مثال: خطأ في السعر — 330 بدلاً من 30"
+              placeholder={t('patientFinancial.voidInvoicePlaceholder')}
               className="mt-1 w-full rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-red-500/70 focus:outline-none"
             />
             {voidError && (
@@ -1583,7 +1589,7 @@ return (
                 disabled={!voidReason.trim() || voidBusy}
                 className="rounded-full bg-red-500 px-5 py-2 text-sm font-semibold text-white transition hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {voidBusy ? 'جارٍ الإلغاء...' : 'تأكيد الإلغاء'}
+                {voidBusy ? t('expensesPage.voiding') : t('patientFinancial.confirmVoidInvoice')}
               </button>
               <button
                 type="button"
@@ -1591,7 +1597,7 @@ return (
                 disabled={voidBusy}
                 className="rounded-full border border-slate-700 px-5 py-2 text-sm font-semibold text-slate-300 transition hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                رجوع
+                {t('patientFinancial.back')}
               </button>
             </div>
           </div>

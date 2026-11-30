@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarDays, Mail, Pencil, Phone, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import PatientMedicalFilesTab from '@/components/dashboard/patients/PatientMedicalFilesTab';
 import PatientSessionsPanel from '@/components/dashboard/patients/PatientSessionsPanel';
 import Skeleton from '@/components/ui/Skeleton';
@@ -11,6 +12,7 @@ import {
   buildSessionTimelineItems,
   formatDateAr,
   formatManualAgeAr,
+  parseManualAge,
   parsePatientSessions,
   readManualAge,
   sessionProcedureTone,
@@ -27,7 +29,7 @@ import { usePressRipple } from '@/components/dashboard/patients/PatientSearchBar
 
 /**
  * N28 — the patient panel that opens UNDER the search results: three buttons
- * (📋 معلومات · 💊 العلاج · 📁 ملفات) and a switcher that slides a shared
+ * with information, treatment, and files tabs plus a switcher that slides a shared
  * `layoutId` pill between them.
  *
  * The switcher is deliberately an inline segmented dock — `components/ui/dock.tsx`
@@ -46,9 +48,9 @@ export type PatientPanelAppointment = {
 };
 
 const TABS = [
-  { key: 'info', emoji: '📋', label: 'معلومات' },
-  { key: 'treatment', emoji: '💊', label: 'العلاج' },
-  { key: 'files', emoji: '📁', label: 'ملفات' },
+  { key: 'info', emoji: '📋', labelKey: 'infoTab' },
+  { key: 'treatment', emoji: '💊', labelKey: 'treatmentTab' },
+  { key: 'files', emoji: '📁', labelKey: 'filesTab' },
 ] as const;
 
 type PanelTabKey = (typeof TABS)[number]['key'];
@@ -81,12 +83,21 @@ export default function PatientPanel({
   onAddSession,
   onSessionStatusChange,
 }: PatientPanelProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const [tab, setTab] = useState<PanelTabKey>('info');
   const [filesCount, setFilesCount] = useState<number | null>(null);
   const { spawn, layer } = usePressRipple();
 
   const tone = patientStatusTone(patient.status);
-  const ageLabel = formatManualAgeAr(readManualAge(patient.metadata));
+  const ageYears = parseManualAge(readManualAge(patient.metadata));
+  const ageLabel = locale === 'en'
+    ? ageYears === null
+      ? t('patientsPage.notSpecified')
+      : ageYears === 0
+        ? t('patientsPage.ageUnderOne')
+        : `${new Intl.NumberFormat(locale).format(ageYears)} ${t('patientsPage.years')}`
+    : formatManualAgeAr(readManualAge(patient.metadata));
 
   /** N26 — the treatment plan lives in `metadata.sessions` (no migration). */
   const sessions = useMemo(() => parsePatientSessions(patient.metadata), [patient.metadata]);
@@ -98,7 +109,7 @@ export default function PatientPanel({
     [sessions]
   );
 
-  /** آخر زيارة = newest completed appointment or completed session. */
+  /** Last visit = newest completed appointment or completed session. */
   const lastVisit = useMemo(() => {
     const dates = [
       ...appointments.filter((item) => item.status === 'completed').map((item) => item.appointment_date),
@@ -117,7 +128,7 @@ export default function PatientPanel({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       className="relative overflow-hidden rounded-[2rem] border border-slate-800 bg-slate-900/85 p-5 shadow-2xl shadow-slate-950/40 backdrop-blur-xl md:p-6"
-      aria-label={`ملف المريض ${patient.name}`}
+      aria-label={`${t('patientPanel.name')}: ${patient.name}`}
     >
       {/* Status-coloured aurora behind the header. */}
       <span
@@ -157,7 +168,7 @@ export default function PatientPanel({
                   <span dir="ltr">{patient.email}</span>
                 </span>
               ) : null}
-              {ageLabel !== 'غير محدد' ? <span className="text-slate-400">🎂 {ageLabel}</span> : null}
+              {ageLabel !== t('patientsPage.notSpecified') ? <span className="text-slate-400">🎂 {ageLabel}</span> : null}
               <span className={`rounded-full px-3 py-1 text-[11px] font-bold ring-1 ${tone.chip}`}>
                 {tone.emoji} {tone.label}
               </span>
@@ -174,12 +185,12 @@ export default function PatientPanel({
           >
             {layer}
             <Pencil className="h-3.5 w-3.5" />
-            تعديل
+            {t('patientPanel.edit')}
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق ملف المريض"
+            aria-label={t('patientPanel.closeRecord')}
             onPointerDown={spawn}
             className="relative grid h-10 w-10 place-items-center overflow-hidden rounded-full border border-slate-700 text-slate-400 transition hover:border-red-500/60 hover:text-red-300"
           >
@@ -190,7 +201,7 @@ export default function PatientPanel({
       </header>
 
       {/* Inline dock — the three buttons. */}
-      <nav className="relative mt-6 flex justify-center" aria-label="أقسام ملف المريض">
+      <nav className="relative mt-6 flex justify-center" aria-label={t('patientPanel.tabsLabel')}>
         <div className="flex items-center gap-1 rounded-2xl border border-slate-800 bg-slate-950/80 p-1.5 shadow-inner shadow-slate-950/60 backdrop-blur-xl">
           {TABS.map((entry) => {
             const active = tab === entry.key;
@@ -219,7 +230,7 @@ export default function PatientPanel({
                   <motion.span aria-hidden animate={{ scale: active ? 1.15 : 1 }}>
                     {entry.emoji}
                   </motion.span>
-                  {entry.label}
+                  {t(`patientPanel.${entry.labelKey}`)}
                 </span>
               </motion.button>
             );
@@ -279,7 +290,7 @@ export default function PatientPanel({
 }
 
 /* -------------------------------------------------------------------------- */
-/* 📋 معلومات                                                                  */
+/* Patient information. */
 /* -------------------------------------------------------------------------- */
 
 /** Address lives in two places depending on which form wrote the record. */
@@ -308,6 +319,11 @@ type InfoTabProps = {
   onDelete: () => void;
 };
 
+function formatPanelDate(value: string, locale: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
+}
+
 function InfoTab({
   patient,
   lastVisit,
@@ -321,39 +337,48 @@ function InfoTab({
   clinicSlug,
   onDelete,
 }: InfoTabProps) {
-  const ageLabel = formatManualAgeAr(readManualAge(patient.metadata));
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
+  const ageYears = parseManualAge(readManualAge(patient.metadata));
+  const ageLabel = locale === 'en'
+    ? ageYears === null
+      ? t('patientsPage.notSpecified')
+      : ageYears === 0
+        ? t('patientsPage.ageUnderOne')
+        : `${new Intl.NumberFormat(locale).format(ageYears)} ${t('patientsPage.years')}`
+    : formatManualAgeAr(readManualAge(patient.metadata));
   const address = readAddress(patient.metadata);
 
   return (
     <div className="space-y-5">
       <div className="grid gap-3 md:grid-cols-2">
-        <InfoRow icon="👤" label="الاسم" value={patient.name} />
-        <InfoRow icon="📞" label="الهاتف" value={patient.phone || 'غير مسجّل'} ltr={Boolean(patient.phone)} />
-        <InfoRow icon="✉️" label="البريد" value={patient.email || 'غير مسجّل'} ltr={Boolean(patient.email)} />
-        <InfoRow icon="🎂" label="العمر" value={ageLabel} />
-        <InfoRow icon="📍" label="العنوان" value={address || 'غير مسجّل'} />
-        <InfoRow icon="🌐" label="مصدر التسجيل" value={patient.source || 'غير محدّد'} />
+        <InfoRow icon="👤" label={t('patientPanel.name')} value={patient.name} />
+        <InfoRow icon="📞" label={t('patientPanel.phone')} value={patient.phone || t('patientPanel.notRecorded')} ltr={Boolean(patient.phone)} />
+        <InfoRow icon="✉️" label={t('patientPanel.email')} value={patient.email || t('patientPanel.notRecorded')} ltr={Boolean(patient.email)} />
+        <InfoRow icon="🎂" label={t('patientPanel.age')} value={ageLabel} />
+        <InfoRow icon="📍" label={t('patientPanel.address')} value={address || t('patientPanel.notRecorded')} />
+        <InfoRow icon="🌐" label={t('patientPanel.source')} value={patient.source || t('patientPanel.notRecorded')} />
       </div>
 
       {appointmentsLoading ? (
         <Skeleton className="h-20 w-full" />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
-          <InfoRow icon="🗓️" label="تاريخ التسجيل" value={formatDateAr(patient.created_at)} />
+          <InfoRow icon="🗓️" label={t('patientPanel.registeredAt')} value={formatPanelDate(patient.created_at, locale)} />
           <InfoRow
             icon="🩺"
-            label="آخر زيارة"
-            value={lastVisit ? formatDateAr(lastVisit) : 'لا زيارات مكتملة بعد'}
+            label={t('patientPanel.lastVisit')}
+            value={lastVisit ? formatPanelDate(lastVisit, locale) : t('patientPanel.noCompletedVisits')}
           />
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatTile emoji="📅" label="المواعيد" value={appointmentsTotal} />
-        <StatTile emoji="⏭️" label="قادمة" value={openAppointments} />
-        <StatTile emoji="✅" label="جلسات مكتملة" value={done} />
-        <StatTile emoji="⏳" label="جلسات متبقية" value={remaining} />
-        <StatTile emoji="📁" label="الملفات" value={filesCount ?? 0} />
+        <StatTile emoji="📅" label={t('patientPanel.appointments')} value={appointmentsTotal} />
+        <StatTile emoji="⏭️" label={t('patientPanel.upcoming')} value={openAppointments} />
+        <StatTile emoji="✅" label={t('patientPanel.completedSessions')} value={done} />
+        <StatTile emoji="⏳" label={t('patientPanel.remainingSessions')} value={remaining} />
+        <StatTile emoji="📁" label={t('patientPanel.files')} value={filesCount ?? 0} />
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -361,18 +386,18 @@ function InfoTab({
           href={`/dashboard/${clinicSlug}/patients/${patient.id}`}
           className="inline-flex items-center gap-2 rounded-full bg-cyan-500/20 px-4 py-2 text-sm font-semibold text-cyan-100 ring-1 ring-cyan-400/30 transition hover:bg-cyan-500/30"
         >
-          ↔ فتح الملف الكامل بالتبويبات
+          ↔ {t('patientPanel.openFullRecord')}
         </Link>
         {patient.phone ? (
           <a
             href={`tel:${patient.phone}`}
             className="inline-flex items-center gap-2 rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-emerald-500/60 hover:text-emerald-200"
           >
-            📞 اتصال
+            📞 {t('patientPanel.call')}
           </a>
         ) : null}
         <span className="rounded-full border border-slate-800 px-4 py-2 text-xs text-slate-400">
-          إكمال الخطة: {percent}%
+          {t('patientPanel.planProgress', { percent })}
         </span>
         <button
           type="button"
@@ -380,7 +405,7 @@ function InfoTab({
           className="ms-auto inline-flex items-center gap-2 rounded-full border border-red-500/30 px-4 py-2 text-sm text-red-300 transition hover:bg-red-500/10"
         >
           <Trash2 className="h-3.5 w-3.5" />
-          حذف المريض
+          {t('patientPanel.delete')}
         </button>
       </div>
     </div>
@@ -411,7 +436,7 @@ function InfoRow({
 }
 
 /* -------------------------------------------------------------------------- */
-/* 💊 العلاج                                                                   */
+/* Treatment. */
 /* -------------------------------------------------------------------------- */
 
 type TreatmentTabProps = {
@@ -435,15 +460,17 @@ function TreatmentTab({
   onAdd,
   onStatusChange,
 }: TreatmentTabProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const doneSessions = sessions.filter((session) => session.status === 'done');
   const plannedSessions = sessions.filter((session) => session.status === 'planned');
 
   return (
     <div className="space-y-5">
-      {/* 📊 نسبة الإكمال */}
+      {/* Completion rate. */}
       <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p className="font-semibold text-white">📊 نسبة الإكمال</p>
+          <p className="font-semibold text-white">📊 {t('patientPanel.completion')}</p>
           <p className="text-slate-300">{label}</p>
         </div>
         <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-slate-800">
@@ -455,35 +482,35 @@ function TreatmentTab({
           />
         </div>
         <p className="mt-2 text-xs text-slate-400">
-          {percent}% مكتمل · {remaining} جلسة متبقية · {done} منجزة
+          {t('patientPanel.percentComplete', { percent })} · {t('patientPanel.sessionsRemaining', { count: remaining })} · {t('patientPanel.sessionsDone', { count: done })}
         </p>
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
         <SessionList
-          title="✅ ما تم إنجازه"
+          title={`✅ ${t('patientPanel.doneTitle')}`}
           accent="border-emerald-500/40 bg-emerald-500/[0.06]"
           chip="bg-emerald-500/15 text-emerald-200 ring-emerald-500/30"
           rows={doneSessions}
-          empty="لم تُسجَّل جلسات مكتملة بعد."
+          empty={t('patientPanel.doneEmpty')}
         />
         <SessionList
-          title="⏳ ما تبقى"
+          title={`⏳ ${t('patientPanel.remainingTitle')}`}
           accent="border-amber-500/40 bg-amber-500/[0.06]"
           chip="bg-amber-500/15 text-amber-200 ring-amber-500/30"
           rows={plannedSessions}
-          empty="لا جلسات مخطّطة — الخطة مكتملة أو لم تُكتب بعد."
+          empty={t('patientPanel.remainingEmpty')}
         />
       </div>
 
-      {/* 📅 الخط الزمني (N27) */}
+      {/* Timeline (N27). */}
       <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
         <p className="flex items-center gap-2 text-sm font-semibold text-white">
           <CalendarDays className="h-4 w-4 text-cyan-300" />
-          الخط الزمني للعلاج
+          {t('patientPanel.treatmentTimeline')}
         </p>
         {timeline.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">لا أحداث علاج بعد — أضف جلسة لتظهر هنا.</p>
+          <p className="mt-3 text-sm text-slate-500">{t('patientPanel.noTreatmentEvents')}</p>
         ) : (
           <ol className="mt-4 space-y-3">
             {timeline.map((item, index) => {
@@ -502,12 +529,12 @@ function TreatmentTab({
                     {item.title}
                     {item.sessionStatus ? (
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${tone.chip}`}>
-                        {sessionStatusAr(item.sessionStatus)}
+                        {item.sessionStatus === 'done' ? t('patientPanel.doneStatus') : t('patientPanel.plannedStatus')}
                       </span>
                     ) : null}
                   </p>
                   {item.subtitle ? <p className="mt-1 text-xs text-slate-400">{item.subtitle}</p> : null}
-                  <p className="mt-1 text-[11px] text-slate-500">{formatDateAr(item.date)}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">{formatPanelDate(item.date, locale)}</p>
                 </motion.li>
               );
             })}
@@ -567,7 +594,7 @@ function SessionList({
   );
 }
 
-/** Compact KPI used by 📋 معلومات — plain number, no animation dependency. */
+/** Compact information KPI — plain number, no animation dependency. */
 function StatTile({ emoji, label, value }: { emoji: string; label: string; value: number }) {
   return (
     <motion.div
@@ -584,7 +611,7 @@ function StatTile({ emoji, label, value }: { emoji: string; label: string; value
 }
 
 /* -------------------------------------------------------------------------- */
-/* 📁 ملفات                                                                    */
+/* Files. */
 /* -------------------------------------------------------------------------- */
 
 type FilesTabProps = {
@@ -595,6 +622,7 @@ type FilesTabProps = {
 };
 
 function FilesTab({ clinicId, patientId, authHeaders, onCountChange }: FilesTabProps) {
+  const t = useTranslations('dashboard');
   // The clinic context resolves asynchronously; a skeleton beats a flash of text.
   if (!clinicId) return <Skeleton className="h-40 w-full" />;
 
@@ -603,14 +631,14 @@ function FilesTab({ clinicId, patientId, authHeaders, onCountChange }: FilesTabP
       {/* Visual anchors for the four things this tab holds — the panel below owns
           the actual categories, drag & drop and upload. */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-xs">
-        <span className="font-semibold text-white">ملفات المريض:</span>
-        <span className="rounded-full bg-slate-800/80 px-2.5 py-1 text-slate-200">🖼️ بانوراما</span>
+        <span className="font-semibold text-white">{t('patientPanel.patientFiles')}:</span>
+        <span className="rounded-full bg-slate-800/80 px-2.5 py-1 text-slate-200">🖼️ {t('patientPanel.panoramas')}</span>
         <span className="rounded-full bg-slate-800/80 px-2.5 py-1 text-slate-200">🩻 CBCT</span>
-        <span className="rounded-full bg-slate-800/80 px-2.5 py-1 text-slate-200">📄 تقارير</span>
+        <span className="rounded-full bg-slate-800/80 px-2.5 py-1 text-slate-200">📄 {t('patientPanel.reports')}</span>
         <span className="rounded-full bg-cyan-500/15 px-2.5 py-1 font-semibold text-cyan-200 ring-1 ring-cyan-500/30">
-          ➕ رفع ملف
+          ➕ {t('patientPanel.uploadFile')}
         </span>
-        <span className="ms-auto text-slate-500">التصنيف والسحب والإفلات داخل اللوحة</span>
+        <span className="ms-auto text-slate-500">{t('patientPanel.fileOrganizationHint')}</span>
       </div>
 
       <PatientMedicalFilesTab

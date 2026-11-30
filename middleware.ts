@@ -139,8 +139,15 @@ export async function middleware(request: NextRequest) {
   // --- Tenant subdomain routing (pure host math; no DB, no authorization) ---
   const tenantSlug = tenantSlugFromHostname(host);
   const rewrite = tenantSlug ? tenantRewrite(request, tenantSlug) : null;
+  const dashboardPathMatch = pathname.match(/^\/dashboard\/([^/]+)(?:\/|$)/);
+  const forwardedHeaders = new Headers(request.headers);
+  if (dashboardPathMatch) {
+    forwardedHeaders.set('x-dashboard-clinic-slug', dashboardPathMatch[1]);
+  }
   const buildResponse = () =>
-    rewrite ? NextResponse.rewrite(rewrite, { request }) : NextResponse.next({ request });
+    rewrite
+      ? NextResponse.rewrite(rewrite, { request: { headers: forwardedHeaders } })
+      : NextResponse.next({ request: { headers: forwardedHeaders } });
 
   let response = buildResponse();
 

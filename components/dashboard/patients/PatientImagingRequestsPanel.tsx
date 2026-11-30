@@ -5,6 +5,7 @@
 // ships it — the imaging patient-file tab must never be a client-only blank.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertCircle, CalendarClock, CheckCircle2, Clock, ExternalLink, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import StatusPill from '@/components/dashboard/StatusPill';
@@ -12,19 +13,15 @@ import { Ripple } from '@/components/ui/ripple';
 import {
   imagingTypeLabel,
   isReferralTerminal,
-  referralPriorityLabel,
-  referralStatusLabel,
   referralStatusTone,
 } from '@/lib/services/referralWorkflow';
 import {
   belongsToPatient,
-  counterpartyActivityLabel,
   counterpartyName,
   filterImagingRequests,
   groupImagingRequestsByPeriod,
   imagingRequestPeriod,
   imagingRequestTimestamp,
-  IMAGING_PERIOD_LABELS_AR,
   IMAGING_PERIOD_ORDER,
   summarizeImagingRequests,
   type ImagingRequestPartners,
@@ -34,13 +31,13 @@ import {
 } from '@/lib/services/imagingPatientFile';
 
 /**
- * N30 — «🩹 طلبات الأشعة» inside the patient file of an IMAGING CENTER.
+ * N30 — Patient-scoped imaging requests for an imaging center.
  *
  * The old file showed a dental treatment timeline (🦷) to a radiology center
  * whose real day job is the referral inbox. This panel is the patient-scoped
  * view of `imaging_requests`: what was requested, by WHICH referring clinic,
- * when, in what state — grouped by اليوم / هذا الأسبوع / هذا الشهر / أقدم so
- * staff can answer "شو وصلنا اليوم لهذا المريض؟" without leaving the file.
+ * when, in what state — grouped by day / week / month / older so
+ * staff can see what arrived for a patient today without leaving the record.
  *
  * Data comes from the same guarded route the inbox uses (direction=all so both
  * the incoming referral and any outgoing one show), narrowed server-side by
@@ -78,6 +75,8 @@ export default function PatientImagingRequestsPanel({
   onOpenStudies,
   clinicSlug,
 }: PatientImagingRequestsPanelProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const [rows, setRows] = useState<ImagingRequestRow[]>([]);
   const [partners, setPartners] = useState<ImagingRequestPartners>({});
   const [loading, setLoading] = useState(true);
@@ -106,7 +105,7 @@ export default function PatientImagingRequestsPanel({
         { headers }
       );
       const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error || 'تعذر تحميل طلبات الأشعة');
+      if (!res.ok) throw new Error(t('imagingPatientRequests.loadError'));
       const data: ImagingRequestRow[] = Array.isArray(json?.data) ? (json.data as ImagingRequestRow[]) : [];
       const mine = data.filter((row) => belongsToPatient(row, patientId));
       setRows(mine);
@@ -115,7 +114,7 @@ export default function PatientImagingRequestsPanel({
     } catch (e) {
       setRows([]);
       setPartners({});
-      setErr(e instanceof Error ? e.message : 'فشل في تحميل طلبات الأشعة');
+      setErr(e instanceof Error ? e.message : t('imagingPatientRequests.loadError'));
     } finally {
       setLoading(false);
     }
@@ -156,13 +155,13 @@ export default function PatientImagingRequestsPanel({
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="flex items-center gap-2 text-lg font-bold text-slate-100">
-              <span>🩹 طلبات الأشعة</span>
+              <span>🩹 {t('imagingPatientRequests.title')}</span>
               <span className="rounded-full border border-cyan-500/30 bg-cyan-500/20 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
-                {rows.length} طلب
+                {t('imagingPatientRequests.requestCount', { count: rows.length })}
               </span>
             </h3>
             <p className="mt-1 text-xs text-slate-400">
-              الطلبات الواردة من العيادات المحوِّلة والصادرة لهذا المريض، مرتّبة زمنيًا حسب اليوم والأسبوع والشهر.
+              {t('imagingPatientRequests.subtitle')}
             </p>
           </div>
 
@@ -174,7 +173,7 @@ export default function PatientImagingRequestsPanel({
                 className="flex items-center gap-1.5 rounded-xl border border-purple-500/40 bg-purple-500/10 px-3 py-2 text-xs font-semibold text-purple-200 transition hover:bg-purple-500/20"
               >
                 <span>🩻</span>
-                <span>الدراسات</span>
+                <span>{t('imagingPatientRequests.studies')}</span>
               </button>
             )}
             {clinicSlug && (
@@ -183,7 +182,7 @@ export default function PatientImagingRequestsPanel({
                 className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                <span>صندوق الطلبات</span>
+                <span>{t('imagingPatientRequests.inbox')}</span>
               </Link>
             )}
             <button
@@ -191,27 +190,27 @@ export default function PatientImagingRequestsPanel({
               onClick={() => setReloadKey((k) => k + 1)}
               disabled={loading}
               className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:opacity-50"
-              title="تحديث الطلبات"
+              title={t('imagingPatientRequests.refreshTitle')}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>تحديث</span>
+              <span>{t('imagingPatientRequests.refresh')}</span>
             </button>
           </div>
         </div>
 
-        {/* Counters: الإجمالي / نشِطة / عاجلة / مكتملة */}
+        {/* Summary counters: total / active / urgent / completed */}
         <div className="relative mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <CalendarClock className="h-3.5 w-3.5 text-cyan-400" />
-              <span>الإجمالي</span>
+              <span>{t('imagingPatientRequests.total')}</span>
             </div>
             <p className="mt-1 text-xl font-bold text-slate-100">{summary.total}</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <Clock className="h-3.5 w-3.5 text-amber-400" />
-              <span>نشِطة</span>
+              <span>{t('imagingPatientRequests.active')}</span>
             </div>
             <p className="mt-1 text-xl font-bold text-amber-200">{summary.active}</p>
           </div>
@@ -223,14 +222,14 @@ export default function PatientImagingRequestsPanel({
             )}
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
-              <span>عاجلة</span>
+              <span>{t('imagingPatientRequests.urgent')}</span>
             </div>
             <p className="mt-1 text-xl font-bold text-rose-200">{summary.urgent}</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-              <span>مكتملة</span>
+              <span>{t('imagingPatientRequests.completed')}</span>
             </div>
             <p className="mt-1 text-xl font-bold text-emerald-200">{summary.done}</p>
           </div>
@@ -249,7 +248,7 @@ export default function PatientImagingRequestsPanel({
                 : 'border border-slate-800 bg-slate-900/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
             }`}
           >
-            الكل ({statusFiltered.length})
+            {t('imagingPatientRequests.all', { count: statusFiltered.length })}
           </button>
           {IMAGING_PERIOD_ORDER.map((p) => {
             const count = periodCounts.get(p) ?? 0;
@@ -266,7 +265,7 @@ export default function PatientImagingRequestsPanel({
                     : 'border border-slate-800 bg-slate-900/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                 }`}
               >
-                <span>{IMAGING_PERIOD_LABELS_AR[p]}</span>
+                <span>{t(`imagingPatientRequests.${p === 'today' ? 'today' : p === 'week' ? 'thisWeek' : p === 'month' ? 'thisMonth' : p === 'older' ? 'older' : 'older'}`)}</span>
                 <span
                   className={`rounded-full px-1.5 text-[10px] font-bold ${
                     active ? 'bg-cyan-500/40 text-cyan-100' : 'bg-slate-800 text-slate-400'
@@ -282,9 +281,9 @@ export default function PatientImagingRequestsPanel({
         <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
           {(
             [
-              ['all', 'كل الحالات'],
-              ['active', 'نشِطة'],
-              ['done', 'مكتملة / مغلقة'],
+              ['all', t('imagingPatientRequests.allStatuses')],
+              ['active', t('imagingPatientRequests.activeStatuses')],
+              ['done', t('imagingPatientRequests.doneStatuses')],
             ] as [ImagingRequestStatusFilter, string][]
           ).map(([key, label]) => {
             const active = statusFilter === key;
@@ -334,16 +333,16 @@ export default function PatientImagingRequestsPanel({
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-500/10 text-2xl">
             🩹
           </div>
-          <p className="mt-3 text-sm font-semibold text-slate-200">لا توجد طلبات أشعة لهذا المريض بعد</p>
+          <p className="mt-3 text-sm font-semibold text-slate-200">{t('imagingPatientRequests.emptyTitle')}</p>
           <p className="mt-1 text-xs text-slate-500">
-            ستظهر هنا أي عيادة تُحوِّل هذا المريض لتصوير، مع حالتها لحظة بلحظة.
+            {t('imagingPatientRequests.emptyDetails')}
           </p>
         </div>
       ) : shown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-950/40 p-8 text-center">
-          <p className="text-sm font-semibold text-slate-200">لا نتائج مطابقة للفلاتر</p>
+          <p className="text-sm font-semibold text-slate-200">{t('imagingPatientRequests.noFilterResults')}</p>
           <p className="mt-1 text-xs text-slate-500">
-            {rows.length} طلب في المجموع — جرّب تغيير الفترة أو الحالة.
+            {t('imagingPatientRequests.countTryFilters', { count: rows.length })}
           </p>
           {filtered && (
             <button
@@ -354,7 +353,7 @@ export default function PatientImagingRequestsPanel({
               }}
               className="mt-3 rounded-full border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 hover:text-white"
             >
-              إعادة تعيين الفلاتر
+              {t('imagingPatientRequests.resetFilters')}
             </button>
           )}
         </div>
@@ -363,7 +362,7 @@ export default function PatientImagingRequestsPanel({
           {groups.map((group) => (
             <section key={group.period} className="space-y-2">
               <div className="flex items-center gap-3">
-                <h4 className="text-xs font-bold text-slate-300">{IMAGING_PERIOD_LABELS_AR[group.period]}</h4>
+                <h4 className="text-xs font-bold text-slate-300">{t(`imagingPatientRequests.${group.period === 'today' ? 'today' : group.period === 'week' ? 'thisWeek' : group.period === 'month' ? 'thisMonth' : group.period === 'older' ? 'older' : 'older'}`)}</h4>
                 <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-400">
                   {group.rows.length}
                 </span>
@@ -389,12 +388,12 @@ export default function PatientImagingRequestsPanel({
   );
 }
 
-/** Arabic short date, never an empty cell. */
-function formatStamp(value: string | null): string {
+/** Short localized date, never an empty cell. */
+function formatStamp(value: string | null, locale: string): string {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('ar', { day: 'numeric', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /**
@@ -410,9 +409,24 @@ function RequestCard({
   clinicId: string;
   partners: ImagingRequestPartners;
 }) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const tone = referralStatusTone(row.status);
   const stamp = imagingRequestTimestamp(row);
   const urgent = row.priority === 'urgent' && !isReferralTerminal(row.status);
+  const periodLabel = stamp.value === row.completed_at ? t('imagingPatientRequests.stampCompleted')
+    : stamp.value === row.scheduled_at ? t('imagingPatientRequests.stampScheduled') : t('imagingPatientRequests.stampCreated');
+  const statusKey: Record<string, string> = {
+    submitted: 'statusSubmitted', accepted: 'statusAccepted', rejected: 'statusRejected',
+    needs_clarification: 'statusNeedsClarification', scheduled: 'statusScheduled',
+    in_progress: 'statusInProgress', completed: 'statusCompleted', cancelled: 'statusCancelled',
+  };
+  const partnerId = row.clinic_id === clinicId ? row.referring_clinic_id : row.clinic_id;
+  const partnerActivity = partners[partnerId ?? '']?.activity_type;
+  const partnerActivityLabel = partnerActivity === 'clinic' ? t('imagingPatientRequests.partnerClinic')
+    : partnerActivity === 'imaging_center' ? t('imagingPatientRequests.partnerImagingCenter')
+      : partnerActivity === 'dental_lab' ? t('imagingPatientRequests.partnerDentalLab')
+        : t('imagingPatientRequests.partnerOrganization');
 
   return (
     <motion.div
@@ -427,7 +441,7 @@ function RequestCard({
             {imagingTypeLabel(row.modality, row.requested_service)}
           </p>
           <p className="mt-0.5 text-[11px] text-slate-400">
-            🏥 {counterpartyName(clinicId, row, partners)} • {counterpartyActivityLabel(clinicId, row, partners)}
+            🏥 {counterpartyName(clinicId, row, partners)} • {partnerActivityLabel}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -436,23 +450,23 @@ function RequestCard({
               <span className="relative block h-1.5 w-1.5">
                 <Ripple color="#F59E0B" number={2} />
               </span>
-              عاجل
+              {t('imagingPatientRequests.priorityUrgent')}
             </span>
           ) : (
             <span className="rounded-full border border-slate-700 bg-slate-800/60 px-2 py-0.5 text-[11px] text-slate-300">
-              {referralPriorityLabel(row.priority)}
+              {row.priority === 'urgent' ? t('imagingPatientRequests.priorityUrgent') : t('imagingPatientRequests.priorityNormal')}
             </span>
           )}
-          <StatusPill tone={tone}>{referralStatusLabel(row.status)}</StatusPill>
+          <StatusPill tone={tone}>{statusKey[row.status] ? t(`imagingPatientRequests.${statusKey[row.status]}`) : t('patientRecord.unknown')}</StatusPill>
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
         <span>
-          📅 {stamp.label}: {formatStamp(stamp.value)}
+          📅 {periodLabel}: {formatStamp(stamp.value, locale)}
         </span>
-        {row.patient_ref && <span>مرجع المريض: {row.patient_ref}</span>}
-        {row.imaging_status && <span>حالة التصوير: {row.imaging_status}</span>}
+        {row.patient_ref && <span>{t('imagingPatientRequests.patientReference')} {row.patient_ref}</span>}
+        {row.imaging_status && <span>{t('imagingPatientRequests.imagingStatus')} {row.imaging_status}</span>}
       </div>
 
       {row.notes && (

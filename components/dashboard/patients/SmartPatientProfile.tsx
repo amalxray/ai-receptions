@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Phone,
@@ -19,9 +20,8 @@ import {
   ChevronDown,
   Loader2,
 } from 'lucide-react';
-import { calculatePatientAge, formatAgeAr } from '@/lib/patientAge';
+import { calculatePatientAge } from '@/lib/patientAge';
 import { calculateProfileCompletion, resolvePatientAgeLabel } from '@/components/dashboard/patients/smartProfile';
-import { formatTimeAr } from '@/lib/dashboard/labels-ar';
 // B38/B39 — the profile reads the shared phone normalizer and the defensive
 // metadata reader instead of re-implementing either next to the component.
 // N27 — sessions (`metadata.sessions`) enter the journey line through the very
@@ -33,7 +33,6 @@ import {
   dedupeTimelineItems,
   sessionProcedureTone,
   sessionProgress,
-  sessionStatusAr,
   sortTimelineDesc,
   patientGenderAvatar,
   patientGenderLabel,
@@ -108,10 +107,10 @@ interface SmartPatientProfileProps {
   onSaveQuickNote?: (text: string) => Promise<void> | void;
 }
 
-function formatDateAr(iso: string | null | undefined): string {
-  if (!iso) return 'بدون تاريخ';
+function formatProfileDate(iso: string | null | undefined, locale: string, noDate: string): string {
+  if (!iso) return noDate;
   try {
-    return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('ar', {
+    return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(locale, {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
@@ -246,10 +245,12 @@ export default function SmartPatientProfile({
   onOpenTimelineDetail,
   onSaveQuickNote,
 }: SmartPatientProfileProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const [noteExpanded, setNoteExpanded] = useState(false);
   // B39 — the quick-note composer used to share the `noteExpanded` toggle, and
   // the whole notes block was gated on `patient.notes`, so for a patient with no
-  // stored notes clicking "ملاحظة سريعة" did literally nothing.
+  // stored notes clicking the quick-note action did literally nothing.
   const [composerOpen, setComposerOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSaving, setNoteSaving] = useState(false);
@@ -257,7 +258,24 @@ export default function SmartPatientProfile({
 
   const metadata = parsePatientMetadata(patient.metadata);
   const quickNotes: QuickNote[] = metadata.quick_notes;
-  const patientGender = patientGenderAvatar(metadata.basic_info.gender || normalizePatientGender((patient.metadata as Record<string, unknown> | undefined)?.gender));
+  const normalizedGender = normalizePatientGender(metadata.basic_info.gender || normalizePatientGender((patient.metadata as Record<string, unknown> | undefined)?.gender));
+  const patientGender = patientGenderAvatar(normalizedGender);
+  const genderKey = normalizedGender === 'male' ? 'male' : normalizedGender === 'female' ? 'female' : normalizedGender === 'mr' ? 'mr' : normalizedGender === 'mrs' ? 'mrs' : null;
+  const genderLabel = locale === 'en' ? genderKey ? t(`patientRecord.${genderKey}`) : t('patientRecord.unknown') : patientGenderLabel(normalizedGender);
+  // user data: status/source are legacy persisted enum values translated for display.
+  const patientStatus = locale === 'en'
+    ? patient.status === 'نشط' || patient.status === 'active' ? t('smartPatient.active')
+      : patient.status === 'جديد' || patient.status === 'new' ? t('patientsPage.new')
+        : patient.status === 'قيد المتابعة' || patient.status === 'in_follow_up' ? t('patientsPage.inFollowUp')
+          : patient.status === 'مؤكد' || patient.status === 'confirmed' ? t('patientsPage.confirmed')
+            : patient.status ?? t('smartPatient.active')
+    : patient.status || 'نشط';
+  const patientSource = locale === 'en'
+    ? patient.source === 'موقع الويب' || patient.source === 'website' ? t('smartPatient.website')
+      : patient.source === 'الهاتف' || patient.source === 'phone' ? t('patientsPage.phoneSource')
+        : patient.source === 'الحضور' || patient.source === 'walk_in' ? t('patientsPage.walkIn')
+          : patient.source ?? t('smartPatient.website')
+    : patient.source || 'موقع الويب';
 
   // N27 — the treatment plan is metadata-owned (the page owns `metadata.sessions`),
   // so it joins the journey line on EVERY path: a parent that passes
@@ -275,7 +293,7 @@ export default function SmartPatientProfile({
     const text = noteDraft.trim();
     if (!text) return;
     if (!onSaveQuickNote) {
-      setNoteError('حفظ الملاحظات غير متوفر في هذه الشاشة');
+      setNoteError(t('smartPatient.saveNoteUnavailable'));
       return;
     }
     setNoteSaving(true);
@@ -285,7 +303,7 @@ export default function SmartPatientProfile({
       setNoteDraft('');
       setComposerOpen(false);
     } catch (e) {
-      setNoteError(e instanceof Error ? e.message : 'تعذر حفظ الملاحظة');
+      setNoteError(e instanceof Error ? e.message : t('smartPatient.saveNoteFailed'));
     } finally {
       setNoteSaving(false);
     }
@@ -296,18 +314,25 @@ export default function SmartPatientProfile({
     (patient as unknown as { date_of_birth?: string }).date_of_birth ||
     null;
   const ageResult = calculatePatientAge(dob);
-  const ageLabel = resolvePatientAgeLabel(patient.metadata ?? patient);
+  const ageLabel = locale === 'en'
+    ? ageResult
+      ? ageResult.years > 0 ? `${ageResult.years} ${ageResult.years === 1 ? 'year' : 'years'}`
+        : ageResult.months > 0 ? `${ageResult.months} ${ageResult.months === 1 ? 'month' : 'months'}`
+          : `${ageResult.days} ${ageResult.days === 1 ? 'day' : 'days'}`
+      : t('patientRecord.unknown')
+    : resolvePatientAgeLabel(patient.metadata ?? patient);
   const profileCompletion = calculateProfileCompletion(patient);
   const completionPercent = profileCompletion.percent;
   const completionTone =
     completionPercent >= 80 ? 'bg-emerald-100 text-emerald-800' :
     completionPercent >= 50 ? 'bg-amber-100 text-amber-800' :
     'bg-slate-100 text-slate-700';
-  const completionLabel = completionPercent >= 80 ? 'محدّث وجاهز' : completionPercent >= 50 ? 'قيد التحديث' : 'يتطلب بيانات';
+  const completionLabel = completionPercent >= 80 ? t('smartPatient.ready') : completionPercent >= 50 ? t('smartPatient.updating') : t('smartPatient.needsData');
 
   const criticalAlert =
     patient.metadata?.critical_alert ||
     (patient.metadata?.alerts && Array.isArray(patient.metadata.alerts) && patient.metadata.alerts[0]) ||
+    // user data: preserve the actual medical note when it indicates an allergy.
     (patient.notes && patient.notes.includes('حساسية') ? patient.notes : null);
 
   const pastAppointments = [...appointments]
@@ -326,8 +351,8 @@ export default function SmartPatientProfile({
 
           return {
             id: appt.id,
-            title: appt.service || 'موعد في العيادة',
-            subtitle: appt.provider_name ? `مع د. ${appt.provider_name}` : undefined,
+            title: appt.service || t('smartPatient.clinicAppointment'),
+            subtitle: appt.provider_name ? t('smartPatient.doctorPrefix', { name: appt.provider_name }) : undefined,
             date: appt.appointment_date,
             time: appt.appointment_time || undefined,
             status,
@@ -335,7 +360,7 @@ export default function SmartPatientProfile({
           };
         });
 
-  // B39 — every quick note is a timeline event ("الخط الزمني يسجّل كل إضافة").
+  // B39 — every quick note is a timeline event.
   // Only merged on the self-built path: a parent that passes `timelineItems`
   // owns the event list and would otherwise see notes duplicated.
   const noteTimeline: SmartTimelineItem[] =
@@ -346,7 +371,7 @@ export default function SmartPatientProfile({
           const hasClock = stamp.length > 10;
           return {
             id: `note-${index}-${stamp}`,
-            title: 'ملاحظة طبية',
+            title: t('smartPatient.medicalNote'),
             subtitle: note.by ? `${note.text} · ${note.by}` : note.text,
             date: hasClock ? stamp.slice(0, 10) : stamp,
             time: hasClock ? stamp.slice(11, 16) : undefined,
@@ -430,9 +455,9 @@ export default function SmartPatientProfile({
                 </motion.div>
                 <div className="flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-red-800">تنبيه طبي حرج:</span>
+                    <span className="text-xs font-bold text-red-800">{t('smartPatient.criticalAlert')}</span>
                     <span className="rounded-md bg-red-200/60 px-1.5 py-0.5 text-[10px] font-extrabold text-red-900">
-                      عاجل
+                      {t('smartPatient.urgent')}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-red-700/90 leading-relaxed">{criticalAlert}</p>
@@ -461,16 +486,16 @@ export default function SmartPatientProfile({
                       {patient.name}
                     </h1>
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${patientGender.tone}`}>
-                      {patientGender.badge}
+                      {genderLabel}
                     </span>
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                      {patient.status || 'نشط'}
+                      {patientStatus}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span>المصدر: {patient.source || 'موقع الويب'}</span>
+                    <span>{t('patientPanel.source')}: {patientSource}</span>
                     <span>•</span>
-                    <span>سُجّل في: {formatDateAr(patient.created_at)}</span>
+                    <span>{t('smartPatient.registeredAt')} {formatProfileDate(patient.created_at, locale, t('smartPatient.noDate'))}</span>
                   </div>
                 </div>
               </div>
@@ -493,7 +518,7 @@ export default function SmartPatientProfile({
                     </div>
                     <div className="text-right">
                       <span className="block text-[10px] font-bold uppercase tracking-wider text-purple-700">
-                        العمر
+                        {t('patientRecord.age')}
                       </span>
                       <span className="text-base font-extrabold text-slate-900">
                         {ageLabel}
@@ -508,16 +533,16 @@ export default function SmartPatientProfile({
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl bg-slate-50/80 p-3 border border-slate-200/70 text-xs">
               <div className="flex items-center gap-2 text-slate-700">
                 <Clock className="h-4 w-4 text-blue-500" />
-                <span className="font-semibold text-slate-900">آخر زيارة:</span>
+                <span className="font-semibold text-slate-900">{t('smartPatient.lastVisit')}</span>
                 <span>
                   {lastVisit
-                    ? `${formatDateAr(lastVisit.appointment_date)} (${lastVisit.service})`
-                    : 'لا توجد زيارات سابقة'}
+                    ? `${formatProfileDate(lastVisit.appointment_date, locale, t('smartPatient.noDate'))} (${lastVisit.service})`
+                    : t('smartPatient.noPreviousVisits')}
                 </span>
               </div>
               <div className="flex items-center gap-2 text-slate-700">
                 <Sparkles className="h-4 w-4 text-amber-500" />
-                <span className="font-semibold text-slate-900">حالة الملف:</span>
+                <span className="font-semibold text-slate-900">{t('smartPatient.recordStatus')}</span>
                 <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${completionTone}`}>
                   <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
                   {completionLabel} • {completionPercent}%
@@ -535,7 +560,7 @@ export default function SmartPatientProfile({
                     className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
                   >
                     <FileText className="h-3.5 w-3.5 text-purple-500" />
-                    <span>ملاحظات إضافية</span>
+                    <span>{t('smartPatient.additionalNotes')}</span>
                     <ChevronDown
                       className={`h-3 w-3 transition-transform duration-200 ${
                         noteExpanded ? 'rotate-180' : ''
@@ -560,7 +585,7 @@ export default function SmartPatientProfile({
               {quickNotes.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    ملاحظات الطبيب ({quickNotes.length})
+                    {t('smartPatient.doctorNotes', { count: quickNotes.length })}
                   </p>
                   {quickNotes.slice(0, noteExpanded ? quickNotes.length : 2).map((note, idx) => (
                     <div
@@ -569,7 +594,7 @@ export default function SmartPatientProfile({
                     >
                       <p className="leading-relaxed">{note.text}</p>
                       <p className="mt-1 text-[10px] text-purple-500">
-                        📅 {formatDateAr(note.date)}
+                        📅 {formatProfileDate(note.date, locale, t('smartPatient.noDate'))}
                         {note.date.length > 10 ? ` · 🕐 ${note.date.slice(11, 16)}` : ''}
                         {note.by ? ` · 👨‍⚕️ ${note.by}` : ''}
                       </p>
@@ -592,8 +617,8 @@ export default function SmartPatientProfile({
                         onChange={(event) => setNoteDraft(event.target.value)}
                         rows={3}
                         maxLength={2000}
-                        placeholder="اكتب ملاحظة سريعة عن المريض…"
-                        aria-label="نص الملاحظة السريعة"
+                        placeholder={t('smartPatient.quickNotePlaceholder')}
+                        aria-label={t('smartPatient.quickNoteLabel')}
                         className="w-full resize-y rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-800 outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-200"
                       />
                       {noteError && (
@@ -610,7 +635,7 @@ export default function SmartPatientProfile({
                           className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {noteSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
-                          {noteSaving ? 'جارٍ الحفظ…' : 'حفظ الملاحظة'}
+                          {noteSaving ? t('smartPatient.saving') : t('smartPatient.saveNote')}
                         </button>
                         <button
                           type="button"
@@ -620,7 +645,7 @@ export default function SmartPatientProfile({
                           }}
                           className="rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-50"
                         >
-                          إلغاء
+                          {t('smartPatient.cancel')}
                         </button>
                       </div>
                     </div>
@@ -632,29 +657,29 @@ export default function SmartPatientProfile({
             {/* Multi-state Quick Action Buttons */}
             <div className="mt-6 pt-5 border-t border-slate-200/70">
               <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                إجراءات فورية سريعة
+                {t('smartPatient.quickActions')}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <MultiStateActionButton
                   icon={Phone}
-                  label="اتصال مباشر"
-                  subLabel={patient.phone || 'غير متوفر'}
+                  label={t('smartPatient.directCall')}
+                  subLabel={patient.phone || t('smartPatient.unavailable')}
                   color="emerald"
                   badgeLetter="T"
                   href={patient.phone ? `tel:${patient.phone}` : undefined}
                 />
                 <MultiStateActionButton
                   icon={MessageCircle}
-                  label="محادثة واتساب"
-                  subLabel={whatsappTarget ? `+${whatsappTarget}` : 'رقم غير صالح'}
+                  label={t('smartPatient.whatsapp')}
+                  subLabel={whatsappTarget ? `+${whatsappTarget}` : t('smartPatient.invalidNumber')}
                   color="blue"
                   badgeLetter="W"
                   href={whatsappTarget ? `https://wa.me/${whatsappTarget}` : undefined}
                 />
                 <MultiStateActionButton
                   icon={FileText}
-                  label="ملاحظة سريعة"
-                  subLabel="تدوين فوري"
+                  label={t('smartPatient.quickNote')}
+                  subLabel={t('smartPatient.quickWrite')}
                   color="purple"
                   badgeLetter="N"
                   onClick={() => {
@@ -665,8 +690,8 @@ export default function SmartPatientProfile({
                 {onEditPatient && (
                   <MultiStateActionButton
                     icon={User}
-                    label="تعديل الملف"
-                    subLabel="بيانات المريض"
+                    label={t('smartPatient.editRecord')}
+                    subLabel={t('smartPatient.patientDetails')}
                     color="blue"
                     badgeLetter="E"
                     onClick={onEditPatient}
@@ -683,9 +708,9 @@ export default function SmartPatientProfile({
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <span>🗂️ بطاقات النشاط المتتالية</span>
+              <span>🗂️ {t('smartPatient.activityCards')}</span>
               <span className="text-[11px] font-normal text-slate-400">
-                (نظرة سريعة في 10 ثوانٍ)
+                ({t('smartPatient.quickOverview')})
               </span>
             </h2>
           </div>
@@ -705,14 +730,14 @@ export default function SmartPatientProfile({
                   <Calendar className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                  زيارات
+                  {t('smartPatient.visits')}
                 </span>
               </div>
               <div className="mt-3">
                 <span className="text-2xl font-black text-slate-900 group-hover:text-blue-600 transition-colors">
                   {stats.visitsCount}
                 </span>
-                <p className="text-xs text-slate-500 mt-0.5">إجمالي الزيارات والمواعيد</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('smartPatient.visitSummary')}</p>
               </div>
             </motion.div>
 
@@ -730,14 +755,14 @@ export default function SmartPatientProfile({
                   <Files className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                  ملفات
+                  {t('smartPatient.files')}
                 </span>
               </div>
               <div className="mt-3">
                 <span className="text-2xl font-black text-slate-900 group-hover:text-emerald-600 transition-colors">
                   {stats.filesCount}
                 </span>
-                <p className="text-xs text-slate-500 mt-0.5">وثائق وأشعة مرفوعة</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('smartPatient.filesSummary')}</p>
               </div>
             </motion.div>
 
@@ -755,14 +780,14 @@ export default function SmartPatientProfile({
                   <ArrowRightLeft className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full">
-                  تحويلات
+                  {t('smartPatient.referrals')}
                 </span>
               </div>
               <div className="mt-3">
                 <span className="text-2xl font-black text-slate-900 group-hover:text-purple-600 transition-colors">
                   {stats.referralsCount}
                 </span>
-                <p className="text-xs text-slate-500 mt-0.5">مراكز أشعة ومعامل</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('smartPatient.referralsSummary')}</p>
               </div>
             </motion.div>
 
@@ -780,14 +805,14 @@ export default function SmartPatientProfile({
                   <Receipt className="h-5 w-5" />
                 </div>
                 <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
-                  فواتير
+                  {t('smartPatient.invoices')}
                 </span>
               </div>
               <div className="mt-3">
                 <span className="text-2xl font-black text-slate-900 group-hover:text-amber-600 transition-colors">
                   {stats.invoicesCount}
                 </span>
-                <p className="text-xs text-slate-500 mt-0.5">فواتير ومطالبات مالية</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('smartPatient.invoicesSummary')}</p>
               </div>
             </motion.div>
           </div>
@@ -800,32 +825,32 @@ export default function SmartPatientProfile({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
-                ⏳ الخط الزمني لرحلة المريض
+                ⏳ {t('smartPatient.timeline')}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                تتبع متكامل للمحطات: المواعيد 📅 والجلسات 🦷 والملاحظات 📝 — منجزة، جارية، ومتبقية
+                {t('smartPatient.timelineDescription')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 border border-emerald-200/60">
-                <CheckCircle2 className="h-3 w-3" /> تم
+                <CheckCircle2 className="h-3 w-3" /> {t('smartPatient.done')}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-blue-700 border border-blue-200/60">
-                <Clock className="h-3 w-3" /> قيد
+                <Clock className="h-3 w-3" /> {t('smartPatient.inProgress')}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-amber-700 border border-amber-200/60">
-                <Hourglass className="h-3 w-3" /> متبقي
+                <Hourglass className="h-3 w-3" /> {t('smartPatient.remaining')}
               </span>
-              {/* N27 — الجلسات أصبحت جزءاً من الخط الزمني: مفتاح لوني + ملخّص الخطة. */}
+              {/* N27 — Sessions are included in the timeline with status and plan summary. */}
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-700 border border-slate-200/60">
-                🦷 جلسة
+                🦷 {t('smartPatient.session')}
               </span>
               {treatment.total > 0 && (
                 <span
-                  title="خطة العلاج من ملف الجلسات"
+                  title={t('smartPatient.treatmentPlan')}
                   className="inline-flex items-center gap-1 rounded-full border border-emerald-200/70 bg-gradient-to-l from-emerald-100 to-cyan-100 px-2.5 py-0.5 font-bold text-slate-800"
                 >
-                  خطة العلاج: {treatment.label} · {treatment.percent}%
+                  {t('smartPatient.treatmentProgress', { label: treatment.label, percent: treatment.percent })}
                 </span>
               )}
             </div>
@@ -837,15 +862,15 @@ export default function SmartPatientProfile({
 
             {timeline.length === 0 ? (
               <div className="py-8 text-center text-sm text-slate-400">
-                لا توجد أحداث مسجلة في الخط الزمني لهذا المريض بعد.
+                {t('smartPatient.timelineEmpty')}
               </div>
             ) : (
               <div className="space-y-6">
                 {timeline.map((item, idx) => {
                   // A quick note is not a workflow state — it gets its own node
-                  // instead of inheriting the ✅ «تم بنجاح» appointment styling.
+                  // instead of inheriting the completed appointment styling.
                   const noteConfig = {
-                    badge: '📝 ملاحظة',
+                    badge: t('smartPatient.noteBadge'),
                     badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
                     nodeBg: 'bg-purple-500 text-white ring-4 ring-purple-100',
                     icon: FileText,
@@ -855,7 +880,7 @@ export default function SmartPatientProfile({
                   const isSession = item.iconType === 'session';
                   const sessionTone = sessionProcedureTone(item.procedure ?? item.title);
                   const sessionConfig = {
-                    badge: `🦷 جلسة ${sessionStatusAr(item.sessionStatus)}`,
+                    badge: `🦷 ${t('smartPatient.session')} ${item.sessionStatus === 'done' ? t('patientSessions.statusDone') : item.sessionStatus === 'planned' ? t('patientSessions.statusPlanned') : t('patientSessions.statusCancelled')}`,
                     badgeClass:
                       item.sessionStatus === 'cancelled'
                         ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -872,31 +897,31 @@ export default function SmartPatientProfile({
                         ? noteConfig
                         : {
                     completed: {
-                      badge: '✅ تم بنجاح',
+                      badge: `✅ ${t('smartPatient.successful')}`,
                       badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
                       nodeBg: 'bg-emerald-500 text-white ring-4 ring-emerald-100',
                       icon: CheckCircle2,
                     },
                     in_progress: {
-                      badge: '⏳ قيد المتابعة',
+                      badge: `⏳ ${t('smartPatient.followUp')}`,
                       badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
                       nodeBg: 'bg-blue-500 text-white ring-4 ring-blue-100 animate-pulse',
                       icon: Clock,
                     },
                     remaining: {
-                      badge: '⏳ متبقي ومجدول',
+                      badge: `⏳ ${t('smartPatient.scheduledRemaining')}`,
                       badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
                       nodeBg: 'bg-amber-500 text-white ring-4 ring-amber-100',
                       icon: Hourglass,
                     },
                     cancelled: {
-                      badge: '❌ ملغي',
+                      badge: `❌ ${t('smartPatient.cancelled')}`,
                       badgeClass: 'bg-red-50 text-red-700 border-red-200',
                       nodeBg: 'bg-red-500 text-white ring-4 ring-red-100',
                       icon: AlertTriangle,
                     },
                   }[item.status] || {
-                    badge: 'غير محدد',
+                    badge: t('smartPatient.unknown'),
                     badgeClass: 'bg-slate-50 text-slate-700 border-slate-200',
                     nodeBg: 'bg-slate-400 text-white ring-4 ring-slate-100',
                     icon: Clock,
@@ -930,7 +955,7 @@ export default function SmartPatientProfile({
                           isSession ? sessionTone.glow : 'group-hover:border-blue-300'
                         }`}
                       >
-                        {/* N27 — شريط الإجراء على حافة البطاقة: نفس لون بطاقات 🦷 الجلسات. */}
+                        {/* N27 — The side accent uses the same color as session cards. */}
                         {isSession && (
                           <span
                             className={`absolute inset-y-0 right-0 w-1 ${sessionTone.bar}`}
@@ -954,8 +979,8 @@ export default function SmartPatientProfile({
                         )}
 
                         <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                          <span>📅 {formatDateAr(item.date)}</span>
-                          {item.time && <span>🕐 {formatTimeAr(item.time)}</span>}
+                          <span>📅 {formatProfileDate(item.date, locale, t('smartPatient.noDate'))}</span>
+                          {item.time && <span>🕐 {new Date(`2000-01-01T${item.time}`).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}</span>}
                         </div>
                       </div>
                     </motion.div>

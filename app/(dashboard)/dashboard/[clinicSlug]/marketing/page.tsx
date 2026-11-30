@@ -1,24 +1,25 @@
 'use client';
 
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import DashboardSection from '@/components/dashboard/DashboardSection';
 import { useClinicContext } from '@/lib/useClinicContext';
 
 type MarketingAction = 'linkedin' | 'sales_email' | 'blog_article';
 
-const TABS: Array<{ action: MarketingAction; label: string }> = [
-  { action: 'linkedin', label: 'بوست لينكدإن' },
-  { action: 'sales_email', label: 'إيميل مبيعات' },
-  { action: 'blog_article', label: 'مقال مدونة' },
+const TABS: Array<{ action: MarketingAction; labelKey: 'linkedin' | 'salesEmail' | 'blogArticle' }> = [
+  { action: 'linkedin', labelKey: 'linkedin' },
+  { action: 'sales_email', labelKey: 'salesEmail' },
+  { action: 'blog_article', labelKey: 'blogArticle' },
 ];
 
-function errorMessage(status: number, code?: string): string {
-  if (status === 401) return 'انتهت جلسة الدخول. سجّل الدخول مجددًا.';
-  if (status === 403) return 'ليس لديك صلاحية استخدام أدوات التسويق لهذه العيادة.';
-  if (code === 'MARKETING_GENERATION_FAILED') return 'تعذّر توليد المحتوى الآن. حاول مرة أخرى لاحقًا.';
-  if (status === 400) return 'تحقّق من الحقول المطلوبة ثم أعد المحاولة.';
-  return 'حدث خطأ أثناء توليد المحتوى. حاول مرة أخرى.';
+function errorMessage(status: number, code?: string): 'sessionExpired' | 'permissionDenied' | 'generationFailed' | 'checkFields' | 'generationError' {
+  if (status === 401) return 'sessionExpired';
+  if (status === 403) return 'permissionDenied';
+  if (code === 'MARKETING_GENERATION_FAILED') return 'generationFailed';
+  if (status === 400) return 'checkFields';
+  return 'generationError';
 }
 
 function Field({
@@ -58,10 +59,12 @@ function Field({
 }
 
 export default function MarketingAgentPage() {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const { clinicId, clinicSlug, authHeaders, loading: clinicLoading, error: clinicError } = useClinicContext();
   const [activeTab, setActiveTab] = useState<MarketingAction>('linkedin');
   const [topic, setTopic] = useState('');
-  const [audience, setAudience] = useState('أطباء الأسنان');
+  const [audience, setAudience] = useState(() => t('marketingPage.dentists'));
   const [clinicName, setClinicName] = useState('');
   const [doctorName, setDoctorName] = useState('');
   const [note, setNote] = useState('');
@@ -98,14 +101,14 @@ export default function MarketingAgentPage() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(errorMessage(response.status, payload?.error));
+        throw new Error(t(`marketingPage.${errorMessage(response.status, payload?.error)}`));
       }
       if (typeof payload?.data?.content !== 'string' || !payload.data.content.trim()) {
-        throw new Error('لم يُرجع المساعد محتوى صالحًا. حاول مرة أخرى.');
+        throw new Error(t('marketingPage.invalidResponse'));
       }
       setResult(payload.data.content);
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : 'تعذّر توليد المحتوى.');
+      setError(caughtError instanceof Error ? caughtError.message : t('marketingPage.generateError'));
     } finally {
       setLoading(false);
     }
@@ -117,14 +120,14 @@ export default function MarketingAgentPage() {
       <>
         <Field
           id="marketing-topic"
-          label="موضوع المنشور"
+          label={t('marketingPage.topic')}
           value={topic}
           onChange={setTopic}
-          placeholder="مثال: كيف تحسّن العيادة تجربة المرضى؟"
+          placeholder={t('marketingPage.topicPlaceholder')}
         />
         <Field
           id="marketing-audience"
-          label="الجمهور المستهدف"
+          label={t('marketingPage.audience')}
           value={audience}
           onChange={setAudience}
         />
@@ -133,11 +136,11 @@ export default function MarketingAgentPage() {
   } else if (activeTab === 'sales_email') {
     fields = (
       <>
-        <Field id="marketing-clinic" label="اسم العيادة" value={clinicName} onChange={setClinicName} />
-        <Field id="marketing-doctor" label="اسم الطبيب" value={doctorName} onChange={setDoctorName} />
+        <Field id="marketing-clinic" label={t('marketingPage.clinicName')} value={clinicName} onChange={setClinicName} />
+        <Field id="marketing-doctor" label={t('marketingPage.doctorName')} value={doctorName} onChange={setDoctorName} />
         <Field
           id="marketing-note"
-          label="ملاحظة أو سياق المتابعة"
+          label={t('marketingPage.followUpContext')}
           value={note}
           onChange={setNote}
           multiline
@@ -148,37 +151,37 @@ export default function MarketingAgentPage() {
     fields = (
       <Field
         id="marketing-article-topic"
-        label="موضوع المقال"
+        label={t('marketingPage.articleTopic')}
         value={topic}
         onChange={setTopic}
-        placeholder="مثال: تحسين تجربة المريض في عيادات الأسنان"
+        placeholder={t('marketingPage.articlePlaceholder')}
       />
     );
   }
 
   return (
-    <div dir="rtl" className="space-y-6">
+    <div dir={locale === 'en' ? 'ltr' : 'rtl'} className="space-y-6">
       <DashboardSection
-        title="خبير التسويق والمحتوى"
-        subtitle="أنشئ مسودات تسويقية عربية بمساعدة موظف Dentairec الرقمي."
+        title={t('marketingPage.title')}
+        subtitle={t('marketingPage.subtitle')}
         action={clinicSlug ? (
           <Link
             href={`/dashboard/${encodeURIComponent(clinicSlug)}/public-page?tab=print`}
             className="inline-flex items-center rounded-full border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
           >
-            تخصيص المطبوعات
+            {t('marketingPage.customizePrint')}
           </Link>
         ) : undefined}
       >
         {clinicLoading ? (
-          <p className="text-sm text-slate-400">جارٍ تحميل بيانات العيادة...</p>
+          <p className="text-sm text-slate-400">{t('marketingPage.loadingClinic')}</p>
         ) : clinicError ? (
           <p role="alert" className="text-sm text-rose-300">{clinicError}</p>
         ) : !clinicId ? (
-          <p role="alert" className="text-sm text-amber-200">تعذّر تحديد العيادة الحالية.</p>
+          <p role="alert" className="text-sm text-amber-200">{t('marketingPage.clinicUnknown')}</p>
         ) : (
           <>
-            <div role="tablist" aria-label="نوع المحتوى" className="mb-5 flex flex-wrap gap-2">
+            <div role="tablist" aria-label={t('marketingPage.contentType')} className="mb-5 flex flex-wrap gap-2">
               {TABS.map((tab) => (
                 <button
                   key={tab.action}
@@ -192,7 +195,7 @@ export default function MarketingAgentPage() {
                       : 'border-slate-700 text-slate-300 hover:border-slate-500'
                   }`}
                 >
-                  {tab.label}
+                  {t(`marketingPage.${tab.labelKey}`)}
                 </button>
               ))}
             </div>
@@ -204,7 +207,7 @@ export default function MarketingAgentPage() {
                 disabled={loading}
                 className="w-full rounded-xl bg-cyan-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-48"
               >
-                {loading ? 'جارٍ التوليد...' : 'توليد'}
+                {loading ? t('marketingPage.generating') : t('marketingPage.generate')}
               </button>
             </form>
           </>
@@ -218,13 +221,14 @@ export default function MarketingAgentPage() {
       )}
 
       {result && (
-        <DashboardSection title="المحتوى المُولّد" subtitle="راجع المسودة قبل استخدامها أو مشاركتها.">
+        <DashboardSection title={t('marketingPage.generatedContent')} subtitle={t('marketingPage.reviewDraft')}>
           <textarea
-            aria-label="المحتوى المُولّد"
+            aria-label={t('marketingPage.resultLabel')}
             readOnly
             rows={14}
             value={result}
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-right leading-8 text-slate-100"
+            dir="auto"
+            className={`w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 leading-8 text-slate-100 ${locale === 'en' ? 'text-left' : 'text-right'}`}
           />
         </DashboardSection>
       )}

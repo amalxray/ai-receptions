@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 import { Bell, CheckCheck, Volume2, VolumeX, ExternalLink, RefreshCw } from 'lucide-react';
 import { useClinicContext } from '@/lib/useClinicContext';
 import {
@@ -49,22 +50,30 @@ const TYPE_ICONS: Record<string, { icon: string; bg: string }> = {
   system: { icon: '⚙️', bg: 'bg-slate-500/10 text-slate-400 border-slate-500/30' },
 };
 
-function formatTimeAgo(isoString: string): string {
+function formatTimeAgo(isoString: string, locale: string, nowLabel: string): string {
   try {
     const diffMs = Date.now() - new Date(isoString).getTime();
     const diffMins = Math.floor(diffMs / (1000 * 60));
-    if (diffMins < 1) return 'الآن';
-    if (diffMins < 60) return `منذ ${diffMins} دقيقة`;
+    if (diffMins < 1) return locale === 'en' ? nowLabel : 'الآن';
+    if (locale !== 'en') {
+      if (diffMins < 60) return `منذ ${diffMins} دقيقة`;
+      const hours = Math.floor(diffMins / 60);
+      if (hours < 24) return `منذ ${hours} ساعة`;
+      return `منذ ${Math.floor(hours / 24)} يوم`;
+    }
+    const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    if (diffMins < 60) return formatter.format(-diffMins, 'minute');
     const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `منذ ${diffHours} ساعة`;
-    const diffDays = Math.floor(diffHours / 24);
-    return `منذ ${diffDays} يوم`;
+    if (diffHours < 24) return formatter.format(-diffHours, 'hour');
+    return formatter.format(-Math.floor(diffHours / 24), 'day');
   } catch {
     return '';
   }
 }
 
 export default function NotificationBell() {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const params = useParams();
   const clinicSlug = (params?.clinicSlug as string) || '';
   const { clinicId: activeClinicId, memberships, authHeaders } = useClinicContext();
@@ -140,8 +149,8 @@ export default function NotificationBell() {
         const latest = nextList[0];
         addToast({
           type: 'notification',
-          title: latest.payload?.title || 'إشعار جديد في العيادة',
-          message: latest.payload?.body || 'لديك إشعار جديد في لوحة التحكم.',
+          title: latest.payload?.title || t('notifications.newClinicNotification'),
+          message: latest.payload?.body || t('notifications.newDashboardNotification'),
           link: latest.payload?.link ?? null,
         });
       }
@@ -192,8 +201,8 @@ export default function NotificationBell() {
                 // Trigger instant Toast + Chime sound
                 addToast({
                   type: 'notification',
-                  title: newNotif.payload?.title || 'إشعار جديد في العيادة',
-                  message: newNotif.payload?.body || 'لديك إشعار جديد في لوحة التحكم.',
+                  title: newNotif.payload?.title || t('notifications.newClinicNotification'),
+                  message: newNotif.payload?.body || t('notifications.newDashboardNotification'),
                   link: newNotif.payload?.link ?? null,
                 });
               }
@@ -253,7 +262,7 @@ export default function NotificationBell() {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        aria-label="إشعارات العيادة"
+        aria-label={t('notifications.button')}
         className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800/80 transition-all focus:outline-none"
       >
         <Bell className="w-5 h-5" />
@@ -270,10 +279,10 @@ export default function NotificationBell() {
           {/* Header */}
           <div className="flex items-center justify-between p-3.5 border-b border-slate-800/80 bg-slate-900/60">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-white">الإشعارات الواردة</span>
+              <span className="text-sm font-bold text-white">{t('notifications.inbox')}</span>
               {unreadCount > 0 && (
                 <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                  {unreadCount} جديد
+                  {unreadCount} {t('notifications.new')}
                 </span>
               )}
             </div>
@@ -285,10 +294,10 @@ export default function NotificationBell() {
                 disabled={getNotificationChimeType() === 'none'}
                 title={
                   getNotificationChimeType() === 'none'
-                    ? 'تم اختيار بدون صوت'
+                    ? t('notifications.muteDisabled')
                     : muted
-                      ? 'تشغيل صوت التنبيه'
-                      : 'كتم صوت التنبيه'
+                      ? t('notifications.unmute')
+                      : t('notifications.mute')
                 }
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -302,7 +311,7 @@ export default function NotificationBell() {
                   className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium px-2 py-1 rounded-lg hover:bg-cyan-950/50 transition-colors"
                 >
                   <CheckCheck className="w-3.5 h-3.5" />
-                  <span>تحديد الكل كمقروء</span>
+                  <span>{t('notifications.markAllRead')}</span>
                 </button>
               )}
             </div>
@@ -313,13 +322,13 @@ export default function NotificationBell() {
             {loading && notifications.length === 0 ? (
               <div className="p-8 text-center text-slate-400 text-xs">
                 <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-cyan-500" />
-                <span>جاري تحميل الإشعارات...</span>
+                <span>{t('notifications.loading')}</span>
               </div>
             ) : notifications.length === 0 ? (
               <div className="p-8 text-center text-slate-400 text-xs">
                 <p className="text-2xl mb-2">🔔</p>
-                <p className="font-semibold text-slate-300">لا توجد إشعارات حالياً</p>
-                <p className="text-[11px] text-slate-500 mt-1">ستصلك هنا تنبيهات المواعيد والحجوزات الجديدة</p>
+                <p className="font-semibold text-slate-300">{t('notifications.empty')}</p>
+                <p className="text-[11px] text-slate-500 mt-1">{t('notifications.emptyDetails')}</p>
               </div>
             ) : (
               notifications.map((n) => {
@@ -348,10 +357,10 @@ export default function NotificationBell() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <p className={`text-xs font-semibold truncate ${isUnread ? 'text-white' : 'text-slate-300'}`}>
-                          {n.payload?.title || 'إشعار عيادة'}
+                          {n.payload?.title || t('notifications.defaultClinicNotification')}
                         </p>
                         <span className="text-[10px] text-slate-500 shrink-0 font-sans">
-                          {formatTimeAgo(n.created_at)}
+                          {formatTimeAgo(n.created_at, locale, t('notifications.now'))}
                         </span>
                       </div>
 
@@ -367,7 +376,7 @@ export default function NotificationBell() {
                           onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1 text-[10px] text-cyan-400 hover:text-cyan-300 mt-1 font-medium"
                         >
-                          <span>عرض التفاصيل</span>
+                          <span>{t('notifications.details')}</span>
                           <ExternalLink className="w-2.5 h-2.5" />
                         </Link>
                       )}
@@ -389,7 +398,7 @@ export default function NotificationBell() {
               onClick={() => setIsOpen(false)}
               className="text-xs text-cyan-400 hover:text-cyan-300 font-semibold transition-colors block py-1"
             >
-              عرض كل الإشعارات وسجل الرسائل ←
+              {t('notifications.history')}
             </Link>
           </div>
         </div>

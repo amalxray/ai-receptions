@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import PasswordInput from '@/components/ui/PasswordInput';
 import { supabase } from '@/lib/supabase';
 import { useClinicContext } from '@/lib/useClinicContext';
@@ -11,6 +12,7 @@ import { useClinicContext } from '@/lib/useClinicContext';
  * server layout guard guarantees an authenticated member before rendering.
  */
 export default function ProfilePage() {
+  const t = useTranslations('dashboard');
   const { clinicName, role } = useClinicContext();
   const [email, setEmail] = useState<string | null>(null);
   const [current, setCurrent] = useState('');
@@ -26,13 +28,13 @@ export default function ProfilePage() {
 
   function humanizeError(message: string): string {
     if (message.includes('Invalid login credentials'))
-      return 'كلمة المرور الحالية خاطئة.';
+      return t('profilePage.currentPasswordWrong');
     if (message.includes('different from the old password'))
-      return 'كلمة المرور الجديدة يجب أن تختلف عن الحالية.';
+      return t('profilePage.newPasswordDifferent');
     if (message.toLowerCase().includes('at least 6'))
-      return 'كلمة المرور قصيرة جدًا (6 أحرف على الأقل).';
+      return t('profilePage.passwordTooShort');
     if (message.includes('Auth session missing'))
-      return 'انتهت الجلسة. سجّل الدخول من جديد ثم أعد المحاولة.';
+      return t('profilePage.sessionExpired');
     return message;
   }
 
@@ -41,21 +43,21 @@ export default function ProfilePage() {
     setError(null);
     setSuccess(null);
     if (password.length < 8) {
-      setError('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
+      setError(t('profilePage.passwordTooShort'));
       return;
     }
     if (password !== confirm) {
-      setError('كلمتا المرور غير متطابقتين.');
+      setError(t('profilePage.passwordMismatch'));
       return;
     }
     if (!email) {
-      setError('انتهت الجلسة. سجّل الدخول من جديد ثم أعد المحاولة.');
+      setError(t('profilePage.sessionExpired'));
       return;
     }
     setBusy(true);
     try {
-      // #29 — إثبات الهوية: لا تغيير لكلمة المرور دون التحقق من الحالية.
-      // signInWithPassword يثبت الحالية وينشئ جلسة جديدة (يحل أيضاً "Auth session missing").
+      // #29 — Verify the current password before allowing a password change.
+      // signInWithPassword verifies it and creates a fresh session.
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email,
         password: current,
@@ -69,12 +71,12 @@ export default function ProfilePage() {
         setError(humanizeError(updateError.message));
         return;
       }
-      setSuccess('تم تحديث كلمة المرور بنجاح ✓ استخدمها في تسجيل الدخول القادم.');
+      setSuccess(t('profilePage.passwordUpdated'));
       setCurrent('');
       setPassword('');
       setConfirm('');
     } catch {
-      setError('تعذر الاتصال بخدمة المصادقة. تحقق من اتصالك ثم أعد المحاولة.');
+      setError(t('profilePage.authUnavailable'));
     } finally {
       setBusy(false);
     }
@@ -82,22 +84,22 @@ export default function ProfilePage() {
 
   return (
     <div className="animate-fade-in mx-auto max-w-xl rounded-[2rem] border border-slate-800 bg-slate-900/80 p-8 shadow-xl shadow-slate-950/30">
-      <h1 className="text-2xl font-semibold text-white">👤 الملف الشخصي</h1>
-      <p className="mt-2 text-sm text-slate-400">بيانات حسابك وإدارة كلمة المرور.</p>
+      <h1 className="text-2xl font-semibold text-white">👤 {t('profilePage.title')}</h1>
+      <p className="mt-2 text-sm text-slate-400">{t('profilePage.subtitle')}</p>
 
       <div className="mt-6 space-y-3 rounded-3xl border border-slate-800 bg-slate-950/60 p-5 text-sm">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-400">البريد الإلكتروني</span>
+          <span className="text-slate-400">{t('profilePage.email')}</span>
           <span className="font-medium text-slate-100" dir="ltr">
             {email ?? '...'}
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-400">المؤسسة</span>
+          <span className="text-slate-400">{t('profilePage.organization')}</span>
           <span className="font-medium text-slate-100">{clinicName ?? '—'}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-400">الدور</span>
+          <span className="text-slate-400">{t('profilePage.role')}</span>
           <span className="rounded-full bg-cyan-500/15 px-3 py-1 text-xs font-semibold text-cyan-200">
             {role ?? '—'}
           </span>
@@ -105,10 +107,10 @@ export default function ProfilePage() {
       </div>
 
       <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
-        <h2 className="text-sm font-bold text-slate-200">تغيير كلمة المرور</h2>
+        <h2 className="text-sm font-bold text-slate-200">{t('profilePage.changePassword')}</h2>
         <div>
           <label htmlFor="current-password" className="block text-xs font-medium text-slate-300">
-            كلمة المرور الحالية
+            {t('profilePage.currentPassword')}
           </label>
           <PasswordInput
             id="current-password"
@@ -124,7 +126,7 @@ export default function ProfilePage() {
         </div>
         <div>
           <label htmlFor="new-password" className="block text-xs font-medium text-slate-300">
-            كلمة المرور الجديدة
+            {t('profilePage.newPassword')}
           </label>
           <PasswordInput
             id="new-password"
@@ -141,7 +143,7 @@ export default function ProfilePage() {
         </div>
         <div>
           <label htmlFor="confirm-password" className="block text-xs font-medium text-slate-300">
-            تأكيد كلمة المرور
+            {t('profilePage.confirmPassword')}
           </label>
           <PasswordInput
             id="confirm-password"
@@ -164,7 +166,7 @@ export default function ProfilePage() {
           disabled={busy}
           className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {busy ? 'جارٍ التحديث...' : 'تحديث كلمة المرور'}
+          {busy ? t('profilePage.updating') : t('profilePage.updatePassword')}
         </button>
       </form>
     </div>
