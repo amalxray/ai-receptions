@@ -77,7 +77,7 @@ const RULES: Rule[] = [
   ]},
   { intent: 'pricing_inquiry', weight: 0.82, terms: [
     /price|pricing|cost|how much|fee/i,
-    /سعر|أسعار|تكلفة|كم السعر|قديش السعر|بش قد|كم بتبيع|شو الاسعار/i
+    /سعر|أسعار|تكلفة|كم السعر|قديش السعر|بش قد|كم بتبيع|شو الاسعار|مراعاة بالسعر|مراعاة السعر|تراعي بالسعر|تخفيض بالسعر/i
   ]},
   { intent: 'insurance_inquiry', weight: 0.82, terms: [
     /insurance|insurer|ppo|coverage/i,
