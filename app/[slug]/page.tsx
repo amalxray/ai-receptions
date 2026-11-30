@@ -39,8 +39,8 @@ import { shouldShowGoogleReviewButton } from '@/lib/services/googleReviewSetting
  * Domain catalogs (imaging_services/lab_services) are additive & tenant-scoped.
  */
 
-/** Public tenant pages are regenerated every five minutes. */
-export const revalidate = 300;
+/** Locale selection reads request headers/cookies, so tenant pages render per request. */
+export const dynamic = 'force-dynamic';
 
 export type ActivitySpacePageProps = { params: { slug: string } };
 
@@ -52,14 +52,13 @@ export async function generateStaticParams(): Promise<ActivitySpacePageProps['pa
 /**
  * Request-scoped memoization (`lib/server/requestCache`) — `generateMetadata`,
  * `generateViewport` and the page render in ONE request, and the space costs
- * several queries. Without it the resolver runs three times while generating a
- * page, even though the generated HTML is cached between visits.
+ * several queries. Without it the resolver runs three times in a single request.
  */
 const loadSpace = requestCache(getActivityPublicSpace);
 
 /**
  * PHASE 2 — reviews (stats + latest items) memoized for ONE request; the
- * service itself keeps a 5-min TTL cache, so ISR stays cheap.
+ * service itself keeps a 5-min TTL cache.
  */
 const loadReviews = requestCache(async (clinicId: string) => {
   const [stats, items] = await Promise.all([

@@ -14,11 +14,10 @@ const clinicProfileSource = readFileSync(
   'utf8'
 );
 
-describe('public page ISR configuration', () => {
-  it('uses a five-minute revalidation interval without request-dependent locale APIs', () => {
-    expect(pageSource).not.toContain("dynamic = 'force-dynamic'");
-    expect(pageSource).toMatch(/export const revalidate = 300;/);
-    expect(pageSource).not.toMatch(/getLocale|getTranslations|headers\(|cookies\(/);
+describe('public page rendering configuration', () => {
+  it('uses request rendering for locale-dependent content', () => {
+    expect(pageSource).toContain("export const dynamic = 'force-dynamic';");
+    expect(pageSource).not.toMatch(/export const revalidate\s*=/);
   });
 
   it('resolves tenant readiness once in the profile and reuses its URL', () => {
