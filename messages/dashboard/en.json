@@ -377,7 +377,8 @@
     "waitlistDescription": "Patients waiting for an available appointment. The list updates when an appointment is cancelled.",
     "waitlistEmpty": "The waitlist is empty.",
     "notified": "Notified",
-    "waiting": "Waiting"
+    "waiting": "Waiting",
+    "confirmed": "Confirmed"
   },
   "invoicesPage": {
     "title": "Invoices",

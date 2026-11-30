@@ -377,7 +377,8 @@
     "waitlistDescription": "المرضى بانتظار موعد شاغر (تُحدَّث عند الإلغاء).",
     "waitlistEmpty": "لا توجد بنود بقائمة الانتظار.",
     "notified": "تم الإشعار",
-    "waiting": "بانتظار الموعد"
+    "waiting": "بانتظار الموعد",
+    "confirmed": "مؤكد"
   },
   "invoicesPage": {
     "title": "الفواتير",
