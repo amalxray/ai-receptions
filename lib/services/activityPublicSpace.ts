@@ -11,7 +11,6 @@ import {
 import { resolveGoogleReviewSettings } from '@/lib/services/googleReviewSettings';
 import { normalizeActivityType, type ActivityType } from '@/lib/services/activityTypes';
 import { clinicSpaceUrl } from '@/lib/vercel/domains';
-import { resolveTenantPublicUrl } from '@/lib/vercel/tenantLinks';
 
 /**
  * Digital Healthcare Space — activity public-space resolver (Phase C/E).
@@ -246,7 +245,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
       : Promise.resolve([] as ActivityDomainService[]);
   // The public content tables are independent once the tenant id is known.
   // Resolve them together so one slow table no longer holds up every later read.
-  const [domainCatalog, mediaResult, contentResults, beforeAfterResult, badgesResult, pageUrl] = await Promise.all([
+  const [domainCatalog, mediaResult, contentResults, beforeAfterResult, badgesResult] = await Promise.all([
     domainCatalogPromise,
     supabaseAdmin
       .from('clinic_public_media')
@@ -279,7 +278,6 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
       .eq('enabled', true)
       .order('display_order', { ascending: true })
       .limit(24),
-    resolveTenantPublicUrl(profile.slug),
   ]);
   const imagingServices = activityType === 'imaging_center' ? domainCatalog : [];
   const labServices = activityType === 'dental_lab' ? domainCatalog : [];
@@ -380,10 +378,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     insurance: profile.insurance,
     bookingUrl: profile.bookingUrl,
     chatUrl: profile.chatUrl,
-    // Readiness-aware: the tenant subdomain when it is registered on the Vercel
-    // project, otherwise the reachable `/c/{slug}` page (P1 fallback). Never a
-    // host that would fail its TLS handshake.
-    pageUrl,
+    pageUrl: profile.pageUrl,
     legacyPageUrl: legacyClinicUrl(profile.slug),
     services: profile.services,
     providers: profile.providers,

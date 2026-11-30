@@ -101,7 +101,7 @@ describe('public page performance', () => {
 
     expect(space).not.toBeNull();
     expect(mocks.resolvePublicClinic).toHaveBeenCalledTimes(1);
-    expect(mocks.resolveTenantPublicUrl).toHaveBeenCalled();
+    expect(mocks.resolveTenantPublicUrl).toHaveBeenCalledTimes(1);
     expect(mocks.settledCountsAtUrlResolution[0]).toBe(0);
   });
 });
