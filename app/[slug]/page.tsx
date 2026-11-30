@@ -39,12 +39,8 @@ import { shouldShowGoogleReviewButton } from '@/lib/services/googleReviewSetting
  * Domain catalogs (imaging_services/lab_services) are additive & tenant-scoped.
  */
 
-/**
- * Public tenant profiles change occasionally and are slow to assemble from
- * several database reads. Serve cached HTML and refresh it at most every
- * 30 seconds, matching the platform landing page's freshness window.
- */
-export const revalidate = 30;
+/** Locale selection reads request headers/cookies, so tenant pages render per request. */
+export const dynamic = 'force-dynamic';
 
 export type ActivitySpacePageProps = { params: { slug: string } };
 
