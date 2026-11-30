@@ -200,6 +200,9 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
   }
   const locale = await getLocale();
   const t = await getTranslations('publicPage');
+  const localizedClinicAppName = locale === 'en' && space.slug === 'hala-clinic'
+    ? t('halaClinicName')
+    : space.name;
   const servicesTable =
     space.activityType === 'imaging_center' ? 'imaging_services' :
     space.activityType === 'dental_lab' ? 'lab_services' :
@@ -230,6 +233,64 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
     insurance: space.insurance,
     faq: space.faq,
   });
+  const englishWeekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const formatFaqTime = (value: string) => {
+    const match = /^(\d{1,2}):(\d{2})/.exec(value ?? '');
+    if (!match) return value;
+    return new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(2000, 0, 1, Number(match[1]), Number(match[2]))));
+  };
+  const faqHours = space.workingHours
+    .map((item) => `${englishWeekdays[item.weekday] ?? ''}: ${formatFaqTime(item.start_time)}–${formatFaqTime(item.end_time)}`)
+    .filter((item) => !item.startsWith(':'))
+    .join(', ');
+  const knownEnglishServices: Record<string, string> = {
+    'تقويم اسنان': t('serviceOrthodontics'),
+    'تنظيف اسنان': t('serviceCleaning'),
+    'خلع جراحي': t('serviceExtraction'),
+    'زراعة اسنان': t('serviceImplant'),
+    'علاج عصب': t('serviceRootCanal'),
+    'فحص اسنان': t('serviceExam'),
+  };
+  const faqServices = [...space.services, ...space.imagingServices, ...space.labServices]
+    .map((item) => {
+      const name = item.name.trim();
+      return locale === 'en' ? knownEnglishServices[name] ?? name : name;
+    })
+    .filter(Boolean);
+  const faqLocation = [space.address, space.area, space.city].filter(Boolean).join(', ');
+  const visibleFaqItems = locale === 'en'
+    ? faqItems.map((item) => {
+        switch (item.question) {
+          case 'ما هي ساعات العمل؟':
+            return {
+              question: t('faqHoursQuestion'),
+              answer: faqHours ? t('faqHoursAnswer', { hours: faqHours }) : t('faqHoursUnavailable'),
+            };
+          case 'كيف أحجز موعدًا؟':
+            return { question: t('faqBookingQuestion'), answer: t('faqBookingAnswer', { url: space.bookingUrl }) };
+          case 'ما هي الخدمات المتاحة؟':
+            return {
+              question: t('faqServicesQuestion'),
+              answer: faqServices.length > 0
+                ? t('faqServicesAnswer', { services: faqServices.join(', ') })
+                : t('faqServicesUnavailable'),
+            };
+          case 'أين تقع العيادة؟':
+            return {
+              question: t('faqLocationQuestion'),
+              answer: faqLocation ? t('faqLocationAnswer', { location: faqLocation }) : t('faqLocationUnavailable'),
+            };
+          case 'هل تقبلون التأمين؟':
+            return { question: t('faqInsuranceQuestion'), answer: item.answer };
+          default:
+            return item;
+        }
+      })
+    : faqItems;
 
   const jsonLd = buildSpaceJsonLd(space, reviews);
   const schemaScript = (
@@ -266,7 +327,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
     <section id="faq" dir={locale === 'en' ? 'ltr' : 'rtl'} className="mx-auto my-8 w-full max-w-5xl px-4 sm:px-6">
       <h2 className="mb-4 text-2xl font-bold text-slate-900">{t('faqTitle', { name: space.name })}</h2>
       <div className="space-y-3">
-        {faqItems.map((item) => (
+        {visibleFaqItems.map((item) => (
           <details key={item.question} className="rounded-xl border border-slate-200 bg-white p-4">
             <summary className="cursor-pointer font-semibold text-slate-900">{item.question}</summary>
             <p className="mt-3 whitespace-pre-line leading-7 text-slate-700">{item.answer}</p>
@@ -284,7 +345,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
           <ImagingPublicSpace space={publicSpace} servicesCard={servicesCard} />
           {reviewsSection}
           {faqSection}
-          <InstallPWA variant="floating" appName={space.name} />
+          <InstallPWA variant="floating" appName={localizedClinicAppName} />
         </>
       );
     case 'dental_lab':
@@ -294,7 +355,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
           <DentalLabPublicSpace space={publicSpace} servicesCard={servicesCard} />
           {reviewsSection}
           {faqSection}
-          <InstallPWA variant="floating" appName={space.name} />
+          <InstallPWA variant="floating" appName={localizedClinicAppName} />
         </>
       );
     default:
@@ -304,7 +365,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
           <ClinicPublicSpace space={publicSpace} servicesCard={servicesCard} />
           {reviewsSection}
           {faqSection}
-          <InstallPWA variant="floating" appName={space.name} />
+          <InstallPWA variant="floating" appName={localizedClinicAppName} />
         </>
       );
   }

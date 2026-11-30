@@ -17,10 +17,12 @@ import { useCallback, useEffect, useState } from 'react';
 import type { LightboxMedia } from './PublicGalleryLightbox';
 import ClickToPlayVideo, { VideoPoster } from './ClickToPlayVideo';
 import { publicGalleryImageSrc, publicGalleryImageSrcSet } from '@/lib/media/publicGalleryImages';
+import { useTranslations } from 'next-intl';
 
 const SWIPE_THRESHOLD = 60;
 
 export default function ImageCarousel({ media, className }: { media: LightboxMedia[]; className?: string }) {
+  const t = useTranslations('publicPage');
   const [[index, direction], setState] = useState<[number, number]>([0, 0]);
   const [lightbox, setLightbox] = useState(false);
   const count = media.length;
@@ -56,23 +58,25 @@ export default function ImageCarousel({ media, className }: { media: LightboxMed
     exit: (d: number) => ({ opacity: 0, scale: 0.94, x: d > 0 ? -60 : 60 }),
   };
 
+  const localizeMediaText = (value: string | null | undefined) =>
+    value === 'صورة مقدم الخدمة' ? t('providerPhoto') : value;
   const renderMedia = (item: LightboxMedia, rounded: string, playable = false) =>
     item.media_type === 'video' ? (
       playable ? (
-        <ClickToPlayVideo src={item.public_url} title={item.title ?? undefined} className={`${rounded} max-h-[80vh] w-auto`} />
+        <ClickToPlayVideo src={item.public_url} title={localizeMediaText(item.title) ?? undefined} className={`${rounded} max-h-[80vh] w-auto`} />
       ) : (
-        <VideoPoster title={item.title ?? undefined} className={`${rounded} h-full w-full`} />
+        <VideoPoster title={localizeMediaText(item.title) ?? undefined} className={`${rounded} h-full w-full`} />
       )
     ) : playable ? (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={item.public_url} alt={item.alt_text || item.title || 'صورة من المعرض'} loading="lazy" className={`${rounded} h-full w-full bg-slate-100 object-contain`} />
+      <img src={item.public_url} alt={localizeMediaText(item.alt_text) || localizeMediaText(item.title) || t('galleryImageAlt')} loading="lazy" className={`${rounded} h-full w-full bg-slate-100 object-contain`} />
     ) : (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={publicGalleryImageSrc(item.public_url, 800)}
         srcSet={publicGalleryImageSrcSet(item.public_url)}
         sizes="(max-width: 768px) 92vw, 768px"
-        alt={item.alt_text || item.title || 'صورة من المعرض'}
+        alt={localizeMediaText(item.alt_text) || localizeMediaText(item.title) || t('galleryImageAlt')}
         loading="lazy"
         onError={(event) => {
           event.currentTarget.removeAttribute('srcset');
@@ -109,22 +113,22 @@ export default function ImageCarousel({ media, className }: { media: LightboxMed
               {renderMedia(current, 'rounded-3xl')}
               {current.title && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4">
-                  <p className="text-sm font-semibold text-white">{current.title}</p>
+                  <p className="text-sm font-semibold text-white">{localizeMediaText(current.title)}</p>
                 </div>
               )}
             </motion.div>
           </AnimatePresence>
           {count > 1 && (
             <>
-              <button type="button" aria-label="السابق" onClick={(e) => { e.stopPropagation(); paginate(-1); }} className="absolute right-3 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-2xl text-slate-700 shadow-md transition hover:scale-110 hover:bg-white">›</button>
-              <button type="button" aria-label="التالي" onClick={(e) => { e.stopPropagation(); paginate(1); }} className="absolute left-3 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-2xl text-slate-700 shadow-md transition hover:scale-110 hover:bg-white">‹</button>
+              <button type="button" aria-label={t('previous')} onClick={(e) => { e.stopPropagation(); paginate(-1); }} className="absolute right-3 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-2xl text-slate-700 shadow-md transition hover:scale-110 hover:bg-white">›</button>
+              <button type="button" aria-label={t('next')} onClick={(e) => { e.stopPropagation(); paginate(1); }} className="absolute left-3 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-2xl text-slate-700 shadow-md transition hover:scale-110 hover:bg-white">‹</button>
             </>
           )}
         </div>
         {count > 1 && (
           <div className="mt-4 flex items-center justify-center gap-2" dir="ltr">
             {media.map((item, i) => (
-              <button key={item.id || i} type="button" aria-label={`الصورة ${i + 1}`} aria-current={i === index} onClick={() => goTo(i)} className={`h-2.5 rounded-full transition-all ${i === index ? 'w-6 bg-blue-600' : 'w-2.5 bg-slate-300 hover:bg-slate-400'}`} />
+              <button key={item.id || i} type="button" aria-label={t('imageNumber', { number: i + 1 })} aria-current={i === index} onClick={() => goTo(i)} className={`h-2.5 rounded-full transition-all ${i === index ? 'w-6 bg-blue-600' : 'w-2.5 bg-slate-300 hover:bg-slate-400'}`} />
             ))}
           </div>
         )}
@@ -144,12 +148,12 @@ export default function ImageCarousel({ media, className }: { media: LightboxMed
           >
             <div className="flex items-center justify-between px-5 py-4 text-white">
               <span className="text-sm font-medium">{index + 1} / {count}</span>
-              <button type="button" aria-label="إغلاق" onClick={() => setLightbox(false)} className="grid h-10 w-10 place-items-center rounded-full bg-white/15 text-2xl leading-none transition hover:bg-white/25">×</button>
+              <button type="button" aria-label={t('close')} onClick={() => setLightbox(false)} className="grid h-10 w-10 place-items-center rounded-full bg-white/15 text-2xl leading-none transition hover:bg-white/25">×</button>
             </div>
 
             <div className="relative flex flex-1 items-center justify-center overflow-hidden px-4">
               {count > 1 && (
-                <button type="button" aria-label="السابق" onClick={() => paginate(-1)} className="absolute right-4 z-10 grid h-12 w-12 place-items-center rounded-full bg-white/15 text-3xl text-white transition hover:scale-110 hover:bg-white/25">›</button>
+                <button type="button" aria-label={t('previous')} onClick={() => paginate(-1)} className="absolute right-4 z-10 grid h-12 w-12 place-items-center rounded-full bg-white/15 text-3xl text-white transition hover:scale-110 hover:bg-white/25">›</button>
               )}
               <AnimatePresence initial={false} custom={direction} mode="wait">
                 <motion.div
@@ -172,14 +176,14 @@ export default function ImageCarousel({ media, className }: { media: LightboxMed
                 </motion.div>
               </AnimatePresence>
               {count > 1 && (
-                <button type="button" aria-label="التالي" onClick={() => paginate(1)} className="absolute left-4 z-10 grid h-12 w-12 place-items-center rounded-full bg-white/15 text-3xl text-white transition hover:scale-110 hover:bg-white/25">‹</button>
+                <button type="button" aria-label={t('next')} onClick={() => paginate(1)} className="absolute left-4 z-10 grid h-12 w-12 place-items-center rounded-full bg-white/15 text-3xl text-white transition hover:scale-110 hover:bg-white/25">‹</button>
               )}
             </div>
 
             {count > 1 && (
               <div className="flex gap-2 overflow-x-auto px-5 py-4 scrollbar-hide" dir="ltr">
                 {media.map((item, i) => (
-                  <button key={`thumb-${item.id || i}`} type="button" aria-label={`الصورة ${i + 1}`} onClick={() => goTo(i)} className={`h-16 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition ${i === index ? 'border-blue-500' : 'border-transparent opacity-60 hover:opacity-100'}`}>
+                  <button key={`thumb-${item.id || i}`} type="button" aria-label={t('imageNumber', { number: i + 1 })} onClick={() => goTo(i)} className={`h-16 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition ${i === index ? 'border-blue-500' : 'border-transparent opacity-60 hover:opacity-100'}`}>
                     {item.media_type === 'video' ? (
                       <span className="grid h-full w-full place-items-center bg-slate-800 text-2xl">▶</span>
                     ) : (

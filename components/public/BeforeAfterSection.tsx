@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { publicGalleryImageSrc, publicGalleryImageSrcSet } from '@/lib/media/publicGalleryImages';
+import { useTranslations } from 'next-intl';
 
 export type BeforeAfterItem = {
   id: string;
@@ -11,19 +12,20 @@ export type BeforeAfterItem = {
 };
 
 export default function BeforeAfterSection({ items }: { items: BeforeAfterItem[] }) {
+  const t = useTranslations('publicPage');
   // Temporary frontend-only demo data for preview when clinic records are empty.
   const safeItems = items.length
     ? items
     : [
         {
           id: 'demo-before-after-1',
-          title: 'حالة علاجية تحسّنت بشكل واضح',
+          title: t('sampleBeforeAfterOne'),
           before_url: 'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=900&q=80',
           after_url: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=900&q=80',
         },
         {
           id: 'demo-before-after-2',
-          title: 'نتيجة تجميلية أكثر توازنًا',
+          title: t('sampleBeforeAfterTwo'),
           before_url: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=900&q=80',
           after_url: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=900&q=80',
         },
@@ -32,8 +34,8 @@ export default function BeforeAfterSection({ items }: { items: BeforeAfterItem[]
   return (
     <section className="mx-auto w-full max-w-7xl px-4 pt-12">
       <div className="mb-6 text-center">
-        <h2 className="text-2xl font-black text-slate-800 sm:text-3xl">قبل وبعد</h2>
-        <p className="mt-2 text-sm text-slate-500">اسحب المقارنة لترى النتائج الحقيقية في لمحة واحدة.</p>
+        <h2 className="text-2xl font-black text-slate-800 sm:text-3xl">{t('beforeAfterTitle')}</h2>
+        <p className="mt-2 text-sm text-slate-500">{t('beforeAfterDescription')}</p>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -47,6 +49,7 @@ export default function BeforeAfterSection({ items }: { items: BeforeAfterItem[]
 
 function ComparisonCard({ item }: { item: BeforeAfterItem }) {
   const [value, setValue] = useState(56);
+  const t = useTranslations('publicPage');
 
   return (
     <div className="group overflow-hidden rounded-[28px] border border-slate-200 bg-white p-3 shadow-[0_20px_60px_rgba(15,23,42,0.08)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_30px_80px_rgba(8,145,178,0.18)]">
@@ -56,7 +59,7 @@ function ComparisonCard({ item }: { item: BeforeAfterItem }) {
             src={publicGalleryImageSrc(item.before_url, 800)}
             srcSet={publicGalleryImageSrcSet(item.before_url)}
             sizes="(max-width: 768px) 100vw, 50vw"
-            alt={`${item.title ?? 'قبل'} — قبل`}
+            alt={`${item.title ?? t('before')} — ${t('before')}`}
             loading="lazy"
             onError={(event) => {
               event.currentTarget.removeAttribute('srcset');
@@ -72,7 +75,7 @@ function ComparisonCard({ item }: { item: BeforeAfterItem }) {
               src={publicGalleryImageSrc(item.after_url, 800)}
               srcSet={publicGalleryImageSrcSet(item.after_url)}
               sizes="(max-width: 768px) 100vw, 50vw"
-              alt={`${item.title ?? 'بعد'} — بعد`}
+              alt={`${item.title ?? t('after')} — ${t('after')}`}
               loading="lazy"
               onError={(event) => {
                 event.currentTarget.removeAttribute('srcset');
@@ -96,13 +99,13 @@ function ComparisonCard({ item }: { item: BeforeAfterItem }) {
           </div>
 
           <div className="absolute inset-x-0 top-0 flex items-center justify-between p-3">
-            <span className="rounded-full bg-slate-900/70 px-2.5 py-1 text-[10px] font-bold text-white">قبل</span>
-            <span className="rounded-full bg-cyan-500/90 px-2.5 py-1 text-[10px] font-bold text-white">بعد</span>
+          <span className="rounded-full bg-slate-900/70 px-2.5 py-1 text-[10px] font-bold text-white">{t('before')}</span>
+          <span className="rounded-full bg-cyan-500/90 px-2.5 py-1 text-[10px] font-bold text-white">{t('after')}</span>
           </div>
         </div>
 
         <input
-          aria-label={`قيمة المقارنة لـ ${item.title ?? 'الحالة'}`}
+          aria-label={t('comparisonValue', { title: item.title ?? t('comparisonCase') })}
           type="range"
           min={0}
           max={100}
@@ -115,7 +118,7 @@ function ComparisonCard({ item }: { item: BeforeAfterItem }) {
       {item.title && (
         <div className="mt-4 flex items-center justify-between px-1">
           <h3 className="text-base font-bold text-slate-800">{item.title}</h3>
-          <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">نتيجة حقيقية</span>
+          <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">{t('realResult')}</span>
         </div>
       )}
     </div>

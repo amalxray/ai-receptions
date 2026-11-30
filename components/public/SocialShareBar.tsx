@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { Facebook, Instagram, MessageCircle, Share2, Twitter } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 
 const itemVariants = {
   hidden: { opacity: 0, y: 8, scale: 0.9 },
@@ -28,6 +29,7 @@ function Tooltip({ children }: { children: string }) {
 }
 
 export default function SocialShareBar() {
+  const t = useTranslations('publicPage');
   const getPageDetails = () => ({
     url: window.location.href,
     title: document.title,
@@ -54,7 +56,7 @@ export default function SocialShareBar() {
   return (
     <motion.div
       role="group"
-      aria-label="مشاركة صفحة المركز"
+      aria-label={t('shareGroup')}
       className="mx-auto mt-5 inline-flex items-center justify-center gap-2 rounded-full border border-slate-200/90 bg-white/75 p-2 shadow-lg shadow-slate-900/10 backdrop-blur-md"
       initial="hidden"
       animate="visible"
@@ -62,8 +64,8 @@ export default function SocialShareBar() {
     >
       <motion.button
         type="button"
-        aria-label="مشاركة"
-        title="مشاركة"
+        aria-label={t('share')}
+        title={t('share')}
         className={buttonClass}
         variants={itemVariants}
         whileHover={{ scale: 1.1 }}
@@ -71,12 +73,12 @@ export default function SocialShareBar() {
         onClick={() => void sharePage()}
       >
         <Share2 aria-hidden="true" className="h-9 w-9 text-cyan-700 transition-colors group-hover:text-cyan-800" />
-        <Tooltip>مشاركة</Tooltip>
+        <Tooltip>{t('share')}</Tooltip>
       </motion.button>
       <motion.button
         type="button"
-        aria-label="واتساب"
-        title="واتساب"
+        aria-label={t('whatsapp')}
+        title={t('whatsapp')}
         className={buttonClass}
         variants={itemVariants}
         whileHover={{ scale: 1.1 }}
@@ -87,12 +89,12 @@ export default function SocialShareBar() {
         }}
       >
         <MessageCircle aria-hidden="true" className="h-9 w-9 text-emerald-700 transition-colors group-hover:text-emerald-800" />
-        <Tooltip>واتساب</Tooltip>
+        <Tooltip>{t('whatsapp')}</Tooltip>
       </motion.button>
       <motion.button
         type="button"
-        aria-label="فيسبوك"
-        title="فيسبوك"
+        aria-label={t('facebook')}
+        title={t('facebook')}
         className={buttonClass}
         variants={itemVariants}
         whileHover={{ scale: 1.1 }}
@@ -103,21 +105,21 @@ export default function SocialShareBar() {
         }}
       >
         <Facebook aria-hidden="true" className="h-9 w-9 text-blue-700 transition-colors group-hover:text-blue-800" />
-        <Tooltip>فيسبوك</Tooltip>
+        <Tooltip>{t('facebook')}</Tooltip>
       </motion.button>
       <motion.a
         href="https://www.instagram.com/xrayamal"
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="إنستغرام"
-        title="إنستغرام"
+        aria-label={t('instagram')}
+        title={t('instagram')}
         className={buttonClass}
         variants={itemVariants}
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.95 }}
       >
         <Instagram aria-hidden="true" className="h-9 w-9 text-fuchsia-700 transition-colors group-hover:text-fuchsia-800" />
-        <Tooltip>إنستغرام</Tooltip>
+        <Tooltip>{t('instagram')}</Tooltip>
       </motion.a>
       <motion.button
         type="button"

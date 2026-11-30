@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 export type AchievementItem = {
   id: string;
@@ -12,14 +13,15 @@ export type AchievementItem = {
 };
 
 export default function AchievementsSection({ items }: { items: AchievementItem[] }) {
+  const t = useTranslations('publicPage');
   // Temporary frontend-only demo data for preview when clinic records are empty.
   const safeItems = items.length
     ? items
     : [
-        { id: 'demo-achievement-1', value: '2778', title: 'حالات تم إنهاؤها', icon: '✓', background_color: 'linear-gradient(135deg,#0f172a 0%,#0f766e 100%)', font_size: 'medium' },
-        { id: 'demo-achievement-2', value: '7622', title: 'مراجعات موثقة', icon: '❤', background_color: 'linear-gradient(135deg,#0f766e 0%,#14b8a6 100%)', font_size: 'medium' },
-        { id: 'demo-achievement-3', value: '10400', title: 'زيارة سنويًا', icon: '✦', background_color: 'linear-gradient(135deg,#164e63 0%,#0ea5e9 100%)', font_size: 'large' },
-        { id: 'demo-achievement-4', value: '98%', title: 'رضا المرضى', icon: '★', background_color: 'linear-gradient(135deg,#1d4ed8 0%,#22c55e 100%)', font_size: 'medium' },
+        { id: 'demo-achievement-1', value: '2778', title: t('demoAchievementDone'), icon: '✓', background_color: 'linear-gradient(135deg,#0f172a 0%,#0f766e 100%)', font_size: 'medium' },
+        { id: 'demo-achievement-2', value: '7622', title: t('demoAchievementReviews'), icon: '❤', background_color: 'linear-gradient(135deg,#0f766e 0%,#14b8a6 100%)', font_size: 'medium' },
+        { id: 'demo-achievement-3', value: '10400', title: t('demoAchievementVisits'), icon: '✦', background_color: 'linear-gradient(135deg,#164e63 0%,#0ea5e9 100%)', font_size: 'large' },
+        { id: 'demo-achievement-4', value: '98%', title: t('demoAchievementSatisfaction'), icon: '★', background_color: 'linear-gradient(135deg,#1d4ed8 0%,#22c55e 100%)', font_size: 'medium' },
       ];
 
   return (
@@ -28,8 +30,8 @@ export default function AchievementsSection({ items }: { items: AchievementItem[
         <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-700">
           Impact
         </span>
-        <h2 className="mt-3 text-2xl font-black text-slate-800 sm:text-3xl">إنجازاتنا</h2>
-        <p className="mt-2 text-sm text-slate-500">أرقام تعكس الثقة، الجودة، والنتائج المتكررة.</p>
+        <h2 className="mt-3 text-2xl font-black text-slate-800 sm:text-3xl">{t('achievementsTitle')}</h2>
+        <p className="mt-2 text-sm text-slate-500">{t('achievementsSubtitle')}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -42,6 +44,7 @@ export default function AchievementsSection({ items }: { items: AchievementItem[
 }
 
 function MetricCard({ item, delay }: { item: AchievementItem; delay: number }) {
+  const t = useTranslations('publicPage');
   const ref = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
   const [count, setCount] = useState(0);
@@ -98,7 +101,7 @@ function MetricCard({ item, delay }: { item: AchievementItem; delay: number }) {
           {item.icon ?? '✦'}
         </span>
         <span className="rounded-full border border-white/20 bg-white/5 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-white/70">
-          live
+          {t('live')}
         </span>
       </div>
 
@@ -106,7 +109,9 @@ function MetricCard({ item, delay }: { item: AchievementItem; delay: number }) {
         {displayValue}
       </div>
 
-      <p className="mt-2 text-sm font-semibold text-white/80">{item.title}</p>
+      <p className="mt-2 text-sm font-semibold text-white/80">
+        {item.title === 'اعدنا لهم ابتسامه مشرقه وجميله' ? t('achievementSmileResult') : item.title}
+      </p>
     </div>
   );
 }

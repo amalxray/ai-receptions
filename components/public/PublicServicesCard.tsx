@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react';
 import { ScanFace, Radiation, Bone, Stethoscope, Sparkles } from 'lucide-react';
 import BookIn30Button from '@/components/public/BookIn30Button';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 interface Service {
   id: string;
@@ -32,14 +32,27 @@ function iconFor(name: string) {
   return Sparkles;
 }
 
-function priceDisplay(s: Service): string {
+function priceDisplay(s: Service, locale: string, onRequest: string): string {
   if (s.price_min != null && s.price_max != null) return `${s.price_min}-${s.price_max} ₪`;
   if (s.price != null) return `${s.price} ₪`;
-  return 'حسب الطلب';
+  return locale === 'en' ? onRequest : 'حسب الطلب';
 }
 
 export default function PublicServicesCard({ clinicId, services, activityType, sectionKey = 'clinic_services', className, style }: Props) {
+  const locale = useLocale();
   const t = useTranslations('publicPage');
+  const displayServiceName = (name: string) => {
+    if (locale !== 'en') return name;
+    const knownServices: Record<string, string> = {
+      'تقويم اسنان': t('serviceOrthodontics'),
+      'تنظيف اسنان': t('serviceCleaning'),
+      'خلع جراحي': t('serviceExtraction'),
+      'زراعة اسنان': t('serviceImplant'),
+      'علاج عصب': t('serviceRootCanal'),
+      'فحص اسنان': t('serviceExam'),
+    };
+    return knownServices[name] ?? name;
+  };
   const title =
     activityType === 'imaging_center'
       ? t('imagingServices')
@@ -62,16 +75,18 @@ export default function PublicServicesCard({ clinicId, services, activityType, s
         {services.map((service, idx) => {
           const Icon = iconFor(service.name);
           const duration =
-            service.duration_minutes != null ? `${service.duration_minutes} دقيقة` : null;
+            service.duration_minutes != null
+              ? `${service.duration_minutes} ${locale === 'en' ? t('minutesShort') : 'دقيقة'}`
+              : null;
           return (
             <article
               key={idx}
               className="group rounded-2xl border border-white/10 bg-white/5 p-6 text-center transition-all duration-300 hover:border-cyan-400/50 hover:bg-cyan-500/5 hover:shadow-[0_0_30px_rgba(34,211,238,0.4)]"
             >
               <Icon className="mx-auto h-10 w-10 text-cyan-400 mb-3" />
-              <h3 className="text-lg font-bold text-white mb-1">{service.name}</h3>
+              <h3 className="text-lg font-bold text-white mb-1">{displayServiceName(service.name)}</h3>
               <p className="text-3xl font-black text-cyan-400 mb-1">
-                {priceDisplay(service)}
+                {priceDisplay(service, locale, t('priceOnRequest'))}
               </p>
               {duration && (
                 <p className="text-xs text-slate-400">{duration}</p>

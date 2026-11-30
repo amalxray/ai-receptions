@@ -7,6 +7,24 @@ export function shouldShowLanguageToggle(slug: string): boolean {
   return slug === 'hala-clinic';
 }
 
+export type LanguageToggleRuntime = {
+  protocol: string;
+  writeCookie: (cookie: string) => void;
+  reload: () => void;
+};
+
+/** Shared by the button's click handler and the unit interaction test. */
+export function handleLanguageToggleClick(
+  nextLocale: 'ar' | 'en',
+  runtime: LanguageToggleRuntime
+): void {
+  const secure = runtime.protocol === 'https:' ? '; Secure' : '';
+  runtime.writeCookie(
+    `NEXT_LOCALE=${nextLocale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
+  );
+  runtime.reload();
+}
+
 export default function LanguageToggle({ slug }: { slug: string }) {
   const locale = useLocale();
   const t = useTranslations('publicPage');
@@ -17,9 +35,13 @@ export default function LanguageToggle({ slug }: { slug: string }) {
   const label = `🌐 ${locale === 'en' ? t('switchToArabic') : t('switchToEnglish')}`;
 
   function switchLanguage() {
-    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `NEXT_LOCALE=${nextLocale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
-    window.location.reload();
+    handleLanguageToggleClick(nextLocale, {
+      protocol: window.location.protocol,
+      writeCookie: (cookie) => {
+        document.cookie = cookie;
+      },
+      reload: () => window.location.reload(),
+    });
   }
 
   return (
