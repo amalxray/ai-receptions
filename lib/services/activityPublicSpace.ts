@@ -211,7 +211,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
   if (!clinic) return null;
 
   const [profile, activityRow] = await Promise.all([
-    getPublicClinicProfile({ slug }),
+    getPublicClinicProfile({ slug }, clinic),
     supabaseAdmin
       .from('clinics')
       .select('activity_type, settings')

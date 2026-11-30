@@ -782,9 +782,6 @@ export function WorkingHoursBlock({ space }: { space: ActivityPublicSpace }) {
   }
   return (
     <div className="rounded-[28px] border border-white/70 bg-white/65 p-5 shadow-[0_18px_50px_rgba(15,23,42,0.07)] backdrop-blur-xl sm:p-6">
-      <div className="flex justify-center">
-        <HoursStatusBadge slug={space.slug} />
-      </div>
       <ul className="mt-5 grid gap-2 sm:grid-cols-2">
         {space.workingHours.map((hour) => (
           <li
