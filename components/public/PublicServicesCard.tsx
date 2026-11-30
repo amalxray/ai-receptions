@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react';
 import { ScanFace, Radiation, Bone, Stethoscope, Sparkles } from 'lucide-react';
 import BookIn30Button from '@/components/public/BookIn30Button';
+import { useTranslations } from 'next-intl';
 
 interface Service {
   id: string;
@@ -38,12 +39,13 @@ function priceDisplay(s: Service): string {
 }
 
 export default function PublicServicesCard({ clinicId, services, activityType, sectionKey = 'clinic_services', className, style }: Props) {
+  const t = useTranslations('publicPage');
   const title =
     activityType === 'imaging_center'
-      ? 'خدمات التصوير'
+      ? t('imagingServices')
       : activityType === 'dental_lab'
-        ? 'خدمات المختبر'
-        : 'خدماتنا';
+        ? t('labServices')
+        : t('services');
 
   return (
     <section
@@ -55,7 +57,7 @@ export default function PublicServicesCard({ clinicId, services, activityType, s
         {title}
       </h2>
       {services.length === 0 ? (
-        <p className="text-center text-sm text-slate-300">لا توجد خدمات منشورة بعد.</p>
+        <p className="text-center text-sm text-slate-300">{t('noServices')}</p>
       ) : <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {services.map((service, idx) => {
           const Icon = iconFor(service.name);
@@ -88,7 +90,7 @@ export default function PublicServicesCard({ clinicId, services, activityType, s
                   }))}
                   className="rounded-xl border border-cyan-300/40 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-300/10"
                 >
-                  اسأل الاستقبال
+                  {t('askReception')}
                 </button>
               </div>
             </article>

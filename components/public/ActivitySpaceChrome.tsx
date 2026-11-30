@@ -21,6 +21,8 @@ import BeforeAfterSection from '@/components/public/BeforeAfterSection';
 import AchievementsSection from '@/components/public/AchievementsSection';
 import { publicGalleryImageSrc, publicGalleryImageSrcSet } from '@/lib/media/publicGalleryImages';
 import ClinicArticleCard from '@/components/public/ClinicArticleCard';
+import { useLocale, useTranslations } from 'next-intl';
+import LanguageToggle, { shouldShowLanguageToggle } from '@/components/public/LanguageToggle';
 
 // Map loads only on the client (CDN Leaflet) — never during SSR.
 const PublicLocationMap = dynamic(() => import('@/components/public/PublicLocationMap'), {
@@ -72,14 +74,14 @@ function publicChildSectionKey(node: ReactNode): string {
     return 'clinic_services';
   }
   const text = getElementText(node);
-  if (/عروض وإعلانات/.test(text)) return 'offers';
-  if (/الأطباء|مقدمو الخدمة/.test(text)) return 'providers';
-  if (/ساعات العمل/.test(text)) return 'hours';
-  if (/مكان العمل والتواصل|معلومات المركز|معلومات المختبر/.test(text)) return 'contact';
-  if (/جاهز للخطوة التالية/.test(text)) return 'bookingCta';
-  if (/الخدمات|خدمات التصوير|خدمات المختبر/.test(text)) return 'services';
-  if (/قبل وبعد/.test(text)) return 'beforeAfter';
-  if (/التعاون|مشغول في العمل/.test(text)) return 'about';
+  if (/عروض وإعلانات|Offers and announcements/.test(text)) return 'offers';
+  if (/الأطباء|مقدمو الخدمة|Doctors/.test(text)) return 'providers';
+  if (/ساعات العمل|Working hours/.test(text)) return 'hours';
+  if (/مكان العمل والتواصل|معلومات المركز|معلومات المختبر|Location and contact/.test(text)) return 'contact';
+  if (/جاهز للخطوة التالية|Ready for the next step/.test(text)) return 'bookingCta';
+  if (/الخدمات|خدمات التصوير|خدمات المختبر|Our services|Imaging services|Laboratory services/.test(text)) return 'services';
+  if (/قبل وبعد|Before and after/.test(text)) return 'beforeAfter';
+  if (/التعاون|مشغول في العمل|Work with us/.test(text)) return 'about';
   return 'services';
 }
 
@@ -299,6 +301,15 @@ export function ActivitySpaceChrome({
   headline: string;
   children: React.ReactNode;
 }) {
+  const locale = useLocale();
+  const t = useTranslations('publicPage');
+  const activityTypeLabel = locale === 'en'
+    ? space.activityType === 'imaging_center'
+      ? t('imagingCenterType')
+      : space.activityType === 'dental_lab'
+        ? t('dentalLabType')
+        : t('dentalClinicType')
+    : ACTIVITY_TYPE_LABELS_AR[space.activityType];
   const displayName = displayPublicClinicName(space.name, space.activityType);
   const locationBits = [space.city, space.area].filter(Boolean) as string[];
   const hasAddress = Boolean(space.address);
@@ -393,7 +404,7 @@ export function ActivitySpaceChrome({
   }, []);
 
   return (
-    <div dir="rtl" className={`public-clinic-page min-h-screen${bodyScale}`} style={{ backgroundColor: '#f8fafc', color: themeTextColor }} >
+    <div dir={locale === 'en' ? 'ltr' : 'rtl'} className={`public-clinic-page min-h-screen${bodyScale}`} style={{ backgroundColor: '#f8fafc', color: themeTextColor }} >
       {/* Floating wellness blobs + bubbles (calm, reduced-motion safe) */}
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -top-32 right-[-5%] h-[28rem] w-[28rem] rounded-full bg-brand-cyan/15 blur-3xl animate-float-slow" />
@@ -411,7 +422,7 @@ export function ActivitySpaceChrome({
             className="mt-3 inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/80 px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-lg shadow-slate-900/5 backdrop-blur transition hover:-translate-y-0.5 hover:border-brand-cyan/60 hover:text-brand-cyan"
             style={{ color: linkColor }}
           >
-            لوحة التحكم / دخول المالك
+            {t('ownerLogin')}
           </a>
         </div>
       )}
@@ -480,13 +491,14 @@ export function ActivitySpaceChrome({
         <section className="border-b border-slate-200/70 bg-white" style={{ order: sectionPosition('hero') }}>
           <div className="mx-auto max-w-5xl px-4 py-12 text-center sm:py-16">
             <StaggerReveal>
-              <div className="mb-6 flex justify-center">
+              <div className="mb-6 flex items-center justify-center gap-4">
                 <BrandLogo space={space} />
+                {shouldShowLanguageToggle(space.slug) && <LanguageToggle slug={space.slug} />}
               </div>
             </StaggerReveal>
             <StaggerReveal delay={80}>
               <p className="mx-auto mb-3 inline-block rounded-full border border-brand-cyan/30 bg-brand-cyan/10 px-4 py-1 text-xs font-semibold uppercase tracking-widest text-brand-cyan">
-                {ACTIVITY_TYPE_LABELS_AR[space.activityType]}
+                {activityTypeLabel}
               </p>
             </StaggerReveal>
             <StaggerReveal delay={140}>
@@ -518,12 +530,12 @@ export function ActivitySpaceChrome({
                     <motion.button
                       type="button"
                       disabled
-                      title="الحجز غير متاح حالياً"
+                      title={t('bookingUnavailable')}
                       aria-disabled="true"
                       className="inline-flex cursor-not-allowed items-center justify-center gap-3 rounded-2xl bg-gradient-to-l from-cyan-500 via-emerald-400 to-cyan-500 px-8 py-4 text-lg font-black text-slate-950 opacity-60 shadow-[0_0_30px_rgba(34,211,238,0.5)]"
                     >
                       <CalendarCheck className="h-5 w-5" aria-hidden="true" />
-                      الحجز غير متاح حالياً
+                      {t('bookingUnavailable')}
                     </motion.button>
                   ) : (
                     <motion.a
@@ -541,7 +553,7 @@ export function ActivitySpaceChrome({
                       className="inline-flex items-center justify-center gap-3 rounded-2xl bg-gradient-to-l from-cyan-500 via-emerald-400 to-cyan-500 px-8 py-4 text-lg font-black text-slate-950 shadow-[0_0_30px_rgba(34,211,238,0.5)] transition-transform hover:scale-105 hover:shadow-[0_0_50px_rgba(34,211,238,0.9)]"
                     >
                       <CalendarCheck className="h-5 w-5" aria-hidden="true" />
-                      احجز الآن ⚡
+                      {t('bookNow')} ⚡
                     </motion.a>
                   )
                 )}
@@ -550,17 +562,17 @@ export function ActivitySpaceChrome({
                     type="button"
                     onClick={openChat}
                     disabled={subscriptionExpired}
-                    title={subscriptionExpired ? 'المحادثة غير متاحة حالياً' : undefined}
+                    title={subscriptionExpired ? t('chatUnavailable') : undefined}
                     className="inline-flex items-center justify-center rounded-full border border-cyan-300 bg-white/70 px-8 py-3.5 text-base font-semibold text-slate-700 backdrop-blur transition hover:-translate-y-0.5 hover:border-brand-cyan hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {subscriptionExpired ? 'المحادثة غير متاحة حالياً' : '💬 تحدث مع مساعد العيادة'}
+                    {subscriptionExpired ? t('chatUnavailable') : `💬 ${t('talkToAssistant')}`}
                   </button>
                 )}
               </div>
             </StaggerReveal>
             <StaggerReveal delay={380}>
               <p className="mt-4 text-xs text-slate-500">
-                أتحدث مباشرة مع نظام {displayName} — بدون وسيط، على مدار الساعة.
+                {t('directAssistant')} {displayName} — {t('availableAroundClock')}
               </p>
             </StaggerReveal>
             <StaggerReveal delay={440}>
@@ -575,8 +587,8 @@ export function ActivitySpaceChrome({
             {galleryImages.length > 0 && (
               <section className="py-8 bg-slate-50/50">
                 <div className="mx-auto max-w-7xl px-4 mb-6 text-center">
-                  <h2 className="text-xl font-bold text-slate-800">معرض الصور</h2>
-                  <p className="mt-1 text-sm text-slate-500">لمحات من بيئة المركز وأجهزتنا الحديثة</p>
+                  <h2 className="text-xl font-bold text-slate-800">{t('photoGallery')}</h2>
+                  <p className="mt-1 text-sm text-slate-500">{t('galleryIntro')}</p>
                 </div>
 
                 <ImageCarousel media={galleryImages} />
@@ -700,7 +712,7 @@ export function ActivitySpaceChrome({
             combined with their average and rating distribution below the page. */}
         {on('articles') && space.articles.length > 0 && (
           <section id="articles" className="mx-auto w-full max-w-7xl scroll-mt-8 px-4 pb-14" style={{ order: sectionPosition('articles') }}>
-            <h2 className="mb-6 text-center text-xl font-bold text-slate-800">مقالات ومنشورات</h2>
+            <h2 className="mb-6 text-center text-xl font-bold text-slate-800">{t('articles')}</h2>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {space.articles.map((art) => (
                 <ClinicArticleCard
@@ -722,9 +734,9 @@ export function ActivitySpaceChrome({
         )}
 
         <footer className="mt-6 border-t border-slate-200 py-10 text-center text-xs text-slate-500" style={{ order: space.sectionOrder.length + 1 }}>
-          © AI-Receptions · مساحة {ACTIVITY_TYPE_LABELS_AR[space.activityType]} ·{' '}
+          © AI-Receptions · {t('publicSpace')} {activityTypeLabel} ·{' '}
           <a href="/" className="text-brand-cyan/80 hover:text-brand-cyan hover:underline">
-            منصة الاستقبال الذكي
+            {t('platformName')}
           </a>
         </footer>
       </main>
@@ -736,10 +748,12 @@ export function ActivitySpaceChrome({
 }
 
 export function WorkingHoursBlock({ space }: { space: ActivityPublicSpace }) {
+  const locale = useLocale();
+  const t = useTranslations('publicPage');
   if (space.workingHours.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-500">
-        لم تُحدّث ساعات العمل بعد.
+        {t('hoursNotUpdated')}
       </p>
     );
   }
@@ -754,7 +768,7 @@ export function WorkingHoursBlock({ space }: { space: ActivityPublicSpace }) {
             key={hour.weekday}
             className="public-card flex items-center justify-between rounded-2xl border border-white/80 bg-white/75 px-4 py-3 text-sm shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-200 hover:shadow-[0_10px_25px_rgba(6,182,212,0.12)]"
           >
-            <span className="font-semibold text-slate-700">{WEEKDAY_NAMES_AR[hour.weekday] ?? WEEKDAY_NAMES_EN[hour.weekday] ?? '—'}</span>
+            <span className="font-semibold text-slate-700">{(locale === 'en' ? WEEKDAY_NAMES_EN : WEEKDAY_NAMES_AR)[hour.weekday] ?? '—'}</span>
             <span className="text-slate-500" dir="ltr">
               {formatTime(hour.start_time)} — {formatTime(hour.end_time)}
             </span>
@@ -766,6 +780,7 @@ export function WorkingHoursBlock({ space }: { space: ActivityPublicSpace }) {
 }
 
 export function ContactBlock({ space }: { space: ActivityPublicSpace }) {
+  const t = useTranslations('publicPage');
   const whatsappHref = buildPublicWhatsAppHref(space.socialLinks?.whatsapp);
   const mapsUrl = clinicMapsUrl({
     name: space.name,
@@ -805,25 +820,25 @@ export function ContactBlock({ space }: { space: ActivityPublicSpace }) {
             rel="noopener noreferrer"
             className="mt-2 inline-block text-sm font-semibold text-brand-cyan hover:text-brand-cyan/80"
           >
-            🗺️ افتح في Google Maps
+            🗺️ {t('openGoogleMaps')}
           </a>
         </div>
       )}
       {!(typeof space.latitude === 'number' && typeof space.longitude === 'number') && mapsUrl && (
         <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm font-semibold text-brand-cyan hover:text-brand-cyan/80">
-          🗺️ افتح في Google Maps
+          🗺️ {t('openGoogleMaps')}
         </a>
       )}
       {Object.entries(space.socialLinks ?? {}).filter(([, v]) => Boolean(v)).length > 0 && (
         <div className="mt-5 flex flex-wrap gap-3">
           {space.socialLinks?.email && (
-            <a href={`mailto:${space.socialLinks.email}`} aria-label="البريد الإلكتروني" title={space.socialLinks.email} className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 transition-all duration-300 hover:-translate-y-1 hover:border-rose-200 hover:text-rose-600 hover:shadow-[0_0_22px_rgba(244,63,94,0.2)]" dir="ltr">
-              <span className="grid h-10 w-10 place-items-center rounded-full bg-rose-50 text-xl transition group-hover:bg-rose-500 group-hover:text-white">✉</span><span className="max-w-40 truncate">البريد الإلكتروني</span>
+            <a href={`mailto:${space.socialLinks.email}`} aria-label={t('email')} title={space.socialLinks.email} className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 transition-all duration-300 hover:-translate-y-1 hover:border-rose-200 hover:text-rose-600 hover:shadow-[0_0_22px_rgba(244,63,94,0.2)]" dir="ltr">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-rose-50 text-xl transition group-hover:bg-rose-500 group-hover:text-white">✉</span><span className="max-w-40 truncate">{t('email')}</span>
             </a>
           )}
           {space.socialLinks?.website && (
-            <a href={space.socialLinks.website} target="_blank" rel="noopener noreferrer" aria-label="موقعنا على خرائط جوجل" className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 transition-all duration-300 hover:-translate-y-1 hover:border-cyan-200 hover:text-cyan-700 hover:shadow-[0_0_22px_rgba(6,182,212,0.2)]" dir="ltr">
-              <span className="grid h-10 w-10 place-items-center rounded-full bg-cyan-50 text-xl transition group-hover:bg-cyan-600 group-hover:text-white">🌐</span><span>موقعنا على خرائط جوجل</span>
+            <a href={space.socialLinks.website} target="_blank" rel="noopener noreferrer" aria-label={t('googleMapsLabel')} className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 transition-all duration-300 hover:-translate-y-1 hover:border-cyan-200 hover:text-cyan-700 hover:shadow-[0_0_22px_rgba(6,182,212,0.2)]" dir="ltr">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-cyan-50 text-xl transition group-hover:bg-cyan-600 group-hover:text-white">🌐</span><span>{t('googleMapsLabel')}</span>
             </a>
           )}
           {space.socialLinks?.facebook && (

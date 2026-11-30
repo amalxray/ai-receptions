@@ -10,6 +10,7 @@ import { formatArabicDate, monthKey, startOfDay, toISODate } from '@/lib/booking
 import ReviewPromptModal from '@/components/public/ReviewPromptModal';
 import BookingConfirmationCard from '@/components/public/BookingConfirmationCard';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
+import { useLocale, useTranslations } from 'next-intl';
 
 type Service = { id: string; name: string; description: string | null; duration_minutes: number; price: number | null };
 type Provider = { id: string; name: string; title: string | null };
@@ -36,6 +37,8 @@ type ClinicResolution =
   | { status: 'not-found'; clinic: null };
 
 function BookingForm() {
+  const locale = useLocale();
+  const t = useTranslations('booking');
   const searchParams = useSearchParams();
   const clinicIdParam = searchParams.get('clinic_id') || undefined;
   const slugParam = searchParams.get('slug') || undefined;
@@ -111,7 +114,7 @@ function BookingForm() {
   useEffect(() => {
     if (!clinicId || !actionParam || !appointmentIdParam || !tokenParam) return;
     if (actionParam !== 'confirm' && actionParam !== 'cancel') {
-      setDeepLinkState({ status: 'error', message: 'إجراء غير صالح' });
+      setDeepLinkState({ status: 'error', message: t('invalidAction') });
       return;
     }
     if (deepLinkState.status !== 'idle') return;
@@ -130,16 +133,16 @@ function BookingForm() {
     })
       .then(async (res) => {
         const body = await res.json();
-        if (!res.ok) throw new Error(body.error || 'فشل العملية');
+        if (!res.ok) throw new Error(body.error || t('operationFailed'));
         setDeepLinkState({
           status: 'done',
-          message: actionParam === 'confirm' ? 'تم تأكيد الحجز بنجاح' : 'تم إلغاء الحجز',
+          message: actionParam === 'confirm' ? t('confirmedSuccess') : t('cancelledSuccess'),
         });
       })
       .catch((err) => {
         setDeepLinkState({
           status: 'error',
-          message: err instanceof Error ? err.message : 'حدث خطأ أثناء العملية',
+          message: err instanceof Error ? err.message : t('operationError'),
         });
       });
   }, [clinicId, actionParam, appointmentIdParam, tokenParam, deepLinkState.status]);
@@ -159,7 +162,7 @@ function BookingForm() {
         if (!cancelled) setServices(body.data.services || []);
       })
       .catch(() => {
-        if (!cancelled) setError('تعذر تحميل الخدمات. يرجى المحاولة لاحقًا.');
+        if (!cancelled) setError(t('servicesLoadError'));
       })
       .finally(() => {
         if (!cancelled) setLoading(null);
@@ -185,7 +188,7 @@ function BookingForm() {
         if (!cancelled) setProviders(body.data.providers || []);
       })
       .catch(() => {
-        if (!cancelled) setError('تعذر تحميل الأطباء المتاحين.');
+        if (!cancelled) setError(t('providersLoadError'));
       })
       .finally(() => {
         if (!cancelled) setLoading(null);
@@ -215,7 +218,7 @@ function BookingForm() {
         setEmptyDate(nextSlots.length === 0 ? selectedDate : '');
       })
       .catch(() => {
-        if (!cancelled) setError('تعذر تحميل المواعيد المتاحة.');
+        if (!cancelled) setError(t('slotsLoadError'));
       })
       .finally(() => {
         if (!cancelled) setLoading(null);
@@ -352,7 +355,22 @@ function BookingForm() {
   // Shared 12-hour Arabic formatter (single source of truth — lib/time/format).
   // Slot instants carry clinic-local wall clock, so the UTC HH:MM slice IS the
   // clinic time (same convention the old local implementation used).
-  const formatTime = (iso: string) => format12h(new Date(iso).toISOString().slice(11, 16));
+  const formatTime = (iso: string) => {
+    const time = new Date(iso).toISOString().slice(11, 16);
+    if (locale !== 'en') return format12h(time);
+    const [hours, minutes] = time.split(':').map(Number);
+    return new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(2000, 0, 1, hours, minutes)));
+  };
+  const formatDate = (iso: string) => {
+    if (!iso) return iso;
+    if (locale !== 'en') return formatArabicDate(iso) || iso;
+    const date = new Date(`${iso}T12:00:00`);
+    return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat('en-US', { dateStyle: 'full' }).format(date);
+  };
 
   /** Wire format (24h HH:MM) for the booking API — display stays 12h above. */
   const formatTimeApi = (iso: string) => {
@@ -361,9 +379,9 @@ function BookingForm() {
   };
 
   const validatePatient = () => {
-    if (!patientInfo.name.trim()) return 'يرجى إدخال الاسم الكامل';
-    if (patientInfo.phone.trim().length < 7) return 'يرجى إدخال رقم هاتف صحيح';
-    if (patientInfo.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patientInfo.email)) return 'يرجى إدخال بريد إلكتروني صحيح';
+    if (!patientInfo.name.trim()) return t('nameRequired');
+    if (patientInfo.phone.trim().length < 7) return t('validPhoneRequired');
+    if (patientInfo.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patientInfo.email)) return t('validEmailRequired');
     return null;
   };
 
@@ -395,7 +413,7 @@ function BookingForm() {
       const body = await res.json();
       if (!res.ok) {
         if (res.status === 409) {
-          setError('هذا الموعد لم يعد متاحًا. يرجى اختيار موعد آخر.');
+          setError(t('slotNoLongerAvailable'));
           // Reload slots
           fetch(`/api/booking/availability?clinic_id=${encodeURIComponent(clinicId)}&provider_id=${encodeURIComponent(selectedProvider!.id)}&date=${encodeURIComponent(selectedDate)}&service_id=${encodeURIComponent(selectedService!.id)}`)
             .then((r) => r.json())
@@ -405,7 +423,7 @@ function BookingForm() {
           syncBookingUrl({ time: null, step: 'time' });
           return;
         }
-        throw new Error(body.error || 'فشل الحجز');
+        throw new Error(body.error || t('bookingFailed'));
       }
       setBookingResult({
         appointment_id: body.data.appointment_id,
@@ -420,7 +438,7 @@ function BookingForm() {
       setStep('success');
       setShowReviewModal(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'حدث خطأ أثناء الحجز. يرجى المحاولة لاحقًا.');
+      setError(err instanceof Error ? err.message : t('bookingError'));
     } finally {
       setLoading(null);
     }
@@ -442,11 +460,11 @@ function BookingForm() {
         }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error || 'فشل تأكيد الحجز');
+      if (!res.ok) throw new Error(body.error || t('confirmFailed'));
       setBookingResult((prev) => prev ? { ...prev, status: body.data.status } : prev);
-      setLifecycleMessage('تم تأكيد الحجز بنجاح');
+      setLifecycleMessage(t('confirmedSuccess'));
     } catch (err) {
-      setLifecycleError(err instanceof Error ? err.message : 'حدث خطأ أثناء تأكيد الحجز');
+      setLifecycleError(err instanceof Error ? err.message : t('confirmError'));
     } finally {
       setLifecycleLoading(null);
     }
@@ -470,9 +488,9 @@ function BookingForm() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || 'فشل إلغاء الحجز');
       setBookingResult((prev) => prev ? { ...prev, status: body.data.status } : prev);
-      setLifecycleMessage('تم إلغاء الحجز');
+      setLifecycleMessage(t('cancelledSuccess'));
     } catch (err) {
-      setLifecycleError(err instanceof Error ? err.message : 'حدث خطأ أثناء إلغاء الحجز');
+      setLifecycleError(err instanceof Error ? err.message : t('cancelError'));
     } finally {
       setLifecycleLoading(null);
     }
@@ -502,17 +520,17 @@ function BookingForm() {
       <div className="mx-auto max-w-3xl">
         <header className="mb-8 text-center">
           <span className="inline-flex rounded-full bg-cyan-500/15 px-4 py-1 text-sm font-semibold text-cyan-300">
-            حجز موعد
+            {t('appointmentBooking')}
           </span>
-          <h1 className="mt-4 text-3xl font-semibold text-white sm:text-4xl">احجز موعدك في عيادتنا</h1>
-          <p className="mt-2 text-slate-400">اختر الخدمة والطبيب والوقت المناسب لك</p>
+          <h1 className="mt-4 text-3xl font-semibold text-white sm:text-4xl">{t('title')}</h1>
+          <p className="mt-2 text-slate-400">{t('subtitle')}</p>
         </header>
 
         <div className="rounded-[2rem] border border-slate-800 bg-slate-900/80 p-4 shadow-xl shadow-slate-950/30 sm:p-8">
           {deepLinkState.status === 'processing' && (
             <div className="flex items-center justify-center gap-3 py-12 text-slate-400" role="status">
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />
-              جاري معالجة الطلب...
+              {t('processing')}
             </div>
           )}
 
@@ -524,7 +542,7 @@ function BookingForm() {
                 href={clinic.status === 'ready' ? `/${clinic.clinic.slug}` : '/'}
                 className="mt-8 inline-flex items-center justify-center rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
               >
-                العودة إلى صفحة العيادة
+                {t('returnClinic')}
               </Link>
             </div>
           )}
@@ -532,10 +550,10 @@ function BookingForm() {
           {deepLinkState.status === 'error' && (
             <div className="py-12 text-center">
               <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-red-500/15 text-3xl text-red-400">✕</div>
-              <h2 className="text-2xl font-semibold text-white">تعذرت العملية</h2>
+              <h2 className="text-2xl font-semibold text-white">{t('operationFailed')}</h2>
               <p className="mt-2 text-slate-400">{deepLinkState.message}</p>
               <Link href="/" className="mt-8 inline-flex items-center justify-center rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400">
-                العودة للرئيسية
+                {t('home')}
               </Link>
             </div>
           )}
@@ -543,17 +561,17 @@ function BookingForm() {
           {deepLinkState.status === 'idle' && clinic.status === 'loading' && (
             <div className="flex items-center justify-center gap-3 py-12 text-slate-400" role="status">
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />
-              جاري تحميل العيادة...
+              {t('loadingClinic')}
             </div>
           )}
 
           {clinic.status === 'not-found' && (
             <div className="py-12 text-center">
               <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-red-500/15 text-3xl text-red-400">✕</div>
-              <h2 className="text-2xl font-semibold text-white">العيادة غير موجودة</h2>
-              <p className="mt-2 text-slate-400">لم يتم العثور على العيادة المطلوبة. يرجى التحقق من الرابط والمحاولة مرة أخرى.</p>
+              <h2 className="text-2xl font-semibold text-white">{t('clinicNotFound')}</h2>
+              <p className="mt-2 text-slate-400">{t('clinicNotFoundDetails')}</p>
               <Link href="/" className="mt-8 inline-flex items-center justify-center rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400">
-                العودة للرئيسية
+                {t('home')}
               </Link>
             </div>
           )}
@@ -563,7 +581,7 @@ function BookingForm() {
               <BookingConfirmationCard
                 appointmentId={bookingResult.appointment_id}
                 serviceName={bookingResult.service}
-                appointmentDate={`${formatArabicDate(bookingResult.date) || bookingResult.date} — ${bookingResult.time}`}
+                appointmentDate={`${formatDate(bookingResult.date)} — ${bookingResult.time}`}
                 patientName={bookingResult.patient_name}
                 appointmentStatus={bookingResult.status}
                 clinicName={clinic.clinic.name}
@@ -571,13 +589,13 @@ function BookingForm() {
               />
               <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/60 p-5 text-right">
                 <Row
-                  label="الحالة"
+                  label={t('status')}
                   value={['tentative', 'pending', 'pending_confirmation'].includes(bookingResult.status)
-                    ? 'قيد الانتظار'
+                    ? t('pending')
                     : bookingResult.status === 'confirmed'
-                      ? 'مؤكد'
+                      ? t('confirmed')
                       : bookingResult.status === 'cancelled'
-                        ? 'ملغي'
+                        ? t('cancelled')
                         : bookingResult.status}
                 />
               </div>
@@ -595,7 +613,7 @@ function BookingForm() {
 
               <div className="mt-6 flex flex-col gap-3">
                 <GoogleSignInButton
-                  label="تسجيل الدخول عبر Google"
+                  label={t('googleSignIn')}
                   clinicId={clinic.clinic.id}
                   appointmentId={bookingResult.appointment_id}
                 />
@@ -604,7 +622,7 @@ function BookingForm() {
                   onClick={() => setShowReviewModal(true)}
                   className="rounded-full border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-200 hover:border-cyan-500/60"
                 >
-                  تقييم تجربة الحجز
+                  {t('rateBooking')}
                 </button>
               </div>
 
@@ -615,14 +633,14 @@ function BookingForm() {
                     disabled={lifecycleLoading !== null}
                     className="flex-1 rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-60"
                   >
-                    {lifecycleLoading === 'confirm' ? 'جاري التأكيد...' : 'تأكيد الحجز'}
+                    {lifecycleLoading === 'confirm' ? t('confirming') : t('confirm')}
                   </button>
                   <button
                     onClick={handleCancelBooking}
                     disabled={lifecycleLoading !== null}
                     className="flex-1 rounded-full border border-red-500/50 px-6 py-3 text-sm font-semibold text-red-300 hover:border-red-400 hover:bg-red-500/10 disabled:opacity-60"
                   >
-                    {lifecycleLoading === 'cancel' ? 'جاري الإلغاء...' : 'إلغاء الحجز'}
+                    {lifecycleLoading === 'cancel' ? t('cancelling') : t('cancel')}
                   </button>
                 </div>
               )}
@@ -633,14 +651,14 @@ function BookingForm() {
                   disabled={lifecycleLoading !== null}
                   className="mt-6 w-full rounded-full border border-red-500/50 px-6 py-3 text-sm font-semibold text-red-300 hover:border-red-400 hover:bg-red-500/10 disabled:opacity-60"
                 >
-                  {lifecycleLoading === 'cancel' ? 'جاري الإلغاء...' : 'إلغاء الحجز'}
+                  {lifecycleLoading === 'cancel' ? t('cancelling') : t('cancel')}
                 </button>
               )}
 
               {/* Clinic location — directions card (map coords set by the owner in clinic-setup). */}
               {clinic.clinic.latitude != null && clinic.clinic.longitude != null && (
                 <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
-                  <h3 className="mb-2 text-sm font-bold text-white">📍 موقع العيادة</h3>
+                  <h3 className="mb-2 text-sm font-bold text-white">📍 {t('clinicLocation')}</h3>
                   {clinic.clinic.address && <p className="mb-4 text-sm text-slate-400">{clinic.clinic.address}</p>}
                   <div className="flex flex-wrap justify-center gap-3">
                     <a
@@ -649,7 +667,7 @@ function BookingForm() {
                       rel="noopener noreferrer"
                       className="rounded-full bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-400"
                     >
-                      🗺️ الاتجاهات
+                      🗺️ {t('directions')}
                     </a>
                     {clinic.clinic.phone && (
                       <a
@@ -665,7 +683,7 @@ function BookingForm() {
               )}
 
               <button type="button" onClick={resetBooking} className="mt-8 inline-flex min-h-[44px] items-center justify-center rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400">
-                حجز موعد آخر
+                {t('anotherAppointment')}
               </button>
 
               {/* العودة لصفحة العيادة العامة (وليس الرئيسية) — نفس مسار شريط الدعاية */}
@@ -674,7 +692,7 @@ function BookingForm() {
                   href={clinic.status === 'ready' ? `/${clinic.clinic.slug}` : '/'}
                   className="text-sm text-cyan-300 underline-offset-4 hover:text-cyan-200 hover:underline"
                 >
-                  العودة إلى صفحة العيادة
+                  {t('returnClinic')}
                 </Link>
               </p>
 
@@ -695,8 +713,9 @@ function BookingForm() {
           ) : clinic.status === 'ready' ? (
             <>
               {/* Step indicator */}
-              <div className="mb-6 flex flex-wrap items-center gap-2" aria-label="Progress">
-                {['الخدمة', 'الطبيب', 'التاريخ', 'الوقت', 'البيانات', 'التأكيد'].map((label, i) => {
+              <div className="mb-6 flex flex-wrap items-center gap-2" aria-label={t('progress')}>
+                {(['service', 'provider', 'date', 'time', 'patient', 'confirm'] as const).map((key, i) => {
+                  const label = t(`steps.${key}`);
                   const stepOrder: BookingStep[] = ['service', 'provider', 'date', 'time', 'patient', 'confirm'];
                   const currentIndex = stepOrder.indexOf(step);
                   const isActive = i <= currentIndex;
@@ -717,11 +736,11 @@ function BookingForm() {
               {/* Step 1: Service */}
               {step === 'service' && (
                 <section aria-labelledby="service-heading">
-                  <h2 id="service-heading" className="text-xl font-semibold text-white">اختر الخدمة</h2>
+                  <h2 id="service-heading" className="text-xl font-semibold text-white">{t('chooseService')}</h2>
                   {loading === 'services' ? (
-                    <Loading text="جاري تحميل الخدمات..." />
+                    <Loading text={t('loadingServices')} />
                   ) : services.length === 0 ? (
-                    <Empty text="لا توجد خدمات متاحة حاليًا." />
+                    <Empty text={t('noServices')} />
                   ) : (
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
                       {services.map((service) => (
@@ -734,7 +753,7 @@ function BookingForm() {
                           <p className="font-semibold text-white">{service.name}</p>
                           {service.description && <p className="mt-1 text-sm text-slate-400">{service.description}</p>}
                           <p className="mt-2 text-sm text-cyan-300">
-                            {service.duration_minutes} دقيقة{dashedPrice(service.price)}
+                            {service.duration_minutes} {t('durationMinutes')}{dashedPrice(service.price)}
                           </p>
                         </button>
                       ))}
@@ -746,11 +765,11 @@ function BookingForm() {
               {/* Step 2: Provider */}
               {step === 'provider' && (
                 <section aria-labelledby="provider-heading">
-                  <h2 id="provider-heading" className="text-xl font-semibold text-white">اختر الطبيب</h2>
+                  <h2 id="provider-heading" className="text-xl font-semibold text-white">{t('chooseProvider')}</h2>
                   {loading === 'providers' ? (
-                    <Loading text="جاري تحميل الأطباء..." />
+                    <Loading text={t('loadingProviders')} />
                   ) : providers.length === 0 ? (
-                    <Empty text="لا يوجد أطباء متاحون لهذه الخدمة حاليًا." />
+                    <Empty text={t('noProviders')} />
                   ) : (
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
                       {providers.map((provider) => (
@@ -774,7 +793,7 @@ function BookingForm() {
                   opened on iOS Chrome/Safari, leaving the patient stuck here. */}
               {step === 'date' && (
                 <section aria-labelledby="date-heading">
-                  <h2 id="date-heading" className="text-xl font-semibold text-white">اختر التاريخ</h2>
+                  <h2 id="date-heading" className="text-xl font-semibold text-white">{t('chooseDate')}</h2>
                   <DatePicker
                     value={selectedDate}
                     onChange={selectDate}
@@ -783,7 +802,7 @@ function BookingForm() {
                     month={visibleMonth}
                     onMonthChange={setCalendarMonth}
                     loading={calendarLoading}
-                    hint={!calendarLoading && emptyDate ? `لا توجد أوقات متاحة في ${formatArabicDate(emptyDate) || emptyDate} — جرّب يومًا آخر.` : null}
+                    hint={!calendarLoading && emptyDate ? t('emptyDate', { date: formatDate(emptyDate) }) : null}
                   />
                 </section>
               )}
@@ -791,21 +810,21 @@ function BookingForm() {
               {/* Step 4: Time */}
               {step === 'time' && (
                 <section aria-labelledby="time-heading">
-                  <h2 id="time-heading" className="text-xl font-semibold text-white">اختر الوقت المتاح</h2>
-                  <p className="mt-1 text-sm text-slate-400">التاريخ المحدد: {formatArabicDate(selectedDate) || selectedDate}</p>
+                  <h2 id="time-heading" className="text-xl font-semibold text-white">{t('chooseTime')}</h2>
+                  <p className="mt-1 text-sm text-slate-400">{t('selectedDate', { date: formatDate(selectedDate) })}</p>
                   <div className="mt-2">
                     <button
                       type="button"
                       onClick={() => setStep('date')}
                       className="min-h-[44px] touch-manipulation rounded-full border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:border-cyan-500/70 hover:text-cyan-200"
                     >
-                      ↩ تغيير التاريخ
+                      ↩ {t('changeDate')}
                     </button>
                   </div>
                   {loading === 'slots' ? (
-                    <Loading text="جاري تحميل الأوقات المتاحة..." />
+                    <Loading text={t('loadingSlots')} />
                   ) : slots.length === 0 ? (
-                    <Empty text="لا توجد أوقات متاحة في هذا التاريخ. يرجى اختيار تاريخ آخر." />
+                    <Empty text={t('noSlots')} />
                   ) : (
                     <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
                       {slots.map((slot) => (
@@ -826,30 +845,30 @@ function BookingForm() {
               {/* Step 5: Patient */}
               {step === 'patient' && (
                 <section aria-labelledby="patient-heading">
-                  <h2 id="patient-heading" className="text-xl font-semibold text-white">بياناتك</h2>
+                  <h2 id="patient-heading" className="text-xl font-semibold text-white">{t('yourDetails')}</h2>
                   <div className="mt-4 space-y-4">
                     <div>
-                      <label htmlFor="patient-name" className="block text-sm font-medium text-slate-300">الاسم الكامل</label>
+                      <label htmlFor="patient-name" className="block text-sm font-medium text-slate-300">{t('fullName')}</label>
                       <input
                         id="patient-name"
                         name="patient_name"
                         type="text"
                         value={patientInfo.name}
                         onChange={(e) => setPatientInfo((p) => ({ ...p, name: e.target.value }))}
-                        placeholder="مثال: محمد أحمد"
+                        placeholder={t('nameExample')}
                         autoComplete="name"
                         className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
                         required
                       />
                     </div>
                     <div>
-                      <label htmlFor="patient-phone" className="block text-sm font-medium text-slate-300">رقم الهاتف</label>
+                      <label htmlFor="patient-phone" className="block text-sm font-medium text-slate-300">{t('phone')}</label>
                       <input
                         id="patient-phone"
                         type="tel"
                         value={patientInfo.phone}
                         onChange={(e) => setPatientInfo((p) => ({ ...p, phone: e.target.value }))}
-                        placeholder="مثال: 0501234567"
+                        placeholder={t('phoneExample')}
                         autoComplete="tel"
                         inputMode="tel"
                         dir="ltr"
@@ -858,7 +877,7 @@ function BookingForm() {
                       />
                     </div>
                     <div>
-                      <label htmlFor="patient-email" className="block text-sm font-medium text-slate-300">البريد الإلكتروني (اختياري)</label>
+                      <label htmlFor="patient-email" className="block text-sm font-medium text-slate-300">{t('emailOptional')}</label>
                       <input
                         id="patient-email"
                         type="email"
@@ -876,7 +895,7 @@ function BookingForm() {
                     onClick={() => { setError(null); setStep('confirm'); }}
                     className="mt-6 w-full rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
                   >
-                    متابعة للتأكيد
+                    {t('continueConfirm')}
                   </button>
                 </section>
               )}
@@ -884,14 +903,14 @@ function BookingForm() {
               {/* Step 6: Confirm */}
               {step === 'confirm' && (
                 <section aria-labelledby="confirm-heading">
-                  <h2 id="confirm-heading" className="text-xl font-semibold text-white">تأكيد الحجز</h2>
+                  <h2 id="confirm-heading" className="text-xl font-semibold text-white">{t('confirm')}</h2>
                   <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
-                    <Row label="الخدمة" value={selectedService?.name || ''} />
-                    <Row label="الطبيب" value={selectedProvider?.name || ''} />
-                    <Row label="التاريخ" value={formatArabicDate(selectedDate) || selectedDate} />
-                    <Row label="الوقت" value={formatTime(selectedSlot)} />
-                    <Row label="المريض" value={patientInfo.name} />
-                    <Row label="الهاتف" value={patientInfo.phone} />
+                    <Row label={t('service')} value={selectedService?.name || ''} />
+                    <Row label={t('provider')} value={selectedProvider?.name || ''} />
+                    <Row label={t('date')} value={formatDate(selectedDate)} />
+                    <Row label={t('time')} value={formatTime(selectedSlot)} />
+                    <Row label={t('patient')} value={patientInfo.name} />
+                    <Row label={t('phone')} value={patientInfo.phone} />
                   </div>
                   <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                     <button
@@ -899,13 +918,13 @@ function BookingForm() {
                       disabled={loading === 'booking'}
                       className="flex-1 rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-60"
                     >
-                      {loading === 'booking' ? 'جاري تأكيد الحجز...' : 'تأكيد الحجز'}
+                      {loading === 'booking' ? t('confirming') : t('confirm')}
                     </button>
                     <button
                       onClick={() => setStep('patient')}
                       className="flex-1 rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold text-slate-300 hover:border-slate-500"
                     >
-                      رجوع
+                      {t('back')}
                     </button>
                   </div>
                 </section>
@@ -916,7 +935,7 @@ function BookingForm() {
 
         <p className="mt-6 text-center text-xs text-slate-500">
           <Link href={clinic.status === 'ready' ? `/${clinic.clinic.slug}` : '/'} className="hover:text-slate-300">
-            {clinic.status === 'ready' ? 'العودة إلى صفحة العيادة' : 'العودة للرئيسية'}
+            {clinic.status === 'ready' ? t('returnClinic') : t('home')}
           </Link>
         </p>
       </div>
@@ -955,10 +974,11 @@ function dashedPrice(price: number | null): string {
 }
 
 export default function BookingPage() {
+  const t = useTranslations('booking');
   return (
     <Suspense fallback={
       <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-100">
-        <div className="mx-auto max-w-3xl text-center text-slate-400">جاري تحميل صفحة الحجز...</div>
+        <div className="mx-auto max-w-3xl text-center text-slate-400">{t('loadingPage')}</div>
       </main>
     }>
       <BookingForm />

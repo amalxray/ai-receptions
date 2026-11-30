@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PasswordInput from '@/components/ui/PasswordInput';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 
 function normalizeSlug(value: string) {
   return value
@@ -16,6 +17,7 @@ function normalizeSlug(value: string) {
 
 export default function RegisterPage() {
   const router = useRouter();
+  const t = useTranslations('auth');
   const [clinicName, setClinicName] = useState('');
   const [clinicSlug, setClinicSlug] = useState('');
   const [email, setEmail] = useState('');
@@ -27,29 +29,29 @@ export default function RegisterPage() {
   const [activityType, setActivityType] = useState('clinic');
 
   const ACTIVITY_OPTIONS = [
-    { id: 'clinic', icon: '🦷', label: 'عيادة أسنان' },
-    { id: 'imaging_center', icon: '🩻', label: 'مركز تصوير' },
-    { id: 'dental_lab', icon: '🦿', label: 'مختبر أسنان' },
+    { id: 'clinic', icon: '🦷', label: t('dentalClinic') },
+    { id: 'imaging_center', icon: '🩻', label: t('imagingCenter') },
+    { id: 'dental_lab', icon: '🦿', label: t('dentalLab') },
   ];
 
   const entityLabel =
-    activityType === 'imaging_center' ? 'مركز التصوير' : activityType === 'dental_lab' ? 'المختبر' : 'العيادة';
+    activityType === 'imaging_center' ? t('imagingCenter') : activityType === 'dental_lab' ? t('lab') : t('clinic');
   const entitySlugHint =
     activityType === 'imaging_center' ? 'xray-center' : activityType === 'dental_lab' ? 'dental-lab' : 'clinic-name';
 
   function humanizeError(message: string): string {
-    if (!message) return 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.';
+    if (!message) return t('unexpectedError');
     if (message.includes('already registered')) {
-      return 'هذا البريد الإلكتروني مسجل بالفعل. يرجى تسجيل الدخول.';
+      return t('alreadyRegistered');
     }
     if (message.includes('already taken')) {
-      return 'عنوان URL هذا مستخدم بالفعل. يرجى اختيار عنوان آخر.';
+      return t('slugTaken');
     }
     if (message.includes('Password should be at least')) {
-      return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.';
+      return t('passwordTooShort');
     }
     if (message.includes('fetch') || message.includes('Failed to fetch') || message.includes('Network')) {
-      return 'تعذر الاتصال بخدمة التسجيل. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.';
+      return t('registerNetworkError');
     }
     return message;
   }
@@ -61,14 +63,14 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     if (password !== confirmPassword) {
-      setError('كلمتا المرور غير متطابقتين.');
+      setError(t('passwordMismatch'));
       setIsSubmitting(false);
       return;
     }
 
     const slug = normalizeSlug(clinicSlug || clinicName);
     if (!slug) {
-      setError('يرجى إدخال اسم عيادة صالح لإنشاء عنوان URL.');
+      setError(t('invalidClinicName'));
       setIsSubmitting(false);
       return;
     }
@@ -92,11 +94,11 @@ export default function RegisterPage() {
       setIsSubmitting(false);
 
       if (!response.ok) {
-        setError(humanizeError(result.error || 'حدث خطأ أثناء إنشاء العيادة.'));
+        setError(humanizeError(result.error || t('createError')));
         return;
       }
 
-      setMessage('تم إنشاء العيادة والمستخدم بنجاح. سيتم تحويلك إلى صفحة تسجيل الدخول...');
+      setMessage(t('registeredSuccess'));
 
       // Server created a confirmed auth user; redirect to login so the user
       // signs in with a fresh, real session.
@@ -104,7 +106,7 @@ export default function RegisterPage() {
         router.replace('/login?registered=1');
       }, 1200);
     } catch (caught) {
-      setError('تعذر الاتصال بخدمة التسجيل. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.');
+      setError(t('registerNetworkError'));
       setIsSubmitting(false);
     }
   }
@@ -113,12 +115,12 @@ export default function RegisterPage() {
     <main className="min-h-screen bg-slate-950 px-4 py-12 text-slate-100 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md rounded-[2rem] border border-slate-800 bg-slate-900/90 p-8 shadow-xl shadow-slate-950/30">
         <h1 className="text-3xl font-semibold text-white">
-          إنشاء حساب {entityLabel === 'العيادة' ? 'عيادة جديدة' : `${entityLabel} جديد`}
+          {t('registerTitle', { entity: activityType === 'clinic' ? t('newClinic') : entityLabel })}
         </h1>
-        <p className="mt-3 text-slate-400">اختر نوع النشاط واملأ البيانات لبدء استخدام لوحة تحكم موظفة الاستقبال الذكية.</p>
+        <p className="mt-3 text-slate-400">{t('registerDescription')}</p>
 
         <fieldset className="mt-6 space-y-2">
-          <legend className="text-sm font-medium text-slate-300">نوع النشاط</legend>
+          <legend className="text-sm font-medium text-slate-300">{t('activityType')}</legend>
           <div className="grid grid-cols-3 gap-2">
             {ACTIVITY_OPTIONS.map((option) => (
               <button
@@ -142,21 +144,21 @@ export default function RegisterPage() {
         <form className="mt-6 space-y-6" onSubmit={handleSubmit}>
           <div>
             <label htmlFor="clinicName" className="block text-sm font-medium text-slate-200">
-              اسم {entityLabel}
+              {t('entityName', { entity: entityLabel })}
             </label>
             <input
               id="clinicName"
               value={clinicName}
               onChange={(event) => setClinicName(event.target.value)}
               className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
-              placeholder={entityLabel === 'العيادة' ? 'عيادة الأسنان المتميزة' : `${entityLabel} المتميز`}
+              placeholder={activityType === 'clinic' ? t('clinicNamePlaceholder') : `${entityLabel}`}
               required
             />
           </div>
 
           <div>
             <label htmlFor="clinicSlug" className="block text-sm font-medium text-slate-200">
-              عنوان URL قصير لـ{entityLabel} (اختياري)
+              {t('shortUrl', { entity: entityLabel })}
             </label>
             <input
               id="clinicSlug"
@@ -169,7 +171,7 @@ export default function RegisterPage() {
 
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-slate-200">
-              البريد الإلكتروني
+              {t('email')}
             </label>
             <input
               id="email"
@@ -186,7 +188,7 @@ export default function RegisterPage() {
 
           <div>
             <label htmlFor="password" className="block text-sm font-medium text-slate-200">
-              كلمة المرور
+              {t('password')}
             </label>
             <PasswordInput
               id="password"
@@ -204,7 +206,7 @@ export default function RegisterPage() {
 
           <div>
             <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-200">
-              تأكيد كلمة المرور
+              {t('confirmPassword')}
             </label>
             <PasswordInput
               id="confirmPassword"
@@ -228,14 +230,14 @@ export default function RegisterPage() {
             disabled={isSubmitting}
             className="w-full rounded-3xl bg-cyan-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSubmitting ? 'جارٍ الإنشاء...' : `إنشاء حساب ${entityLabel}`}
+            {isSubmitting ? t('creating') : t('createEntity', { entity: entityLabel })}
           </button>
         </form>
 
         <div className="mt-6 text-center text-sm text-slate-500">
-          <p>لديك حساب بالفعل؟</p>
+          <p>{t('hasAccount')}</p>
           <Link href="/login" className="text-cyan-300 hover:text-cyan-200">
-            تسجيل دخول
+            {t('signIn')}
           </Link>
         </div>
       </div>

@@ -2,7 +2,8 @@
 
 import { useCallback, useMemo } from 'react';
 import { DayPicker } from 'react-day-picker';
-import { ar } from 'react-day-picker/locale';
+import { ar, enUS } from 'react-day-picker/locale';
+import { useLocale, useTranslations } from 'next-intl';
 import 'react-day-picker/style.css';
 
 import {
@@ -61,6 +62,8 @@ export function DatePicker({
   loading = false,
   hint = null,
 }: DatePickerProps) {
+  const locale = useLocale();
+  const t = useTranslations('booking');
   const today = useMemo(() => startOfDay(), []);
   const todayISO = toISODate(today);
   const maxISO = useMemo(() => maxBookableISO(today), [today]);
@@ -86,13 +89,13 @@ export function DatePicker({
   };
 
   return (
-    <div className="booking-calendar mt-4 -mx-3 rounded-3xl border border-slate-800 bg-slate-950/60 p-1 sm:mx-0 sm:p-4" dir="rtl">
+    <div className="booking-calendar mt-4 -mx-3 rounded-3xl border border-slate-800 bg-slate-950/60 p-1 sm:mx-0 sm:p-4" dir={locale === 'en' ? 'ltr' : 'rtl'}>
       <DayPicker
         mode="single"
         required
-        dir="rtl"
-        locale={ar}
-        aria-label="تقويم اختيار تاريخ الموعد"
+        dir={locale === 'en' ? 'ltr' : 'rtl'}
+        locale={locale === 'en' ? enUS : ar}
+        aria-label={t('calendarLabel')}
         selected={selected ?? undefined}
         onSelect={handleSelect}
         month={visibleMonth}
@@ -104,10 +107,10 @@ export function DatePicker({
       />
       <p className="mt-3 text-center text-xs text-slate-400" aria-live="polite">
         {loading
-          ? 'جاري تحميل الأيام المتاحة...'
+          ? t('loadingDays')
           : selected
-            ? `التاريخ المختار: ${formatArabicDate(value)}`
-            : 'اضغط على اليوم المناسب لك'}
+            ? t('chosenDate', { date: locale === 'en' ? new Intl.DateTimeFormat('en', { dateStyle: 'full' }).format(selected) : formatArabicDate(value) })
+            : t('chooseDayHint')}
       </p>
       {hint && <p className="mt-1 text-center text-xs text-amber-300">{hint}</p>}
     </div>

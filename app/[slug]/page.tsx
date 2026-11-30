@@ -24,6 +24,7 @@ import { DentalLabPublicSpace } from '@/components/public/DentalLabPublicSpace';
 import InstallPWA from '@/components/pwa/InstallPWA';
 import PublicServicesCard from '@/components/public/PublicServicesCard';
 import { shouldShowGoogleReviewButton } from '@/lib/services/googleReviewSettings';
+import { getLocale, getTranslations } from 'next-intl/server';
 
 /**
  * Digital Healthcare Space — CANONICAL public space route (Phase E).
@@ -197,6 +198,8 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
   if (!space) {
     notFound();
   }
+  const locale = await getLocale();
+  const t = await getTranslations('publicPage');
   const servicesTable =
     space.activityType === 'imaging_center' ? 'imaging_services' :
     space.activityType === 'dental_lab' ? 'lab_services' :
@@ -260,8 +263,8 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
     />
   );
   const faqSection = (
-    <section id="faq" dir="rtl" className="mx-auto my-8 w-full max-w-5xl px-4 sm:px-6">
-      <h2 className="mb-4 text-2xl font-bold text-slate-900">الأسئلة الشائعة — {space.name}</h2>
+    <section id="faq" dir={locale === 'en' ? 'ltr' : 'rtl'} className="mx-auto my-8 w-full max-w-5xl px-4 sm:px-6">
+      <h2 className="mb-4 text-2xl font-bold text-slate-900">{t('faqTitle', { name: space.name })}</h2>
       <div className="space-y-3">
         {faqItems.map((item) => (
           <details key={item.question} className="rounded-xl border border-slate-200 bg-white p-4">
