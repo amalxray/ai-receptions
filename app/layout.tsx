@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
 import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getMessages } from 'next-intl/server';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
+import arMessages from '@/messages/ar.json';
 import './globals.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
@@ -85,17 +85,14 @@ function OrganizationJsonLd() {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const locale = await getLocale();
-  const messages = await getMessages();
-
   return (
-    <html lang={locale} dir={locale === 'en' ? 'ltr' : 'rtl'} className={tajawal.variable}>
+    <html lang="ar" dir="rtl" className={tajawal.variable}>
       <head>
         <link id="dynamic-favicon" rel="icon" href="/icons/icon-32.png" />
       </head>
       <body>
         <OrganizationJsonLd />
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <NextIntlClientProvider locale="ar" messages={arMessages}>
           {children}
         </NextIntlClientProvider>
         {/* PWA - stash `beforeinstallprompt` the moment Chrome fires it. The event
