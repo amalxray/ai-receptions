@@ -3,14 +3,15 @@ import { localStorageImageUrl } from '@/lib/media/localStorageImages';
 import { resolvePublicClinic } from '@/lib/services/clinics';
 import { getPublicClinicProfile, legacyClinicUrl } from '@/lib/services/clinicPublicProfile';
 import {
-  DEFAULT_PUBLIC_SECTION_ORDER,
-  PUBLIC_SECTION_ORDER_KEYS,
+  normalizePublicSectionOrder,
   readPublicProfile,
   type PublicThemeSettings,
 } from '@/lib/services/clinicPublicConfig';
 import { resolveGoogleReviewSettings } from '@/lib/services/googleReviewSettings';
 import { normalizeActivityType, type ActivityType } from '@/lib/services/activityTypes';
 import { clinicSpaceUrl } from '@/lib/vercel/domains';
+import { resolveTenantPublicUrl } from '@/lib/vercel/tenantLinks';
+import { normalizeSocialShareSettings, type SocialShareSettings } from '@/lib/services/socialShareSettings';
 
 /**
  * Digital Healthcare Space — activity public-space resolver (Phase C/E).
@@ -60,6 +61,7 @@ export type ActivityPublicSpace = {
   coverUrl: string | null;
   /** Owner-managed social links (public_profile.social_links). */
   socialLinks: { facebook?: string; instagram?: string; whatsapp?: string; website?: string; email?: string };
+  socialShare: Pick<SocialShareSettings, 'order' | 'enabled'>;
   /** Owner section visibility toggles (public_profile.sections). */
   sections: Record<string, boolean | undefined>;
   /** Owner-defined sequence from clinics.settings.public_profile.sections_order. */
@@ -223,20 +225,9 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
   const activityType = normalizeActivityType(activityRow.data?.activity_type ?? 'clinic');
   const publicProfile = readPublicProfile(activityRow.data?.settings, activityType);
   const googleReviewSettings = resolveGoogleReviewSettings(activityRow.data?.settings, activityType, slug);
-  const settings = activityRow.data?.settings as { public_profile?: { sections_order?: unknown } | null } | null;
+  const settings = activityRow.data?.settings as { public_profile?: { sections_order?: unknown; social_share?: unknown } | null } | null;
   const savedOrder = settings?.public_profile?.sections_order;
-  const storedOrder = Array.isArray(savedOrder)
-    ? savedOrder.filter((key): key is (typeof PUBLIC_SECTION_ORDER_KEYS)[number] =>
-        typeof key === 'string' && PUBLIC_SECTION_ORDER_KEYS.includes(key as (typeof PUBLIC_SECTION_ORDER_KEYS)[number])
-      )
-    : [];
-  const sectionOrder: (typeof PUBLIC_SECTION_ORDER_KEYS)[number][] = [];
-  for (const key of storedOrder) {
-    if (!sectionOrder.includes(key)) sectionOrder.push(key);
-  }
-  for (const key of DEFAULT_PUBLIC_SECTION_ORDER) {
-    if (!sectionOrder.includes(key)) sectionOrder.push(key);
-  }
+  const sectionOrder = publicProfile.sections_order ?? normalizePublicSectionOrder(savedOrder);
 
   const domainCatalogPromise = activityType === 'imaging_center'
     ? readDomainCatalog(clinic.id, 'imaging_services')
@@ -362,6 +353,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     about: profile.about ?? null,
     coverUrl: profile.cover_url ?? null,
     socialLinks: profile.social_links ?? {},
+    socialShare: normalizeSocialShareSettings(settings?.public_profile?.social_share),
     sections: profile.sections ?? {},
     sectionOrder,
     city: profile.city,

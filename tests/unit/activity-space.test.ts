@@ -16,7 +16,7 @@ const CID = '11111111-1111-1111-1111-111111111111';
 
 const mockState = vi.hoisted(() => ({
   clinic: null as { id: string; slug: string; name: string } | null,
-  activityRow: null as { activity_type: string } | null,
+  activityRow: null as { activity_type: string; settings?: unknown } | null,
   profile: null as Record<string, unknown> | null,
   imaging: [] as unknown[],
   lab: [] as unknown[],
@@ -109,6 +109,17 @@ describe('Phase C — activity public space', () => {
     expect(space!.legacyPageUrl).toBe('https://clinics.example.com/c/demo-clinic');
     expect(space!.imagingServices).toEqual([]);
     expect(space!.labServices).toEqual([]);
+  });
+
+  it('places social sharing after hero when a saved legacy order omits it', async () => {
+    mockState.activityRow = {
+      activity_type: 'clinic',
+      settings: { public_profile: { sections_order: ['gallery', 'hero', 'about'] } },
+    };
+
+    const space = await getActivityPublicSpace('demo-clinic');
+
+    expect(space!.sectionOrder[space!.sectionOrder.indexOf('socialShare') - 1]).toBe('hero');
   });
 
   it('resolves an imaging space with imaging domain catalog only', async () => {

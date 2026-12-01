@@ -98,6 +98,7 @@ describe('Public-page tabs refactor', () => {
     expect(html).toContain('مقدمو الخدمة');
     expect(html).toContain('تنظيف');
     expect(html).toContain('د. أحمد');
+    expect(html).toContain('خيارات أزرار المشاركة');
   });
 
   it('و) PrintSettingsTab exposes print controls and save action', () => {
