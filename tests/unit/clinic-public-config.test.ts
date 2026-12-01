@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   defaultPublicPageSections,
+  normalizePublicSectionOrder,
   readPublicProfile,
   updateClinicPrintConfig,
   updatePublicPageConfig,
@@ -99,6 +100,15 @@ describe('readPublicProfile — defaults + stored values', () => {
     expect(p.sections?.hero).toBe(true);
     expect(p.hidden_services).toEqual([]);
     expect(p.hidden_providers).toEqual([]);
+    expect(p.sections_order?.slice(p.sections_order.indexOf('hero'), p.sections_order.indexOf('hero') + 2))
+      .toEqual(['hero', 'socialShare']);
+  });
+
+  it('inserts the new social-share section after hero for saved legacy orders', () => {
+    const order = normalizePublicSectionOrder(['gallery', 'hero', 'about']);
+    expect(order.indexOf('socialShare')).toBe(order.indexOf('hero') + 1);
+    const customizedOrder = normalizePublicSectionOrder(['gallery', 'hero', 'socialShare', 'about']);
+    expect(customizedOrder.indexOf('socialShare')).toBe(2);
   });
 
   it('preserves stored section overrides on top of defaults', () => {
@@ -125,6 +135,20 @@ describe('readPublicProfile — defaults + stored values', () => {
       'imaging_center'
     );
     expect(p.cover_url).toBe('https://storage.example/clinic/cover.webp');
+  });
+
+  it('defaults every social share button to visible and preserves saved order and visibility', () => {
+    const defaults = readPublicProfile({}, 'clinic').social_share;
+    expect(defaults?.order).toEqual(['share', 'whatsapp', 'facebook', 'instagram', 'x']);
+    expect(Object.values(defaults?.enabled ?? {})).toEqual([true, true, true, true, true]);
+
+    const saved = readPublicProfile(
+      { public_profile: { social_share: { order: ['share', 'x'], enabled: { instagram: false } } } },
+      'clinic'
+    ).social_share;
+    expect(saved?.order).toEqual(['share', 'x', 'whatsapp', 'facebook', 'instagram']);
+    expect(saved?.enabled.instagram).toBe(false);
+    expect(saved?.enabled.facebook).toBe(true);
   });
 
   it('preconfigures Amal imaging center with its exact Google review link', () => {
@@ -367,6 +391,23 @@ describe('updatePublicPageConfig — tenant-scoped save', () => {
     mockState.row = { id: CID, activity_type: 'clinic', settings: { public_profile: { hidden_services: ['a'] } } };
     await updatePublicPageConfig(CID, { hidden_services: ['svc-1', 'svc-2'] });
     expect(mockState.updateCall.settings.public_profile.hidden_services).toEqual(['svc-1', 'svc-2']);
+  });
+
+  it('saves social share order and visibility without replacing other public profile settings', async () => {
+    mockState.row = {
+      id: CID,
+      activity_type: 'clinic',
+      settings: { public_profile: { tagline: 'العيادة', social_share: { enabled: { facebook: false } } } },
+    };
+    await updatePublicPageConfig(CID, {
+      social_share: {
+        order: ['share', 'facebook', 'x', 'instagram', 'whatsapp'],
+        enabled: { ...readPublicProfile({}, 'clinic').social_share!.enabled, facebook: true },
+      },
+    });
+    expect(mockState.updateCall.settings.public_profile.tagline).toBe('العيادة');
+    expect(mockState.updateCall.settings.public_profile.social_share.order[0]).toBe('share');
+    expect(mockState.updateCall.settings.public_profile.social_share.enabled.facebook).toBe(true);
   });
 
   it('returns failure for missing clinic (tenant guard)', async () => {

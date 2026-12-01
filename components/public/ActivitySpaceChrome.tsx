@@ -11,7 +11,7 @@ import { displayPublicClinicName } from '@/lib/services/askClinicPresentation';
 import { clinicMapsUrl } from '@/lib/services/clinicMapsUrl';
 import { buildPublicWhatsAppHref } from '@/lib/utils/whatsapp';
 import { ShareSection } from '@/components/public/ShareSection';
-import SocialShareBar from '@/components/public/SocialShareBar';
+import SocialShareBar from '@/components/clinic/SocialShareBar';
 import PublicGalleryLightbox from '@/components/public/PublicGalleryLightbox';
 import ImageCarousel from '@/components/public/ImageCarousel';
 import HoursStatusBadge from '@/components/public/HoursStatusBadge';
@@ -506,8 +506,8 @@ export function ActivitySpaceChrome({
         </section>
 
         {/* Hero copy — dedicated section below the cover */}
-        <section className="border-b border-slate-200/70 bg-white" style={{ order: sectionPosition('hero') }}>
-          <div className="mx-auto max-w-5xl px-4 py-12 text-center sm:py-16">
+        <section className="bg-white" style={{ order: sectionPosition('hero') }}>
+          <div className="mx-auto max-w-5xl px-4 pt-12 text-center sm:pt-16">
             <StaggerReveal>
               <div className="mb-6 flex items-center justify-center gap-4">
                 <BrandLogo space={space} />
@@ -593,11 +593,24 @@ export function ActivitySpaceChrome({
                 {t('directAssistant')} {displayName} — {t('availableAroundClock')}
               </p>
             </StaggerReveal>
-            <StaggerReveal delay={440}>
-              <SocialShareBar />
-            </StaggerReveal>
           </div>
         </section>
+
+        {space.socialShare.order.some((item) => space.socialShare.enabled[item]) && (
+          <section
+            className="border-b border-slate-200/70 bg-white pb-12 pt-5 text-center sm:pb-16"
+            style={{ order: sectionPosition('socialShare') }}
+          >
+            <StaggerReveal delay={440}>
+              <SocialShareBar
+                clinicSlug={space.slug}
+                clinicName={displayName}
+                settings={{ ...space.socialShare, instagramUrl: space.socialLinks.instagram }}
+                className="!mt-0"
+              />
+            </StaggerReveal>
+          </section>
+        )}
 
         {/* PHASE C — Gallery/visual showcase is a PRIMARY element (position 4) */}
         {on('gallery') && (

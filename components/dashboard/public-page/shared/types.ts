@@ -6,6 +6,7 @@ export type PublicServiceItem = { id: string; name: string };
 export type PublicProviderItem = { id: string; name: string; title: string | null; specialty: string | null };
 
 export type PublicContactField = 'whatsapp' | 'facebook' | 'instagram' | 'website' | 'email';
+import type { SocialShareSettingsPatch } from '@/lib/services/socialShareSettings';
 
 export const SOCIAL_FIELD_KEYS = ['whatsapp', 'facebook', 'instagram', 'website', 'email'] as const;
 
@@ -45,6 +46,7 @@ export type PageConfig = {
   show_providers: boolean;
   discovery_enabled: boolean;
   social_links: { facebook?: string; instagram?: string; whatsapp?: string; website?: string; email?: string };
+  social_share?: SocialShareSettingsPatch;
   sections: Record<string, boolean>;
   hidden_services: string[];
   hidden_providers: string[];

@@ -27,7 +27,11 @@ import {
   readClinicPrintConfig,
   type ClinicPrintConfig,
 } from '@/lib/services/clinicPrintConfig';
-
+import {
+  DEFAULT_SOCIAL_SHARE_SETTINGS,
+  normalizeSocialShareSettings,
+  type SocialShareSettingsPatch,
+} from '@/lib/services/socialShareSettings';
 export type PublicSectionKey =
   | 'hero'
   | 'about'
@@ -49,17 +53,39 @@ export type PublicSectionKey =
   | 'news';
 
 export const PUBLIC_SECTION_ORDER_KEYS = [
-  'hero', 'about', 'services', 'clinic_services', 'providers', 'hours', 'offers', 'gallery',
+  'hero', 'socialShare', 'about', 'services', 'clinic_services', 'providers', 'hours', 'offers', 'gallery',
   'beforeAfter', 'badges', 'contact', 'bookingCta', 'aiCta', 'qrShare',
   'achievements', 'testimonials', 'articles', 'news',
 ] as const;
 export type PublicSectionOrderKey = (typeof PUBLIC_SECTION_ORDER_KEYS)[number];
 
 export const DEFAULT_PUBLIC_SECTION_ORDER: PublicSectionOrderKey[] = [
-  'services', 'clinic_services', 'hero', 'gallery', 'beforeAfter', 'achievements', 'badges', 'about',
+  'services', 'clinic_services', 'hero', 'socialShare', 'gallery', 'beforeAfter', 'achievements', 'badges', 'about',
   'offers', 'providers', 'hours', 'contact', 'bookingCta',
   'testimonials', 'articles', 'qrShare', 'news', 'aiCta',
 ];
+
+export function normalizePublicSectionOrder(value: unknown): PublicSectionOrderKey[] {
+  const storedOrder = Array.isArray(value)
+    ? value.filter((key): key is PublicSectionOrderKey =>
+        typeof key === 'string' && PUBLIC_SECTION_ORDER_KEYS.includes(key as PublicSectionOrderKey)
+      )
+    : [];
+  const order: PublicSectionOrderKey[] = [];
+  for (const key of storedOrder) {
+    if (!order.includes(key)) order.push(key);
+  }
+  for (const key of DEFAULT_PUBLIC_SECTION_ORDER) {
+    if (order.includes(key)) continue;
+    if (key === 'socialShare') {
+      const heroIndex = order.indexOf('hero');
+      order.splice(heroIndex >= 0 ? heroIndex + 1 : order.length, 0, key);
+    } else {
+      order.push(key);
+    }
+  }
+  return order;
+}
 
 export type SocialLinks = {
   facebook?: string;
@@ -68,6 +94,8 @@ export type SocialLinks = {
   website?: string;
   email?: string;
 };
+
+export type { SocialShareSettings } from '@/lib/services/socialShareSettings';
 
 /**
  * Display controls — BOUNDED enum values only. The dashboard never stores raw
@@ -311,6 +339,7 @@ export type PublicProfileSettings = {
   google_review_enabled?: boolean;
   google_review_label?: string;
   social_links?: SocialLinks;
+  social_share?: SocialShareSettingsPatch;
   show_providers?: boolean;
   sections?: Partial<Record<PublicSectionKey, boolean>>;
   sections_order?: PublicSectionOrderKey[];
@@ -387,18 +416,7 @@ export function readPublicProfile(settings: unknown, activityType: ActivityType)
   const p = (raw.public_profile ?? {}) as Record<string, unknown>;
   const defaults = defaultPublicPageSections(activityType);
   const stored = (p.sections ?? {}) as Record<string, unknown>;
-  const storedOrder = Array.isArray(p.sections_order)
-    ? p.sections_order.filter((key): key is PublicSectionOrderKey =>
-        typeof key === 'string' && PUBLIC_SECTION_ORDER_KEYS.includes(key as PublicSectionOrderKey)
-      )
-    : [];
-  const sectionsOrder: PublicSectionOrderKey[] = [];
-  for (const key of storedOrder) {
-    if (!sectionsOrder.includes(key)) sectionsOrder.push(key);
-  }
-  for (const key of DEFAULT_PUBLIC_SECTION_ORDER) {
-    if (!sectionsOrder.includes(key)) sectionsOrder.push(key);
-  }
+  const sectionsOrder = normalizePublicSectionOrder(p.sections_order);
   return {
     description: typeof p.description === 'string' ? p.description : undefined,
     tagline: typeof p.tagline === 'string' ? p.tagline : undefined,
@@ -418,6 +436,7 @@ export function readPublicProfile(settings: unknown, activityType: ActivityType)
     show_providers: p.show_providers !== false,
     discovery_enabled: p.discovery_enabled === true,
     social_links: (p.social_links ?? {}) as SocialLinks,
+    social_share: normalizeSocialShareSettings(p.social_share ?? DEFAULT_SOCIAL_SHARE_SETTINGS),
     sections: { ...defaults, ...((p.sections ?? {}) as Record<string, unknown>) },
     sections_order: sectionsOrder,
     hidden_services: Array.isArray(p.hidden_services) ? p.hidden_services.map(String) : [],
@@ -591,6 +610,15 @@ export async function updatePublicPageConfig(
     updated.social_links = merged;
   }
 
+  if (patch.social_share !== undefined) {
+    const base = normalizeSocialShareSettings(existing.social_share);
+    updated.social_share = normalizeSocialShareSettings({
+      ...base,
+      ...patch.social_share,
+      enabled: { ...base.enabled, ...patch.social_share.enabled },
+    });
+  }
+
   // sections — merge with the activity-aware defaults.
   if (patch.sections !== undefined) {
     const defaults = defaultPublicPageSections(activityType);
@@ -607,14 +635,7 @@ export async function updatePublicPageConfig(
     if (!Array.isArray(input) || input.some((key) => !PUBLIC_SECTION_ORDER_KEYS.includes(key))) {
       return { ok: false, message: 'sections_order contains an unknown section' };
     }
-    const ordered: PublicSectionOrderKey[] = [];
-    for (const key of input) {
-      if (!ordered.includes(key)) ordered.push(key);
-    }
-    for (const key of DEFAULT_PUBLIC_SECTION_ORDER) {
-      if (!ordered.includes(key)) ordered.push(key);
-    }
-    updated.sections_order = ordered;
+    updated.sections_order = normalizePublicSectionOrder(input);
   }
 
   // hidden services/providers — replace whole arrays whenever provided.
