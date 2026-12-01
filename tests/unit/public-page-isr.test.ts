@@ -1,23 +1,23 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const pageSource = readFileSync(
-  new URL('../../app/[slug]/page.tsx', import.meta.url),
-  'utf8'
-);
+const page = readFileSync(resolve(__dirname, '../../app/[slug]/page.tsx'), 'utf8');
 const activitySpaceSource = readFileSync(
-  new URL('../../lib/services/activityPublicSpace.ts', import.meta.url),
+  resolve(__dirname, '../../lib/services/activityPublicSpace.ts'),
   'utf8'
 );
 const clinicProfileSource = readFileSync(
-  new URL('../../lib/services/clinicPublicProfile.ts', import.meta.url),
+  resolve(__dirname, '../../lib/services/clinicPublicProfile.ts'),
   'utf8'
 );
 
-describe('public page rendering configuration', () => {
-  it('uses request rendering for locale-dependent content', () => {
-    expect(pageSource).toContain("export const dynamic = 'force-dynamic';");
-    expect(pageSource).not.toMatch(/export const revalidate\s*=/);
+describe('public tenant page ISR contract', () => {
+  it('uses five-minute ISR without request-scoped i18n', () => {
+    expect(page).toMatch(/export const revalidate\s*=\s*300/);
+    expect(page).not.toContain("export const dynamic = 'force-dynamic'");
+    expect(page).not.toMatch(/\bgetLocale\b|\bgetTranslations\b|\bnext-intl\b/);
+    expect(page).not.toMatch(/\bheaders\s*\(|\bcookies\s*\(/);
   });
 
   it('resolves tenant readiness once in the profile and reuses its URL', () => {

@@ -39,8 +39,8 @@ import { shouldShowGoogleReviewButton } from '@/lib/services/googleReviewSetting
  * Domain catalogs (imaging_services/lab_services) are additive & tenant-scoped.
  */
 
-/** Locale selection reads request headers/cookies, so tenant pages render per request. */
-export const dynamic = 'force-dynamic';
+/** Public tenant pages are regenerated every five minutes. */
+export const revalidate = 300;
 
 export type ActivitySpacePageProps = { params: { slug: string } };
 
@@ -52,13 +52,14 @@ export async function generateStaticParams(): Promise<ActivitySpacePageProps['pa
 /**
  * Request-scoped memoization (`lib/server/requestCache`) — `generateMetadata`,
  * `generateViewport` and the page render in ONE request, and the space costs
- * several queries. Without it the resolver runs three times in a single request.
+ * several queries. Without it the resolver runs three times while generating a
+ * page, even though the generated HTML is cached between visits.
  */
 const loadSpace = requestCache(getActivityPublicSpace);
 
 /**
  * PHASE 2 — reviews (stats + latest items) memoized for ONE request; the
- * service itself keeps a 5-min TTL cache.
+ * service itself keeps a 5-min TTL cache, so the five-minute ISR window stays cheap.
  */
 const loadReviews = requestCache(async (clinicId: string) => {
   const [stats, items] = await Promise.all([
@@ -196,6 +197,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
   if (!space) {
     notFound();
   }
+  const locale = 'ar';
   const servicesTable =
     space.activityType === 'imaging_center' ? 'imaging_services' :
     space.activityType === 'dental_lab' ? 'lab_services' :
@@ -226,6 +228,8 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
     insurance: space.insurance,
     faq: space.faq,
   });
+  const visibleFaqItems = faqItems;
+
   const jsonLd = buildSpaceJsonLd(space, reviews);
   const schemaScript = (
     <script
@@ -258,10 +262,10 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
     />
   );
   const faqSection = (
-    <section id="faq" dir="rtl" className="mx-auto my-8 w-full max-w-5xl px-4 sm:px-6">
-      <h2 className="mb-4 text-2xl font-bold text-slate-900">الأسئلة الشائعة عن {space.name}</h2>
+    <section id="faq" dir={locale === 'ar' ? 'rtl' : 'ltr'} className="mx-auto my-8 w-full max-w-5xl px-4 sm:px-6">
+      <h2 className="mb-4 text-2xl font-bold text-slate-900">الأسئلة الشائعة — {space.name}</h2>
       <div className="space-y-3">
-        {faqItems.map((item) => (
+        {visibleFaqItems.map((item) => (
           <details key={item.question} className="rounded-xl border border-slate-200 bg-white p-4">
             <summary className="cursor-pointer font-semibold text-slate-900">{item.question}</summary>
             <p className="mt-3 whitespace-pre-line leading-7 text-slate-700">{item.answer}</p>
