@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
-import { NextIntlClientProvider } from 'next-intl';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
-import arMessages from '@/messages/ar.json';
+import StaticArabicProvider from '@/components/i18n/StaticArabicProvider';
 import './globals.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
@@ -92,9 +91,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <OrganizationJsonLd />
-        <NextIntlClientProvider locale="ar" messages={arMessages}>
+        <StaticArabicProvider>
           {children}
-        </NextIntlClientProvider>
+        </StaticArabicProvider>
         {/* PWA - stash `beforeinstallprompt` the moment Chrome fires it. The event
             is never replayed, and the install button lives in a client component
             that attaches its own listener after hydration, so a prompt that
