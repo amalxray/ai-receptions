@@ -11,11 +11,13 @@ import {
 import { registerProvider, clearProviders } from '@/lib/ai/provider';
 import { getActivityProviderRoute } from '@/lib/ai/providers/registry';
 import { buildPrompt } from '@/lib/ai/promptManager';
+import { logEvent } from '@/lib/server/logging';
 
 const originalEnv = process.env.AI_PROVIDER;
 
 beforeEach(() => {
   clearProviders();
+  vi.clearAllMocks();
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -71,41 +73,77 @@ describe('failoverCandidates — ordering & Ollama policy', () => {
     expect(ids).toEqual(['gemini', 'groq']);
   });
 
-  it('never routes activity-specific requests through another activity or a generic provider', () => {
+  it('routes each activity exclusively through its own Groq provider', async () => {
     process.env.AI_PROVIDER = 'openai';
     registerProvider({ id: 'openai', generate: async () => ({ text: '' }) });
-    registerProvider({ id: 'gemini-dental', activityType: 'clinic', generate: async () => ({ text: '' }) });
-    registerProvider({ id: 'gemini-imaging', activityType: 'imaging_center', generate: async () => ({ text: '' }) });
-    registerProvider({ id: 'gemini-lab', activityType: 'dental_lab', generate: async () => ({ text: '' }) });
-    registerProvider({ id: 'groq-dental', activityType: 'clinic', generate: async () => ({ text: '' }) });
-    registerProvider({ id: 'groq-imaging', activityType: 'imaging_center', generate: async () => ({ text: '' }) });
-    registerProvider({ id: 'groq-lab', activityType: 'dental_lab', generate: async () => ({ text: '' }) });
+    const activities = [
+      { activity: 'clinic', gemini: 'gemini-dental', groq: 'groq-dental', key: 'GROQ_API_KEY_DENTAL' },
+      { activity: 'imaging_center', gemini: 'gemini-imaging', groq: 'groq-imaging', key: 'GROQ_API_KEY_IMAGING' },
+      { activity: 'dental_lab', gemini: 'gemini-lab', groq: 'groq-lab', key: 'GROQ_API_KEY_LAB' },
+    ] as const;
+    const providerCalls: Record<string, number> = {};
 
-    const imagingRoute = getActivityProviderRoute('imaging_center');
-    expect(imagingRoute).toEqual({
-      primaryProviderId: 'gemini-imaging',
-      allowedProviderIds: ['gemini-imaging', 'groq-imaging'],
-      keyEnvNames: ['GEMINI_API_KEY_IMAGING', 'GROQ_API_KEY_IMAGING'],
+    for (const { activity, gemini, groq } of activities) {
+      for (const id of [gemini, groq]) {
+        providerCalls[id] = 0;
+        registerProvider({
+          id,
+          activityType: activity,
+          generate: async () => {
+            providerCalls[id]++;
+            return { text: id };
+          },
+        });
+      }
+    }
+
+    for (const { activity, groq, key } of activities) {
+      const route = getActivityProviderRoute(activity);
+      expect(route).toEqual({
+        primaryProviderId: groq,
+        allowedProviderIds: [groq],
+        keyEnvNames: [key],
+      });
+      expect(failoverCandidates(
+        route.primaryProviderId,
+        route.allowedProviderIds,
+        activity,
+      ).map((candidate) => candidate.id)).toEqual([groq]);
+
+      const result = await generateWithFailover({
+        prompt: 'activity prompt',
+        preferredProviderId: route.primaryProviderId,
+        allowedProviderIds: route.allowedProviderIds,
+        activityType: activity,
+      });
+      expect(result.providerId).toBe(groq);
+    }
+
+    expect(providerCalls).toEqual({
+      'gemini-dental': 0,
+      'groq-dental': 1,
+      'gemini-imaging': 0,
+      'groq-imaging': 1,
+      'gemini-lab': 0,
+      'groq-lab': 1,
     });
-    expect(failoverCandidates(
-      imagingRoute.primaryProviderId,
-      imagingRoute.allowedProviderIds,
-      'imaging_center',
-    ).map((candidate) => candidate.id)).toEqual(['gemini-imaging', 'groq-imaging']);
-    expect(getActivityProviderRoute('dental_lab').primaryProviderId).toBe('groq-lab');
   });
 
-  it('falls back from imaging Gemini to imaging Groq without changing the imaging prompt', async () => {
+  it('passes the unchanged imaging prompt to Groq', async () => {
     process.env.AI_PROVIDER = 'openai';
     const imagingPrompt = buildPrompt(null, 'أريد بانوراما وCT', [], [], undefined, {
       activityType: 'imaging_center',
     });
     let receivedPrompt = '';
     let dentalFallbackCalls = 0;
+    let geminiCalls = 0;
     registerProvider({
       id: 'gemini-imaging',
       activityType: 'imaging_center',
-      generate: async () => { throw new Error('Authentication failed (403)'); },
+      generate: async () => {
+        geminiCalls++;
+        return { text: 'unexpected Gemini reply' };
+      },
     });
     registerProvider({
       id: 'groq-imaging',
@@ -137,14 +175,16 @@ describe('failoverCandidates — ordering & Ollama policy', () => {
     expect(receivedPrompt).toContain('CT');
     expect(receivedPrompt).not.toContain('تنظيف');
     expect(dentalFallbackCalls).toBe(0);
+    expect(geminiCalls).toBe(0);
   });
 
-  it('opens the same-activity Groq stream when the Gemini stream handshake fails', async () => {
+  it('opens the dental Groq stream directly without trying Gemini or another activity', async () => {
     process.env.AI_PROVIDER = 'openai';
     const dentalPrompt = buildPrompt(null, 'لدي ألم وأريد تنظيف الأسنان', [], [], undefined, {
       activityType: 'clinic',
     });
     let receivedPrompt = '';
+    let geminiStreamCalls = 0;
     let imagingStreamCalls = 0;
     const route = getActivityProviderRoute('clinic');
     const fallbackStream = new ReadableStream<Uint8Array>({
@@ -158,7 +198,10 @@ describe('failoverCandidates — ordering & Ollama policy', () => {
       id: 'gemini-dental',
       activityType: 'clinic',
       generate: async () => ({ text: '' }),
-      stream: async () => { throw new Error('Authentication failed (403)'); },
+      stream: async () => {
+        geminiStreamCalls++;
+        throw new Error('Gemini must not be used by activity chat');
+      },
     });
     registerProvider({
       id: 'groq-dental',
@@ -193,6 +236,16 @@ describe('failoverCandidates — ordering & Ollama policy', () => {
     expect(receivedPrompt).toContain('تنظيف');
     expect(receivedPrompt).toContain('ألم');
     expect(imagingStreamCalls).toBe(0);
+    expect(geminiStreamCalls).toBe(0);
+    expect(logEvent).toHaveBeenCalledWith('ai_stream_open_attempt_started', {
+      provider: 'groq-dental',
+      activity: 'clinic',
+      stage: 'stream_open',
+    });
+    expect(logEvent).toHaveBeenCalledWith('ai_stream_provider_selected', {
+      provider: 'groq-dental',
+      activity: 'clinic',
+    });
   });
 });
 

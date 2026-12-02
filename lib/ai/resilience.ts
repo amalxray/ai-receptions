@@ -102,16 +102,24 @@ export async function openStreamWithFailover(params: GenerateParams & {
 
   for (const candidate of candidates) {
     const streamFn = candidate.provider.stream!;
+    const activity = params.activityType ?? candidate.provider.activityType ?? null;
+    logEvent('ai_stream_open_attempt_started', {
+      provider: candidate.id,
+      activity,
+      stage: 'stream_open',
+    });
     try {
       const stream = await streamFn(generateParams);
       if (candidates[0].id !== candidate.id) {
-        logEvent('ai_stream_failover_succeeded', { provider: candidate.id, attempt: 0 });
+        logEvent('ai_stream_failover_succeeded', { provider: candidate.id, activity, attempt: 0 });
       }
+      logEvent('ai_stream_provider_selected', { provider: candidate.id, activity });
       return { stream, providerId: candidate.id };
     } catch (err) {
       lastError = err;
       logEvent('ai_stream_open_attempt_failed', {
         provider: candidate.id,
+        activity,
         attempt: 0,
         transient: isTransientAiError(err),
         quota_or_rate_limit: shouldFailoverImmediately(err),
