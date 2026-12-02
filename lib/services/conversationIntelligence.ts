@@ -1,7 +1,8 @@
 import { detectConversationIntelligence, type ConversationIntelligence, type ConversationState, type ConversationIntent } from '@/lib/ai/intelligence';
 import { classifyIntent, SEMANTIC_INTENTS, type SemanticIntent } from '@/lib/ai/intentClassifier';
-import { EMPTY_PATIENT_CONTEXT, loadPatientContext, savePatientContext, mergePatientContext, type PatientContext } from './patientContext';
-import { createInitialState, transitionConversationState as transitConvoState, persistConversationState, loadConversationState, mapToLegacyConversationState, type ConversationStateDetail } from './conversationStateMachine';
+import { logEvent } from '@/lib/server/logging';
+import { EMPTY_PATIENT_CONTEXT, getPatientContextFromMetadata, mergePatientContext, type PatientContext } from './patientContext';
+import { createInitialState, getConversationStateFromMetadata, transitionConversationState as transitConvoState, mapToLegacyConversationState, type ConversationStateDetail } from './conversationStateMachine';
 import { reasonServiceProvider } from './receptionistReasoning';
 
 export type IntelligenceClient = {
@@ -30,6 +31,28 @@ const INFORMATIONAL_CONVERSATION_INTENTS: ReadonlySet<ConversationIntent> = new 
   'clinic_hours',
   'location',
 ]);
+
+async function withIntelligenceTiming<T>(
+  stage: string,
+  clinicId: string,
+  run: () => PromiseLike<T> | T,
+): Promise<T> {
+  const startedAt = Date.now();
+  let outcome: 'ok' | 'error' = 'ok';
+  try {
+    return await run();
+  } catch (error) {
+    outcome = 'error';
+    throw error;
+  } finally {
+    logEvent('[AI_INTELLIGENCE_TIMING]', {
+      stage,
+      clinic_id: clinicId,
+      elapsed_ms: Date.now() - startedAt,
+      outcome,
+    });
+  }
+}
 
 export async function recordAnalyticsEvent(client: IntelligenceClient, event: {
   clinicId: string;
@@ -68,7 +91,23 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
   // PRIMARY: LLM semantic classification (handles dialects, typos, phrasing).
   // FALLBACK: deterministic keyword rules for explicit actions / emergencies.
   const threshold = params.confidenceThreshold ?? 0.65;
-  const semantic = await classifyIntent(params.text);
+  const [semantic, conversationResult] = await Promise.all([
+    withIntelligenceTiming('classifyIntent', params.clinicId, () => classifyIntent(params.text)),
+    withIntelligenceTiming('conversation_metadata.select', params.clinicId, () =>
+      client.from('conversations')
+        .select('metadata')
+        .eq('id', params.conversationId)
+        .eq('clinic_id', params.clinicId)
+        .maybeSingle()
+    ),
+  ]);
+  if (conversationResult.error) throw conversationResult.error;
+  const existingMetadata =
+    conversationResult.data?.metadata &&
+    typeof conversationResult.data.metadata === 'object' &&
+    !Array.isArray(conversationResult.data.metadata)
+      ? conversationResult.data.metadata as Record<string, unknown>
+      : {};
 
   // Map semantic intent list (14 intents) to the legacy ConversationIntent union.
   // The legacy keyword rules fill any gaps with entity extraction (appointment, contact).
@@ -132,7 +171,7 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
     // Use the anon/cli client passed in (it's supabaseAdmin in production).
     const loader = (client as any).from ? client : null;
     // Prefer the provided client for consistency.
-    const existingCtx = await loadPatientContext(params.conversationId, params.clinicId);
+    const existingCtx = getPatientContextFromMetadata(existingMetadata);
     patientContext = mergePatientContext(existingCtx, {
       problem: (semantic.entities?.problem as string) || (intelligence.appointment?.requestedService as string) || existingCtx.problem,
       duration: (semantic.entities?.duration as string) || existingCtx.duration,
@@ -143,7 +182,7 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
     });
 
     const fallback = createInitialState(patientContext);
-    convoState = await loadConversationState(params.clinicId, params.conversationId, fallback);
+    convoState = getConversationStateFromMetadata(existingMetadata, fallback);
 
     // Resolve concrete clinic resources only after we know what the patient
     // needs. `reasonServiceProvider` always scopes its queries by clinic_id,
@@ -204,18 +243,6 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
     subject_analysis: patientContext,
   };
 
-  const { data: existingConversation, error: metadataReadError } = await client.from('conversations')
-    .select('metadata')
-    .eq('id', params.conversationId)
-    .eq('clinic_id', params.clinicId)
-    .maybeSingle();
-  if (metadataReadError) throw metadataReadError;
-  const existingMetadata =
-    existingConversation?.metadata &&
-    typeof existingConversation.metadata === 'object' &&
-    !Array.isArray(existingConversation.metadata)
-      ? existingConversation.metadata as Record<string, unknown>
-      : {};
   const existingReceptionContext =
     existingMetadata.reception_context &&
     typeof existingMetadata.reception_context === 'object' &&
@@ -232,7 +259,12 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
     INFORMATIONAL_SEMANTIC_INTENTS.has(semantic.intent) ||
     INFORMATIONAL_CONVERSATION_INTENTS.has(intelligence.intent);
   const bookingAlreadyCompleted = Boolean(existingBooking.appointment_id) || existingMetadata.state === 'COMPLETED';
-  const nextMetadata: Record<string, unknown> = { ...existingMetadata, ...metadata };
+  const nextMetadata: Record<string, unknown> = {
+    ...existingMetadata,
+    ...metadata,
+    ...convoState,
+    updated_at: new Date().toISOString(),
+  };
   if (isInformationalTurn || bookingAlreadyCompleted) {
     nextMetadata.reception_context = {
       ...existingReceptionContext,
@@ -240,28 +272,22 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
     };
   }
 
-  const { error: conversationError } = await client.from('conversations')
-    .update({
-      conversation_state: mapToLegacyConversationState(convoState.state),
-      intent: intelligence.intent,
-      intent_confidence: intelligence.confidence,
-      urgency: intelligence.urgency,
-      appointment_data: intelligence.appointment,
-      metadata: nextMetadata,
-    })
-    .eq('id', params.conversationId)
-    .eq('clinic_id', params.clinicId);
+  const { error: conversationError } = await withIntelligenceTiming(
+    'conversation_metadata.update',
+    params.clinicId,
+    () => client.from('conversations')
+      .update({
+        conversation_state: mapToLegacyConversationState(convoState.state),
+        intent: intelligence.intent,
+        intent_confidence: intelligence.confidence,
+        urgency: intelligence.urgency,
+        appointment_data: intelligence.appointment,
+        metadata: nextMetadata,
+      })
+      .eq('id', params.conversationId)
+      .eq('clinic_id', params.clinicId)
+  );
   if (conversationError) throw conversationError;
-
-  // Persist patient context + state machine (best-effort, don't block response).
-  try {
-    await savePatientContext(params.conversationId, params.clinicId, patientContext, {
-      conversation_state_machine: convoState.state,
-    });
-    await persistConversationState(params.clinicId, params.conversationId, convoState);
-  } catch (ctxErr) {
-    // Non-fatal — the in-memory metadata above is already persisted.
-  }
 
   if (intelligence.lead.temperature !== 'cold') {
     const { error } = await client.from('ai_leads').insert([{

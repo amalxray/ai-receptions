@@ -47,6 +47,28 @@ const getLimiter = new RateLimiter(30, 60_000);
 const SOURCE_CITATION_PATTERN = /\[Source:[^\]]+\]/g;
 const CHAT_BOOKING_PENDING_MESSAGE = '\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0645\u0648\u0639\u062f\u0643 \u0641\u064a \u0642\u0627\u0639\u062f\u0629 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0639\u064a\u0627\u062f\u0629 \u0648\u0647\u0648 \u0628\u0627\u0646\u062a\u0638\u0627\u0631 \u062a\u0623\u0643\u064a\u062f \u0627\u0644\u0639\u064a\u0627\u062f\u0629.';
 
+async function withPublicAiTiming<T>(
+  stage: string,
+  clinicId: string | null,
+  run: () => PromiseLike<T> | T,
+): Promise<T> {
+  const startedAt = Date.now();
+  let outcome: 'ok' | 'error' = 'ok';
+  try {
+    return await run();
+  } catch (error) {
+    outcome = 'error';
+    throw error;
+  } finally {
+    logEvent('[PUBLIC_AI_TIMING]', {
+      stage,
+      clinic_id: clinicId,
+      elapsed_ms: Date.now() - startedAt,
+      outcome,
+    });
+  }
+}
+
 function buildBookingReceipt(
   clinic: { name: string; phone: string | null },
   state: ReceptionistConversationState | null,
@@ -118,6 +140,7 @@ async function persistFinalAssistantReply(
 }
 
 export async function POST(req: Request) {
+  const requestStartedAt = Date.now();
   if (!postLimiter.isAllowed(getClientId(req))) {
     logEvent('public_ai_rate_limited', { route: 'POST /api/public/ai/messages' });
     // Honest 429: Arabic reason the frontend surfaces verbatim + standard
@@ -134,7 +157,7 @@ export async function POST(req: Request) {
     );
   }
   try {
-    const parsedBody = await req.json();
+    const parsedBody = await withPublicAiTiming('request_body.parse', null, () => req.json());
     const parsed = bodySchema.safeParse(parsedBody);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
@@ -146,35 +169,67 @@ export async function POST(req: Request) {
     }
 
     const { clinic_slug, clinic_id, conversation_id, text } = parsed.data;
-    const clinic = await resolvePublicClinic({ id: clinic_id, slug: clinic_slug });
+    const clinic = await withPublicAiTiming(
+      'resolve_public_clinic',
+      clinic_id ?? null,
+      () => resolvePublicClinic({ id: clinic_id, slug: clinic_slug }),
+    );
     if (!clinic) return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });
 
-    const access = await getClinicSubscriptionAccess(clinic.id);
+    let convId = conversation_id || null;
+    const [access, existingConversation] = await Promise.all([
+      withPublicAiTiming('subscription_access', clinic.id, () => getClinicSubscriptionAccess(clinic.id)),
+      convId
+        ? withPublicAiTiming('conversation_validation', clinic.id, async () => {
+            try {
+              return await getConversationById(convId as string, clinic.id);
+            } catch {
+              return null;
+            }
+          })
+        : Promise.resolve(null),
+    ]);
     if (!access.allowed) {
       return NextResponse.json({ error: EXPIRED_TRIAL_MESSAGE, expired: true }, { status: 402 });
     }
 
-    let convId = conversation_id || null;
     if (convId) {
-      try {
-        const conv = await getConversationById(convId, clinic.id);
-        if (!conv) return NextResponse.json({ error: 'Conversation not found for this clinic' }, { status: 404 });
-      } catch (e) {
-        return NextResponse.json({ error: 'Conversation not found for this clinic' }, { status: 404 });
-      }
+      if (!existingConversation) return NextResponse.json({ error: 'Conversation not found for this clinic' }, { status: 404 });
     } else {
-      const conv = await createConversation({ clinic_id: clinic.id, session_id: `public:${Date.now()}` });
+      const conv = await withPublicAiTiming('conversation_create', clinic.id, () =>
+        createConversation({ clinic_id: clinic.id, session_id: `public:${Date.now()}` })
+      );
       convId = conv.id;
     }
 
     const completeTurn = async (onToken?: (chunk: string) => void) => {
-      const { userMessage, assistantMessage } = await receivePatientMessage({
-        clinicId: clinic.id,
-        conversationId: convId,
-        userId: null,
-        text,
-        onToken,
-      });
+      const turnStartedAt = Date.now();
+      let firstChunkLogged = false;
+      const measuredOnToken = onToken
+        ? (chunk: string) => {
+            if (!firstChunkLogged && chunk) {
+              firstChunkLogged = true;
+              logEvent('public_ai_first_chunk', {
+                clinic_id: clinic.id,
+                conversation_id: convId,
+                elapsed_ms: Date.now() - requestStartedAt,
+                turn_elapsed_ms: Date.now() - turnStartedAt,
+              });
+            }
+            onToken(chunk);
+          }
+        : undefined;
+      const { userMessage, assistantMessage } = await withPublicAiTiming(
+        'receive_patient_message',
+        clinic.id,
+        () => receivePatientMessage({
+          clinicId: clinic.id,
+          conversationId: convId,
+          userId: null,
+          text,
+          onToken: measuredOnToken,
+        }),
+      );
       void createInAppNotification({
         clinicId: clinic.id,
         event: 'message_new',
@@ -191,17 +246,17 @@ export async function POST(req: Request) {
     const safeAssistant = assistantMessage ?? {
       id: '', role: 'assistant', content: 'عذراً، حدثت مشكلة مؤقتة. سيتابع فريق العيادة معك قريباً.', created_at: new Date().toISOString(),
     };
-    let updatedConversation = await getConversationById(convId, clinic.id);
+    let [updatedConversation, receptionState, operatingData] = await Promise.all([
+      withPublicAiTiming('post_model.load_conversation', clinic.id, () => getConversationById(convId, clinic.id)),
+      withPublicAiTiming('post_model.load_reception_state', clinic.id, () => loadReceptionistConversationState(clinic.id, convId)),
+      withPublicAiTiming('post_model.load_operating_data', clinic.id, () => loadClinicOperatingData(clinic.id)),
+    ]);
     let metadata = (updatedConversation as any)?.metadata ?? {};
     let conversationState = (updatedConversation as any)?.conversation_state ?? null;
     // STEP 7: canonical booking projection derived from one source. The UI
     // reflects only these server-verified fields (service/provider ids from
     // operating data, and slot from real availability) — never invents.
     // STEP 10C: suppress entirely once the conversation is handed off to staff.
-    let [receptionState, operatingData] = await Promise.all([
-      loadReceptionistConversationState(clinic.id, convId),
-      loadClinicOperatingData(clinic.id),
-    ]);
     let confirmedByMessage = false;
     let bookingAttemptResult: Awaited<ReturnType<typeof attemptConversationBooking>> | null = null;
     if (
@@ -216,44 +271,53 @@ export async function POST(req: Request) {
       receptionState.booking.patient_name?.trim() &&
       receptionState.booking.phone?.trim()
     ) {
-      let googleCalendar = false;
-      try {
-        googleCalendar = (await getChatBookingPolicy(clinic.id)).createGoogleCalendarEvent;
-      } catch (error) {
-        logEvent('public_ai_booking_policy_failed', {
-          clinic_id: clinic.id,
-          conversation_id: convId,
-          error: error instanceof Error ? error.message : String(error),
-        }, 'warn');
-      }
-      const profile = await loadClinicProfile(clinic.id);
-      const attempt = await attemptConversationBooking({
-        clinicId: clinic.id,
-        conversationId: convId,
-        // A clear affirmative in either active booking stage is consent. The
-        // booking service still validates all fields and rechecks the slot.
-        state: 'BOOKING',
-        patientConfirmedBooking: true,
-        booking: {
-          ...receptionState.booking,
-          service_id: receptionState.booking.service_id ?? receptionState.recommended_service_id,
-          provider_id: receptionState.booking.provider_id ?? receptionState.recommended_provider_id,
-        },
-        operatingData,
-        requirePhone: true,
-        googleCalendar,
-        timeZone: profile.timezone,
-      });
+      const [bookingPolicy, profile] = await Promise.all([
+        withPublicAiTiming('post_model.booking_policy', clinic.id, async () => {
+          try {
+            return await getChatBookingPolicy(clinic.id);
+          } catch (error) {
+            logEvent('public_ai_booking_policy_failed', {
+              clinic_id: clinic.id,
+              conversation_id: convId,
+              error: error instanceof Error ? error.message : String(error),
+            }, 'warn');
+            return { createGoogleCalendarEvent: false };
+          }
+        }),
+        withPublicAiTiming('post_model.clinic_profile', clinic.id, () => loadClinicProfile(clinic.id)),
+      ]);
+      const attempt = await withPublicAiTiming('post_model.booking_attempt', clinic.id, () =>
+        attemptConversationBooking({
+          clinicId: clinic.id,
+          conversationId: convId,
+          // A clear affirmative in either active booking stage is consent. The
+          // booking service still validates all fields and rechecks the slot.
+          state: 'BOOKING',
+          patientConfirmedBooking: true,
+          booking: {
+            ...receptionState.booking,
+            service_id: receptionState.booking.service_id ?? receptionState.recommended_service_id,
+            provider_id: receptionState.booking.provider_id ?? receptionState.recommended_provider_id,
+          },
+          operatingData,
+          requirePhone: true,
+          googleCalendar: bookingPolicy.createGoogleCalendarEvent,
+          timeZone: profile.timezone,
+        })
+      );
       bookingAttemptResult = attempt;
       if (attempt.action === 'booked' || attempt.action === 'already_booked') {
         confirmedByMessage = true;
-        updatedConversation = await getConversationById(convId, clinic.id);
+        const [refreshedConversation, refreshedState, refreshedOperatingData] = await Promise.all([
+          withPublicAiTiming('post_model.refresh_conversation', clinic.id, () => getConversationById(convId, clinic.id)),
+          withPublicAiTiming('post_model.refresh_reception_state', clinic.id, () => loadReceptionistConversationState(clinic.id, convId)),
+          withPublicAiTiming('post_model.refresh_operating_data', clinic.id, () => loadClinicOperatingData(clinic.id)),
+        ]);
+        updatedConversation = refreshedConversation;
         metadata = (updatedConversation as any)?.metadata ?? {};
         conversationState = (updatedConversation as any)?.conversation_state ?? null;
-        [receptionState, operatingData] = await Promise.all([
-          loadReceptionistConversationState(clinic.id, convId),
-          loadClinicOperatingData(clinic.id),
-        ]);
+        receptionState = refreshedState;
+        operatingData = refreshedOperatingData;
       }
     }
     const bookingContext = buildPendingBookingContext(metadata, { conversationState });
@@ -301,7 +365,14 @@ export async function POST(req: Request) {
         ? { ...safeAssistant, content: 'لم يتم إنشاء الحجز بعد. أكمل البيانات المطلوبة، ثم أرسل «نعم» للموافقة على تسجيل الموعد.' }
         : safeAssistant;
     responseAssistant.content = stripSourceCitations(String(responseAssistant.content ?? ''));
-    await persistFinalAssistantReply(clinic.id, convId, safeAssistant, responseAssistant.content);
+    await withPublicAiTiming('post_model.persist_final_reply', clinic.id, () =>
+      persistFinalAssistantReply(clinic.id, convId, safeAssistant, responseAssistant.content)
+    );
+    logEvent('public_ai_turn_ready', {
+      clinic_id: clinic.id,
+      conversation_id: convId,
+      elapsed_ms: Date.now() - requestStartedAt,
+    });
       return {
         conversation_id: convId,
         user_message: userMessage,

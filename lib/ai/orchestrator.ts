@@ -191,12 +191,27 @@ async function generateChatReply(
   prompt: string,
   activityType: string | null | undefined,
   onToken?: (chunk: string) => void,
+  clinicId?: string,
 ) {
   const route = ensureActivityProviderConfigured(activityType);
   const { primaryProviderId: preferredProviderId, allowedProviderIds } = route;
   if (!onToken) {
     return generateWithFailover({ prompt, preferredProviderId, allowedProviderIds, activityType, maxTokens: 320 });
   }
+
+  const startedAt = Date.now();
+  let firstChunkLogged = false;
+  const logFirstChunk = (provider: string | undefined, source: 'stream' | 'buffered_fallback') => {
+    if (firstChunkLogged) return;
+    firstChunkLogged = true;
+    logEvent('ai_first_chunk', {
+      clinic_id: clinicId,
+      provider: provider ?? preferredProviderId,
+      activity: activityType ?? null,
+      source,
+      elapsed_ms: Date.now() - startedAt,
+    });
+  };
 
   let streamedText = '';
   try {
@@ -215,11 +230,13 @@ async function generateChatReply(
       const chunk = decoder.decode(value, { stream: true });
       if (!chunk) continue;
       streamedText += chunk;
+      logFirstChunk(providerId, 'stream');
       onToken(chunk);
     }
     const finalChunk = decoder.decode();
     if (finalChunk) {
       streamedText += finalChunk;
+      logFirstChunk(providerId, 'stream');
       onToken(finalChunk);
     }
     if (streamedText) {
@@ -249,7 +266,10 @@ async function generateChatReply(
   // Providers without a streaming endpoint, or an empty stream, retain the
   // existing resilient generation path and reveal its completed text at once.
   const result = await generateWithFailover({ prompt, preferredProviderId, allowedProviderIds, activityType, maxTokens: 320 });
-  if (result.text) onToken(result.text);
+  if (result.text) {
+    logFirstChunk(result.providerId, 'buffered_fallback');
+    onToken(result.text);
+  }
   return result;
 }
 
@@ -1342,13 +1362,15 @@ export async function handleIncomingMessage(opts: {
           preferredTime: intelligence.appointment?.preferredTime ?? null,
         },
       };
-      const prompt = buildPrompt(settingsData || null, text, history, emptyContextForPrompt, emptyCitations, promptOptionsWithoutContext);
+      const prompt = await withTiming('buildPrompt', clinicId, () =>
+        buildPrompt(settingsData || null, text, history, emptyContextForPrompt, emptyCitations, promptOptionsWithoutContext)
+      );
 
       const activityProviderId = getActivityProviderRoute(clinicProfile?.activityType).primaryProviderId;
       const provider = getRegisteredProvider(activityProviderId);
       const start = Date.now();
       const result = await withTiming('generateChatReply', clinicId, () =>
-        generateChatReply(prompt, clinicProfile?.activityType, onToken)
+        generateChatReply(prompt, clinicProfile?.activityType, onToken, clinicId)
       );
       const took = Date.now() - start;
       const usedProviderId = result.providerId ?? provider?.id;
@@ -1430,18 +1452,18 @@ export async function handleIncomingMessage(opts: {
 
     // Compact operational turns use only structured clinic facts and booking
     // state. Medical and detailed clinic questions retain the full RAG prompt.
-    const prompt = skipRagForFastPath
+    const prompt = await withTiming('buildPrompt', clinicId, () => skipRagForFastPath
       ? buildFastClinicPrompt(settingsData || null, text, history, promptOptions)
       : citations.length > 0
         ? buildPrompt(settingsData || null, text, history, contextForPrompt, citations, promptOptions)
-        : buildPrompt(settingsData || null, text, history, contextForPrompt, undefined, promptOptions);
+        : buildPrompt(settingsData || null, text, history, contextForPrompt, undefined, promptOptions));
 
     const activityProviderId = getActivityProviderRoute(clinicProfile?.activityType).primaryProviderId;
     const provider = getRegisteredProvider(activityProviderId);
 
     const start = Date.now();
     const result = await withTiming('generateChatReply', clinicId, () =>
-      generateChatReply(prompt, clinicProfile?.activityType, onToken)
+      generateChatReply(prompt, clinicProfile?.activityType, onToken, clinicId)
     );
     const took = Date.now() - start;
     const usedProviderId = result.providerId ?? provider?.id;

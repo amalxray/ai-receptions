@@ -241,32 +241,40 @@ export async function loadConversationState(
     if (error || !data?.metadata) {
       return fallback;
     }
-    const rawMeta = (data.metadata ?? {}) as Record<string, unknown>;
-    const savedState = (rawMeta.state as string) || '';
-    const validStates: string[] = [
-      CONVERSATION_STATES.INITIAL,
-      CONVERSATION_STATES.DISCOVERING_PROBLEM,
-      CONVERSATION_STATES.COLLECTING_INFORMATION,
-      CONVERSATION_STATES.ASSESSING_URGENCY,
-      CONVERSATION_STATES.IDENTIFYING_NEED,
-      CONVERSATION_STATES.RECOMMENDING_PROVIDER,
-      CONVERSATION_STATES.AWAITING_BOOKING_CONFIRMATION,
-      CONVERSATION_STATES.BOOKING,
-      CONVERSATION_STATES.COMPLETED,
-      CONVERSATION_STATES.HUMAN_HANDOFF,
-    ];
-    const state = validStates.includes(savedState)
-      ? (savedState as ConversationStateName)
-      : fallback.state;
-
-    return {
-      ...fallback,
-      ...(rawMeta as Partial<ConversationStateDetail>),
-      context: (rawMeta.context as PatientContext) ?? fallback.context,
-      booking: (rawMeta.booking as ConversationStateDetail['booking']) ?? fallback.booking,
-      state,
-    };
+    return getConversationStateFromMetadata(data.metadata, fallback);
   } catch {
     return fallback;
   }
+}
+
+export function getConversationStateFromMetadata(
+  metadata: unknown,
+  fallback: ConversationStateDetail,
+): ConversationStateDetail {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return fallback;
+  const rawMeta = metadata as Record<string, unknown>;
+  const savedState = typeof rawMeta.state === 'string' ? rawMeta.state : '';
+  const validStates: string[] = [
+    CONVERSATION_STATES.INITIAL,
+    CONVERSATION_STATES.DISCOVERING_PROBLEM,
+    CONVERSATION_STATES.COLLECTING_INFORMATION,
+    CONVERSATION_STATES.ASSESSING_URGENCY,
+    CONVERSATION_STATES.IDENTIFYING_NEED,
+    CONVERSATION_STATES.RECOMMENDING_PROVIDER,
+    CONVERSATION_STATES.AWAITING_BOOKING_CONFIRMATION,
+    CONVERSATION_STATES.BOOKING,
+    CONVERSATION_STATES.COMPLETED,
+    CONVERSATION_STATES.HUMAN_HANDOFF,
+  ];
+  const state = validStates.includes(savedState)
+    ? savedState as ConversationStateName
+    : fallback.state;
+
+  return {
+    ...fallback,
+    ...(rawMeta as Partial<ConversationStateDetail>),
+    context: (rawMeta.context as PatientContext) ?? fallback.context,
+    booking: (rawMeta.booking as ConversationStateDetail['booking']) ?? fallback.booking,
+    state,
+  };
 }

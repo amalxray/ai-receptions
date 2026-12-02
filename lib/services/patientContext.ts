@@ -54,6 +54,17 @@ export const EMPTY_PATIENT_CONTEXT: PatientContext = {
   informed_pricing_visible: false,
 };
 
+export function getPatientContextFromMetadata(metadata: unknown): PatientContext {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return { ...EMPTY_PATIENT_CONTEXT };
+  }
+  const subjectAnalysis = (metadata as Record<string, unknown>).subject_analysis;
+  if (!subjectAnalysis || typeof subjectAnalysis !== 'object' || Array.isArray(subjectAnalysis)) {
+    return { ...EMPTY_PATIENT_CONTEXT };
+  }
+  return { ...EMPTY_PATIENT_CONTEXT, ...(subjectAnalysis as Partial<PatientContext>) };
+}
+
 /**
  * Merges newly-extracted partial context into the existing accumulated context.
  * Preserves existing fields unless the new message provides a better value.
@@ -103,8 +114,7 @@ export async function loadPatientContext(conversationId: string, clinicId: strin
     logEvent('patient_context_load_failed', { conversation_id: conversationId, error: error.message }, 'error');
     return { ...EMPTY_PATIENT_CONTEXT };
   }
-  const ctx = data?.metadata?.subject_analysis as Partial<PatientContext> | undefined;
-  return ctx ? { ...EMPTY_PATIENT_CONTEXT, ...ctx } : { ...EMPTY_PATIENT_CONTEXT };
+  return getPatientContextFromMetadata(data?.metadata);
 }
 
 /**
