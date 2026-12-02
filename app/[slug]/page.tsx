@@ -24,6 +24,9 @@ import { DentalLabPublicSpace } from '@/components/public/DentalLabPublicSpace';
 import InstallPWA from '@/components/pwa/InstallPWA';
 import PublicServicesCard from '@/components/public/PublicServicesCard';
 import { shouldShowGoogleReviewButton } from '@/lib/services/googleReviewSettings';
+import { displayPublicClinicName, extractClinicNameFromWelcomeTicker } from '@/lib/services/askClinicPresentation';
+import { ACTIVITY_TYPE_LABELS_AR } from '@/lib/services/activityTypes';
+import arMessages from '@/messages/ar.json';
 
 /**
  * Digital Healthcare Space — CANONICAL public space route (Phase E).
@@ -57,6 +60,14 @@ export async function generateStaticParams(): Promise<ActivitySpacePageProps['pa
  */
 const loadSpace = requestCache(getActivityPublicSpace);
 
+function getPublicClinicName(space: ActivityPublicSpace): string {
+  const welcomeClinicName = space.slug === 'hala-clinic'
+    ? extractClinicNameFromWelcomeTicker(arMessages.publicPage.welcomeTicker, 'ar')
+    : null;
+  return welcomeClinicName
+    ?? displayPublicClinicName(space.name, space.activityType, ACTIVITY_TYPE_LABELS_AR[space.activityType]);
+}
+
 /**
  * PHASE 2 — reviews (stats + latest items) memoized for ONE request; the
  * service itself keeps a 5-min TTL cache, so the five-minute ISR window stays cheap.
@@ -74,6 +85,7 @@ export async function generateMetadata({ params }: ActivitySpacePageProps): Prom
   if (!space) {
     return { title: 'غير موجودة', robots: { index: false, follow: false } };
   }
+  const displayName = getPublicClinicName(space);
   // `space.pageUrl` is readiness-resolved by the service (P1): the tenant
   // subdomain when its host is registered on the Vercel project, else the
   // reachable `/c/{slug}` compatibility page. A canonical tag must point at a
@@ -82,22 +94,22 @@ export async function generateMetadata({ params }: ActivitySpacePageProps): Prom
   const canonical = space.pageUrl;
   const description =
     space.description ??
-    `${space.name} — ${space.city ?? ''} ${space.area ?? ''}`.trim();
+    `${displayName} — ${space.city ?? ''} ${space.area ?? ''}`.trim();
   const socialMetadata = buildClinicSocialMetadata({
-    title: space.name,
+    title: displayName,
     description,
     url: canonical,
-    clinicName: space.name,
+    clinicName: displayName,
     logoUrl: space.logoSourceUrl,
   });
   return {
-    title: space.name,
+    title: displayName,
     description,
     // PWA install identity = THIS clinic, not the platform: Android/Chrome read
     // the host-resolved `/manifest.json`, iOS reads the tags below — Safari never
     // reads a manifest for "Add to Home Screen" (see `brandMetadataIcons`).
-    applicationName: space.name,
-    appleWebApp: { capable: true, title: space.name, statusBarStyle: 'default' },
+    applicationName: displayName,
+    appleWebApp: { capable: true, title: displayName, statusBarStyle: 'default' },
     icons: brandMetadataIcons(space.logo),
     alternates: { canonical },
     robots: { index: true, follow: true },
@@ -122,10 +134,11 @@ export async function generateViewport({ params }: ActivitySpacePageProps): Prom
  *  and latest reviews are merged in (null below threshold → nothing added). */
 function buildSpaceJsonLd(
   space: ActivityPublicSpace,
-  reviews: Awaited<ReturnType<typeof loadReviews>> | null
+  reviews: Awaited<ReturnType<typeof loadReviews>> | null,
+  displayName: string
 ) {
   const shared = {
-    name: space.name,
+    name: displayName,
     pageUrl: space.pageUrl,
     slug: space.slug,
     description: space.description,
@@ -161,7 +174,7 @@ function buildSpaceJsonLd(
   // PHASE 2 — AggregateRating + review nodes (null below the ≥5 threshold).
   if (reviews) {
     const reviewsLd = buildClinicReviewsJsonLd({
-      clinic: { name: space.name, url: space.pageUrl },
+      clinic: { name: displayName, url: space.pageUrl },
       stats: reviews.stats,
       items: reviews.items,
     });
@@ -169,7 +182,7 @@ function buildSpaceJsonLd(
   }
 
   const faqSchema = buildFaqJsonLd({
-    name: space.name,
+    name: displayName,
     pageUrl: space.pageUrl,
     bookingUrl: new URL(space.bookingUrl, space.pageUrl).toString(),
     workingHours: space.workingHours,
@@ -198,6 +211,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
     notFound();
   }
   const locale = 'ar';
+  const displayName = getPublicClinicName(space);
   const servicesTable =
     space.activityType === 'imaging_center' ? 'imaging_services' :
     space.activityType === 'dental_lab' ? 'lab_services' :
@@ -217,7 +231,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
   const { data: services } = servicesResult;
   const publicSpace = { ...space, subscriptionExpired: subscriptionAccess.expired };
   const faqItems = buildClinicFaqItems({
-    name: space.name,
+    name: displayName,
     pageUrl: space.pageUrl,
     bookingUrl: new URL(space.bookingUrl, space.pageUrl).toString(),
     workingHours: space.workingHours,
@@ -230,7 +244,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
   });
   const visibleFaqItems = faqItems;
 
-  const jsonLd = buildSpaceJsonLd(space, reviews);
+  const jsonLd = buildSpaceJsonLd(space, reviews, displayName);
   const schemaScript = (
     <script
       type="application/ld+json"
@@ -249,7 +263,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
   // Phase 3b — viewAllHref links to /{slug}/reviews when total > 5.
   const reviewsSection = (
     <ReviewsSection
-      clinicName={space.name}
+      clinicName={displayName}
       clinicSlug={params.slug}
       showReviewerCategory={space.activityType === 'imaging_center'}
       googleReviewUrl={shouldShowGoogleReviewButton(space.activityType, space.googleReviewEnabled, space.googleReviewUrl)
@@ -263,7 +277,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
   );
   const faqSection = (
     <section id="faq" dir={locale === 'ar' ? 'rtl' : 'ltr'} className="mx-auto my-8 w-full max-w-5xl px-4 sm:px-6">
-      <h2 className="mb-4 text-2xl font-bold text-slate-900">الأسئلة الشائعة — {space.name}</h2>
+      <h2 className="mb-4 text-2xl font-bold text-slate-900">الأسئلة الشائعة — {displayName}</h2>
       <div className="space-y-3">
         {visibleFaqItems.map((item) => (
           <details key={item.question} className="rounded-xl border border-slate-200 bg-white p-4">
@@ -283,7 +297,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
           <ImagingPublicSpace space={publicSpace} servicesCard={servicesCard} />
           {reviewsSection}
           {faqSection}
-          <InstallPWA variant="floating" appName={space.name} />
+          <InstallPWA variant="floating" appName={displayName} />
         </>
       );
     case 'dental_lab':
@@ -293,7 +307,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
           <DentalLabPublicSpace space={publicSpace} servicesCard={servicesCard} />
           {reviewsSection}
           {faqSection}
-          <InstallPWA variant="floating" appName={space.name} />
+          <InstallPWA variant="floating" appName={displayName} />
         </>
       );
     default:
@@ -303,7 +317,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
           <ClinicPublicSpace space={publicSpace} servicesCard={servicesCard} />
           {reviewsSection}
           {faqSection}
-          <InstallPWA variant="floating" appName={space.name} />
+          <InstallPWA variant="floating" appName={displayName} />
         </>
       );
   }

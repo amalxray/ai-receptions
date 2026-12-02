@@ -1,16 +1,27 @@
 /**
- * Replace technical clinic identifiers with an Arabic label in public surfaces.
+ * Avoid exposing technical clinic identifiers in public-facing names.
  *
  * A name is treated as a REAL name (shown verbatim) unless it is a pure slug:
  * lowercase letters, digits and hyphens only — no spaces, no uppercase, no
  * Arabic. This keeps genuine hyphenated brand names like "Amal X-Ray Center"
  * visible while still masking auto-generated slugs like "amal-x-ray-center".
  */
-export function displayPublicClinicName(name: string, activityType?: string | null): string {
+export function displayPublicClinicName(
+  name: string,
+  activityType?: string | null,
+  fallbackLabel?: string
+): string {
   const trimmed = name.trim();
   const isSlug = /^[a-z0-9-]+$/.test(trimmed);
   if (trimmed && !isSlug) return trimmed;
-  return activityType === 'imaging_center' ? 'مركز طبي' : 'عيادة شريكة';
+  return fallbackLabel ?? (activityType === 'imaging_center' ? 'مركز طبي' : 'عيادة الأسنان');
+}
+
+export function extractClinicNameFromWelcomeTicker(message: string, locale: string): string | null {
+  const prefix = locale === 'en' ? /^welcome to\s+/i : /^مرحبا بكم في\s+/;
+  const trimmed = message.trim();
+  if (!prefix.test(trimmed)) return null;
+  return trimmed.replace(prefix, '').trim() || null;
 }
 
 /** Backwards-compatible name used by the /ask cards. */
