@@ -370,11 +370,26 @@ export async function persistReceptionistSlot(
         : {};
       meta.reception_context = { ...receptionContext, booking_intent: false };
     }
-    await supabaseAdmin
-      .from('conversations')
-      .update({ metadata: { ...meta, booking } })
-      .eq('id', conversationId)
-      .eq('clinic_id', clinicId);
+    const conversationUpdateStartedAt = Date.now();
+    let conversationUpdateOutcome: 'ok' | 'error' = 'ok';
+    try {
+      await supabaseAdmin
+        .from('conversations')
+        .update({ metadata: { ...meta, booking } })
+        .eq('id', conversationId)
+        .eq('clinic_id', clinicId);
+    } catch (error) {
+      conversationUpdateOutcome = 'error';
+      throw error;
+    } finally {
+      logEvent('[TIMING]', {
+        stage: 'conversation_update.persist_receptionist_slot',
+        clinic_id: clinicId,
+        conversation_id: conversationId,
+        elapsed_ms: Date.now() - conversationUpdateStartedAt,
+        outcome: conversationUpdateOutcome,
+      });
+    }
   } catch {
     // non-fatal — the in-memory slot still drives the current turn
   }

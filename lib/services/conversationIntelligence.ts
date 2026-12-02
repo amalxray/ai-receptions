@@ -35,6 +35,7 @@ const INFORMATIONAL_CONVERSATION_INTENTS: ReadonlySet<ConversationIntent> = new 
 async function withIntelligenceTiming<T>(
   stage: string,
   clinicId: string,
+  conversationId: string | null,
   run: () => PromiseLike<T> | T,
 ): Promise<T> {
   const startedAt = Date.now();
@@ -45,9 +46,29 @@ async function withIntelligenceTiming<T>(
     outcome = 'error';
     throw error;
   } finally {
-    logEvent('[AI_INTELLIGENCE_TIMING]', {
+    logEvent('[TIMING]', {
       stage,
       clinic_id: clinicId,
+      conversation_id: conversationId,
+      elapsed_ms: Date.now() - startedAt,
+      outcome,
+    });
+  }
+}
+
+function withIntelligenceSyncTiming<T>(stage: string, clinicId: string, conversationId: string | null, run: () => T): T {
+  const startedAt = Date.now();
+  let outcome: 'ok' | 'error' = 'ok';
+  try {
+    return run();
+  } catch (error) {
+    outcome = 'error';
+    throw error;
+  } finally {
+    logEvent('[TIMING]', {
+      stage,
+      clinic_id: clinicId,
+      conversation_id: conversationId,
       elapsed_ms: Date.now() - startedAt,
       outcome,
     });
@@ -60,12 +81,14 @@ export async function recordAnalyticsEvent(client: IntelligenceClient, event: {
   type: string;
   payload?: Record<string, unknown>;
 }) {
-  const { error } = await client.from('ai_events').insert([{
-    clinic_id: event.clinicId,
-    conversation_id: event.conversationId ?? null,
-    event_type: event.type,
-    payload: event.payload ?? {},
-  }]);
+  const { error } = await withIntelligenceTiming(`analytics.${event.type}`, event.clinicId, event.conversationId ?? null, () =>
+    client.from('ai_events').insert([{
+      clinic_id: event.clinicId,
+      conversation_id: event.conversationId ?? null,
+      event_type: event.type,
+      payload: event.payload ?? {},
+    }])
+  );
   if (error) throw error;
 }
 
@@ -92,8 +115,8 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
   // FALLBACK: deterministic keyword rules for explicit actions / emergencies.
   const threshold = params.confidenceThreshold ?? 0.65;
   const [semantic, conversationResult] = await Promise.all([
-    withIntelligenceTiming('classifyIntent', params.clinicId, () => classifyIntent(params.text)),
-    withIntelligenceTiming('conversation_metadata.select', params.clinicId, () =>
+    withIntelligenceTiming('classifyIntent', params.clinicId, params.conversationId, () => classifyIntent(params.text)),
+    withIntelligenceTiming('loadConversationMetadata', params.clinicId, params.conversationId, () =>
       client.from('conversations')
         .select('metadata')
         .eq('id', params.conversationId)
@@ -171,25 +194,31 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
     // Use the anon/cli client passed in (it's supabaseAdmin in production).
     const loader = (client as any).from ? client : null;
     // Prefer the provided client for consistency.
-    const existingCtx = getPatientContextFromMetadata(existingMetadata);
-    patientContext = mergePatientContext(existingCtx, {
+    const existingCtx = withIntelligenceSyncTiming('loadPatientContext', params.clinicId, params.conversationId, () =>
+      getPatientContextFromMetadata(existingMetadata)
+    );
+    patientContext = withIntelligenceSyncTiming('savePatientContext.prepare', params.clinicId, params.conversationId, () => mergePatientContext(existingCtx, {
       problem: (semantic.entities?.problem as string) || (intelligence.appointment?.requestedService as string) || existingCtx.problem,
       duration: (semantic.entities?.duration as string) || existingCtx.duration,
       trigger: (semantic.entities?.trigger as string) || existingCtx.trigger,
       urgency: ((semantic.entities?.urgency as PatientContext['urgency']) || existingCtx.urgency || (intelligence.urgency === 'critical' ? 'critical' : intelligence.urgency)),
       requested_need: (semantic.entities?.requested_service as string) || (intelligence.appointment?.requestedService as string) || existingCtx.requested_need,
       likely_specialty: (semantic.entities?.requested_specialty as string) || existingCtx.likely_specialty,
-    });
+    }));
 
     const fallback = createInitialState(patientContext);
-    convoState = getConversationStateFromMetadata(existingMetadata, fallback);
+    convoState = withIntelligenceSyncTiming('loadConversationState', params.clinicId, params.conversationId, () =>
+      getConversationStateFromMetadata(existingMetadata, fallback)
+    );
 
     // Resolve concrete clinic resources only after we know what the patient
     // needs. `reasonServiceProvider` always scopes its queries by clinic_id,
     // so a conversation can never receive a Demo/other-clinic recommendation.
     // A recommendation is valid only when both IDs are real clinic resources.
     if (patientContext.problem.trim().length > 1) {
-      const recommendation = await reasonServiceProvider(params.clinicId, patientContext);
+      const recommendation = await withIntelligenceTiming('reasonServiceProvider', params.clinicId, params.conversationId, () =>
+        reasonServiceProvider(params.clinicId, patientContext)
+      );
       if (recommendation.recommendedServiceId && recommendation.recommendedProviderId) {
         convoState.recommended_service_id = recommendation.recommendedServiceId;
         convoState.recommended_provider_id = recommendation.recommendedProviderId;
@@ -201,13 +230,13 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
     }
 
     convoState.context = patientContext;
-    convoState = transitConvoState({
+    convoState = withIntelligenceSyncTiming('persistConversationState.prepare', params.clinicId, params.conversationId, () => transitConvoState({
       intent: semantic.intent,
       patientText: params.text,
       current: convoState,
       hasUrgentSignal: semantic.intent === SEMANTIC_INTENTS.URGENT_SIGNAL || intelligence.urgency === 'critical',
       patientRequestsHuman: semantic.intent === SEMANTIC_INTENTS.HUMAN_HANDOFF,
-    });
+    }));
     convoState.context = patientContext;
 
     // The detailed recommendation state is entered only after deterministic
@@ -273,8 +302,9 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
   }
 
   const { error: conversationError } = await withIntelligenceTiming(
-    'conversation_metadata.update',
+    'update_conversations.persist_context_and_state',
     params.clinicId,
+    params.conversationId,
     () => client.from('conversations')
       .update({
         conversation_state: mapToLegacyConversationState(convoState.state),
@@ -290,18 +320,20 @@ export async function analyzeAndPersistMessage(client: IntelligenceClient, param
   if (conversationError) throw conversationError;
 
   if (intelligence.lead.temperature !== 'cold') {
-    const { error } = await client.from('ai_leads').insert([{
-      clinic_id: params.clinicId,
-      conversation_id: params.conversationId,
-      patient_contact: intelligence.appointment,
-      score: intelligence.lead.confidence,
-      lead_temperature: intelligence.lead.temperature,
-      intent: intelligence.intent,
-      urgency: intelligence.urgency,
-      estimated_value: intelligence.lead.estimatedValue,
-      confidence: intelligence.lead.confidence,
-      metadata: { source: 'conversation_intelligence' },
-    }]);
+    const { error } = await withIntelligenceTiming('ai_leads.insert', params.clinicId, params.conversationId, () =>
+      client.from('ai_leads').insert([{
+        clinic_id: params.clinicId,
+        conversation_id: params.conversationId,
+        patient_contact: intelligence.appointment,
+        score: intelligence.lead.confidence,
+        lead_temperature: intelligence.lead.temperature,
+        intent: intelligence.intent,
+        urgency: intelligence.urgency,
+        estimated_value: intelligence.lead.estimatedValue,
+        confidence: intelligence.lead.confidence,
+        metadata: { source: 'conversation_intelligence' },
+      }])
+    );
     if (error) throw error;
     await recordAnalyticsEvent(client, { clinicId: params.clinicId, conversationId: params.conversationId, type: ANALYTICS_EVENTS.leadDetected, payload: intelligence.lead });
   }

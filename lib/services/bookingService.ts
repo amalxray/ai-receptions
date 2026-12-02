@@ -8,6 +8,25 @@ import { sendBookingConfirmationEmail } from '@/lib/communications/email/booking
 import { checkSlotAvailability, suggestFreeSlots, isImagingService, isImagingServiceWithinHourlyCapacity, type ProviderSchedule, type ScheduledAppointment } from './scheduling';
 import { channelsForNotificationType, filterEnabledChannels, getClinicCommunicationSettings } from '@/lib/communications/settings';
 
+async function withBookingTiming<T>(stage: string, clinicId: string, conversationId: string | null, run: () => PromiseLike<T> | T): Promise<T> {
+  const startedAt = Date.now();
+  let outcome: 'ok' | 'error' = 'ok';
+  try {
+    return await run();
+  } catch (error) {
+    outcome = 'error';
+    throw error;
+  } finally {
+    logEvent('[TIMING]', {
+      stage: `booking.${stage}`,
+      clinic_id: clinicId,
+      conversation_id: conversationId,
+      elapsed_ms: Date.now() - startedAt,
+      outcome,
+    });
+  }
+}
+
 /**
  * `provider_schedules.shifts` (migration 20260827) holds EXTRA working periods
  * [{ start: "15:00", end: "20:00" }], while start_time/end_time stay
@@ -728,54 +747,58 @@ export async function createBooking(params: {
   const startsAt = timeZone
     ? clinicLocalToInstant(date, time, timeZone).toISOString()
     : `${date}T${time}:00.000Z`;
-  const holiday = await isClinicHoliday(clinicId, date);
-  const existingAppointments = await loadExistingAppointments(clinicId, providerId, date);
+  await withBookingTiming('slot_search_and_recheck', clinicId, conversationId ?? null, async () => {
+    const holiday = await isClinicHoliday(clinicId, date);
+    const existingAppointments = await loadExistingAppointments(clinicId, providerId, date);
 
-  // Re-check availability at booking time (with an explicit audit trail).
-  logEvent('booking_insert_attempt', {
-    clinic_id: clinicId,
-    provider_id: providerId,
-    patient_id: patientId,
-    date,
-    time,
-    starts_at: startsAt,
-    duration_minutes: resolvedDuration,
-  });
-  const availability = checkSlotAvailability({
-    startsAt,
-    durationMinutes: resolvedDuration,
-    serviceDurationMinutes: resolvedDuration,
-    schedule,
-    existingAppointments,
-    holiday,
-    timeZone,
-    allowImagingOverlap: isImagingServiceWithinHourlyCapacity(service, resolvedDuration),
-    serviceName: service,
-  });
-
-  if (!availability.available) {
-    throw new Error(`Slot unavailable: ${availability.reason}`);
-  }
-
-  const { token, tokenHash } = generateBookingToken();
-
-  const { data, error } = await supabaseAdmin
-    .from('appointments')
-    .insert({
+    // Re-check availability at booking time (with an explicit audit trail).
+    logEvent('booking_insert_attempt', {
       clinic_id: clinicId,
       provider_id: providerId,
       patient_id: patientId,
-      service,
-      service_id: serviceId ?? null,
-      conversation_id: conversationId ?? null,
-      appointment_date: date,
-      scheduled_at: startsAt,
+      date,
+      time,
+      starts_at: startsAt,
       duration_minutes: resolvedDuration,
-      status: initialStatus,
-      booking_token: tokenHash,
-    })
-    .select('id, scheduled_at, status')
-    .single();
+    });
+    const availability = checkSlotAvailability({
+      startsAt,
+      durationMinutes: resolvedDuration,
+      serviceDurationMinutes: resolvedDuration,
+      schedule,
+      existingAppointments,
+      holiday,
+      timeZone,
+      allowImagingOverlap: isImagingServiceWithinHourlyCapacity(service, resolvedDuration),
+      serviceName: service,
+    });
+
+    if (!availability.available) {
+      throw new Error(`Slot unavailable: ${availability.reason}`);
+    }
+  });
+
+  const { token, tokenHash } = generateBookingToken();
+
+  const { data, error } = await withBookingTiming('appointment_insert', clinicId, conversationId ?? null, () =>
+    supabaseAdmin
+      .from('appointments')
+      .insert({
+        clinic_id: clinicId,
+        provider_id: providerId,
+        patient_id: patientId,
+        service,
+        service_id: serviceId ?? null,
+        conversation_id: conversationId ?? null,
+        appointment_date: date,
+        scheduled_at: startsAt,
+        duration_minutes: resolvedDuration,
+        status: initialStatus,
+        booking_token: tokenHash,
+      })
+      .select('id, scheduled_at, status')
+      .single()
+  );
 
   if (error) {
     logEvent('booking_insert_failure', { clinic_id: clinicId, provider_id: providerId, patient_id: patientId, starts_at: startsAt, error: error.message }, 'error');
