@@ -84,6 +84,28 @@ export type BookingAttemptResult =
   | { action: 'already_booked'; appointment_id: string }
   | { action: 'failed'; reason: string; failureSource?: 'database_or_booking' | 'google_calendar' | 'validation'; stack?: string };
 
+async function withBookingTiming<T>(
+  stage: string,
+  clinicId: string,
+  run: () => PromiseLike<T> | T,
+): Promise<T> {
+  const startedAt = Date.now();
+  let outcome: 'ok' | 'error' = 'ok';
+  try {
+    return await run();
+  } catch (error) {
+    outcome = 'error';
+    throw error;
+  } finally {
+    logEvent('[CHAT_BOOKING_TIMING]', {
+      stage,
+      clinic_id: clinicId,
+      elapsed_ms: Date.now() - startedAt,
+      outcome,
+    });
+  }
+}
+
 /**
  * PHASE A — `provider` is a blocking field ONLY when the selected service
  * actually requires one (`clinic_services.requires_provider`). Callers without
@@ -163,12 +185,14 @@ export async function attemptConversationBooking(params: {
 
   // Idempotency guard: a booking already created for this conversation.
   try {
-    const { data: meta } = await supabaseAdmin
-      .from('conversations')
-      .select('metadata')
-      .eq('id', conversationId)
-      .eq('clinic_id', clinicId)
-      .maybeSingle();
+    const { data: meta } = await withBookingTiming('idempotency_check', clinicId, () =>
+      supabaseAdmin
+        .from('conversations')
+        .select('metadata')
+        .eq('id', conversationId)
+        .eq('clinic_id', clinicId)
+        .maybeSingle()
+    );
     const existingAppointmentId =
       (meta?.metadata as Record<string, unknown>)?.booking &&
       ((meta.metadata as Record<string, unknown>).booking as Record<string, unknown>).appointment_id;
@@ -215,17 +239,19 @@ export async function attemptConversationBooking(params: {
     return { action: 'failed', reason: 'recommendation_out_of_clinic', failureSource: 'validation' };
   }
   try {
-    const patientId = await findOrCreatePatient({
-      clinicId,
-      name: (booking.patient_name as string).trim(),
-      phone, // normalised above: invalid/empty → null (never stored garbage)
-      email: booking.email ?? null,
-    });
+    const patientId = await withBookingTiming('find_or_create_patient', clinicId, () =>
+      findOrCreatePatient({
+        clinicId,
+        name: (booking.patient_name as string).trim(),
+        phone, // normalised above: invalid/empty → null (never stored garbage)
+        email: booking.email ?? null,
+      })
+    );
 
     const slot = booking.slot as string; // validated non-null above
     const [date, time] = parseSlot(slot);
 
-    const created = await createBooking({
+    const created = await withBookingTiming('create_booking', clinicId, () => createBooking({
       clinicId,
       providerId: booking.provider_id as string,
       service: service.name,
@@ -244,12 +270,14 @@ export async function attemptConversationBooking(params: {
       // read back. Passing `timeZone` made the SAME createBooking() store a
       // different instant (09:00 local → 06:00Z) and shifted every
       // chat-originated appointment by the UTC offset.
-    });
+    }));
 
-    if (googleCalendar) {
+    const calendarQueue = googleCalendar ? (async () => {
       const appointmentTime = clinicLocalToInstant(date, time, timeZone ?? 'Asia/Jerusalem').toISOString();
       try {
-        await queueGoogleCalendarSync(created.id, clinicId, appointmentTime);
+        await withBookingTiming('google_calendar_queue', clinicId, () =>
+          queueGoogleCalendarSync(created.id, clinicId, appointmentTime)
+        );
       } catch (err) {
         logEvent('conversation_google_calendar_queue_failed', {
           clinic_id: clinicId,
@@ -266,35 +294,48 @@ export async function attemptConversationBooking(params: {
           error: err instanceof Error ? err.message : String(err),
         }, 'error');
       });
-    }
+    })() : Promise.resolve();
 
-    // Persist the booking in the conversation state regardless of Google Calendar sync result.
-    // The DB appointment is the source of truth.
-    await persistReceptionistSlot(clinicId, conversationId, {
-      appointment_id: created.id,
-      appointment_status: created.status,
-      scheduled_at: created.scheduled_at,
-    });
-
-    try {
-      const clinicSlug = await getClinicSlugById(clinicId);
-      await createInAppNotification({
-        clinicId,
-        patientId,
-        appointmentId: created.id,
-        event: 'appointment_new',
-        title: '\u062d\u062c\u0632 \u0645\u0648\u0639\u062f \u062c\u062f\u064a\u062f',
-        body: `\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0645\u0648\u0639\u062f \u062c\u062f\u064a\u062f \u0644\u0644\u0645\u0631\u064a\u0636 ${(booking.patient_name as string).trim()} \u0628\u062a\u0627\u0631\u064a\u062e ${date} \u0627\u0644\u0633\u0627\u0639\u0629 ${time} (${service.name}).`,
-        link: tenantDashboardUrl(clinicSlug ?? clinicId, 'appointments'),
-      });
-    } catch (error) {
-      logEvent('conversation_booking_notification_failed', {
-        clinic_id: clinicId,
-        conversation_id: conversationId,
+    const statePersistence = withBookingTiming('persist_booking_state', clinicId, () =>
+      persistReceptionistSlot(clinicId, conversationId, {
         appointment_id: created.id,
-        error: error instanceof Error ? error.message : String(error),
-      }, 'warn');
-    }
+        appointment_status: created.status,
+        scheduled_at: created.scheduled_at,
+      })
+    );
+    const notification = (async () => {
+      try {
+        const clinicSlug = await withBookingTiming('resolve_notification_clinic_slug', clinicId, () =>
+          getClinicSlugById(clinicId)
+        );
+        await withBookingTiming('create_booking_notification', clinicId, () =>
+          createInAppNotification({
+            clinicId,
+            patientId,
+            appointmentId: created.id,
+            event: 'appointment_new',
+            title: '\u062d\u062c\u0632 \u0645\u0648\u0639\u062f \u062c\u062f\u064a\u062f',
+            body: `\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0645\u0648\u0639\u062f \u062c\u062f\u064a\u062f \u0644\u0644\u0645\u0631\u064a\u0636 ${(booking.patient_name as string).trim()} \u0628\u062a\u0627\u0631\u064a\u062e ${date} \u0627\u0644\u0633\u0627\u0639\u0629 ${time} (${service.name}).`,
+            link: tenantDashboardUrl(clinicSlug ?? clinicId, 'appointments'),
+          })
+        );
+      } catch (error) {
+        logEvent('conversation_booking_notification_failed', {
+          clinic_id: clinicId,
+          conversation_id: conversationId,
+          appointment_id: created.id,
+          error: error instanceof Error ? error.message : String(error),
+        }, 'warn');
+      }
+    })();
+
+    // The appointment is committed before these independent side effects begin.
+    // Persist the conversation projection before returning so the response can
+    // render a server-verified receipt. Calendar sync and staff notification
+    // are durable follow-up work and must not hold the patient's response open.
+    await statePersistence;
+    void calendarQueue;
+    void notification;
 
     logEvent('conversation_booking_created', {
       clinic_id: clinicId,
