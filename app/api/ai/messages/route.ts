@@ -7,8 +7,7 @@ import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { createConversation, getConversationById } from '@/lib/services/conversationService';
 import { streamAndRecordResponse } from '@/lib/ai/streamingOrchestrator';
 import { getRegisteredProvider } from '@/lib/ai/provider';
-import { ensureAIProviders } from '@/lib/ai/providers/registry';
-import { getApiKeyForActivity, getGeminiProviderIdForActivity } from '@/lib/ai/providers/gemini';
+import { ensureActivityProviderConfigured, ensureAIProviders } from '@/lib/ai/providers/registry';
 import { loadClinicProfile } from '@/lib/ai/clinicDataContext';
 import { getSupabaseEnvConfig } from '@/lib/config';
 import { appendDemoMessage, createDemoConversation, getDemoMessages, demoFallbackAllowed } from '@/lib/demoState';
@@ -90,9 +89,9 @@ export async function POST(req: Request) {
     const clinicProfile = await loadClinicProfile(parsed.data.clinic_id);
     const activityType = clinicProfile.activityType;
     try {
-      getApiKeyForActivity(activityType);
+      const activityRoute = ensureActivityProviderConfigured(activityType);
       ensureAIProviders();
-      const activityProviderId = getGeminiProviderIdForActivity(activityType);
+      const activityProviderId = activityRoute.primaryProviderId;
       if (!getRegisteredProvider(activityProviderId)) {
         throw new Error(`AI provider "${activityProviderId}" is not registered.`);
       }

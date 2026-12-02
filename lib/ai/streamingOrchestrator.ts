@@ -2,8 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import { getRegisteredProvider } from './provider';
 import { openStreamWithFailover } from './resilience';
-import { ensureAIProviders } from './providers/registry';
-import { getApiKeyForActivity, getGeminiProviderIdForActivity } from './providers/gemini';
+import { ensureActivityProviderConfigured, ensureAIProviders } from './providers/registry';
 import { loadClinicProfile } from './clinicDataContext';
 import { retrieveContext } from './contextRetrieval';
 import { buildPrompt } from './promptManager';
@@ -31,8 +30,8 @@ export async function streamAndRecordResponse(opts: {
 
   const clinicProfile = opts.activityType ? null : await loadClinicProfile(clinicId);
   const activityType = opts.activityType ?? clinicProfile?.activityType;
-  getApiKeyForActivity(activityType);
-  const activityProviderId = getGeminiProviderIdForActivity(activityType);
+  const activityRoute = ensureActivityProviderConfigured(activityType);
+  const activityProviderId = activityRoute.primaryProviderId;
   ensureAIProviders();
   const provider = getRegisteredProvider(activityProviderId);
   if (!provider) {
@@ -182,7 +181,7 @@ export async function streamAndRecordResponse(opts: {
     maxTokens: 1024,
     temperature: 0.2,
     preferredProviderId: activityProviderId,
-    allowedProviderIds: [activityProviderId],
+    allowedProviderIds: activityRoute.allowedProviderIds,
     activityType,
   });
   const stream = openResult.stream;

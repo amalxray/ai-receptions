@@ -80,6 +80,9 @@ function getProviderKeyEnv(providerId: string): string | null {
     case 'anthropic': return 'ANTHROPIC_API_KEY';
     case 'gemini': return 'GEMINI_API_KEY';
     case 'groq': return 'GROQ_API_KEY';
+    case 'groq-dental': return 'GROQ_API_KEY_DENTAL';
+    case 'groq-imaging': return 'GROQ_API_KEY_IMAGING';
+    case 'groq-lab': return 'GROQ_API_KEY_LAB';
     case 'ollama': return 'OLLAMA_MODEL';
     default: return null;
   }

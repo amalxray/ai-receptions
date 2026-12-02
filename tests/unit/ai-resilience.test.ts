@@ -9,6 +9,8 @@ import {
   openStreamWithFailover,
 } from '@/lib/ai/resilience';
 import { registerProvider, clearProviders } from '@/lib/ai/provider';
+import { getActivityProviderRoute } from '@/lib/ai/providers/registry';
+import { buildPrompt } from '@/lib/ai/promptManager';
 
 const originalEnv = process.env.AI_PROVIDER;
 
@@ -75,9 +77,122 @@ describe('failoverCandidates — ordering & Ollama policy', () => {
     registerProvider({ id: 'gemini-dental', activityType: 'clinic', generate: async () => ({ text: '' }) });
     registerProvider({ id: 'gemini-imaging', activityType: 'imaging_center', generate: async () => ({ text: '' }) });
     registerProvider({ id: 'gemini-lab', activityType: 'dental_lab', generate: async () => ({ text: '' }) });
+    registerProvider({ id: 'groq-dental', activityType: 'clinic', generate: async () => ({ text: '' }) });
+    registerProvider({ id: 'groq-imaging', activityType: 'imaging_center', generate: async () => ({ text: '' }) });
+    registerProvider({ id: 'groq-lab', activityType: 'dental_lab', generate: async () => ({ text: '' }) });
 
-    expect(failoverCandidates(null, undefined, 'imaging_center').map((candidate) => candidate.id))
-      .toEqual(['gemini-imaging']);
+    const imagingRoute = getActivityProviderRoute('imaging_center');
+    expect(imagingRoute).toEqual({
+      primaryProviderId: 'gemini-imaging',
+      allowedProviderIds: ['gemini-imaging', 'groq-imaging'],
+      keyEnvNames: ['GEMINI_API_KEY_IMAGING', 'GROQ_API_KEY_IMAGING'],
+    });
+    expect(failoverCandidates(
+      imagingRoute.primaryProviderId,
+      imagingRoute.allowedProviderIds,
+      'imaging_center',
+    ).map((candidate) => candidate.id)).toEqual(['gemini-imaging', 'groq-imaging']);
+    expect(getActivityProviderRoute('dental_lab').primaryProviderId).toBe('groq-lab');
+  });
+
+  it('falls back from imaging Gemini to imaging Groq without changing the imaging prompt', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    const imagingPrompt = buildPrompt(null, 'أريد بانوراما وCT', [], [], undefined, {
+      activityType: 'imaging_center',
+    });
+    let receivedPrompt = '';
+    let dentalFallbackCalls = 0;
+    registerProvider({
+      id: 'gemini-imaging',
+      activityType: 'imaging_center',
+      generate: async () => { throw new Error('Authentication failed (403)'); },
+    });
+    registerProvider({
+      id: 'groq-imaging',
+      activityType: 'imaging_center',
+      generate: async ({ prompt }) => {
+        receivedPrompt = prompt;
+        return { text: 'imaging reply' };
+      },
+    });
+    registerProvider({
+      id: 'groq-dental',
+      activityType: 'clinic',
+      generate: async () => {
+        dentalFallbackCalls++;
+        return { text: 'wrong activity' };
+      },
+    });
+
+    const route = getActivityProviderRoute('imaging_center');
+    const result = await generateWithFailover({
+      prompt: imagingPrompt,
+      preferredProviderId: route.primaryProviderId,
+      allowedProviderIds: route.allowedProviderIds,
+      activityType: 'imaging_center',
+    });
+
+    expect(result.providerId).toBe('groq-imaging');
+    expect(receivedPrompt).toContain('بانوراما');
+    expect(receivedPrompt).toContain('CT');
+    expect(receivedPrompt).not.toContain('تنظيف');
+    expect(dentalFallbackCalls).toBe(0);
+  });
+
+  it('opens the same-activity Groq stream when the Gemini stream handshake fails', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    const dentalPrompt = buildPrompt(null, 'لدي ألم وأريد تنظيف الأسنان', [], [], undefined, {
+      activityType: 'clinic',
+    });
+    let receivedPrompt = '';
+    let imagingStreamCalls = 0;
+    const route = getActivityProviderRoute('clinic');
+    const fallbackStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('Groq fallback'));
+        controller.close();
+      },
+    });
+
+    registerProvider({
+      id: 'gemini-dental',
+      activityType: 'clinic',
+      generate: async () => ({ text: '' }),
+      stream: async () => { throw new Error('Authentication failed (403)'); },
+    });
+    registerProvider({
+      id: 'groq-dental',
+      activityType: 'clinic',
+      generate: async () => ({ text: '' }),
+      stream: async ({ prompt }) => {
+        receivedPrompt = prompt;
+        return fallbackStream;
+      },
+    });
+    registerProvider({
+      id: 'groq-imaging',
+      activityType: 'imaging_center',
+      generate: async () => ({ text: '' }),
+      stream: async () => {
+        imagingStreamCalls++;
+        return fallbackStream;
+      },
+    });
+
+    const result = await openStreamWithFailover({
+      prompt: dentalPrompt,
+      preferredProviderId: route.primaryProviderId,
+      allowedProviderIds: route.allowedProviderIds,
+      activityType: 'clinic',
+    });
+    const reader = result.stream.getReader();
+    const chunk = await reader.read();
+
+    expect(result.providerId).toBe('groq-dental');
+    expect(new TextDecoder().decode(chunk.value)).toBe('Groq fallback');
+    expect(receivedPrompt).toContain('تنظيف');
+    expect(receivedPrompt).toContain('ألم');
+    expect(imagingStreamCalls).toBe(0);
   });
 });
 

@@ -56,15 +56,6 @@ export function getApiKeyForActivity(activityType: string | null | undefined): s
   return key;
 }
 
-export function getGeminiProviderIdForActivity(activityType: string | null | undefined): string {
-  switch (activityType) {
-    case 'clinic': return 'gemini-dental';
-    case 'imaging_center': return 'gemini-imaging';
-    case 'dental_lab': return 'gemini-lab';
-    default: throw new Error(`Unsupported AI activity: ${activityType ?? 'unknown'}`);
-  }
-}
-
 function readGeminiTextStream(response: Response): ReadableStream<Uint8Array> {
   if (!response.body) throw new Error('Gemini returned an empty stream');
   const reader = response.body.getReader();

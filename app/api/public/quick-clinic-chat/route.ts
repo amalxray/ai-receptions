@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { getRegisteredProvider } from '@/lib/ai/provider';
-import { ensureAIProviders } from '@/lib/ai/providers/registry';
-import { getApiKeyForActivity, getGeminiProviderIdForActivity } from '@/lib/ai/providers/gemini';
+import { ensureAIProviders, ensureActivityProviderConfigured } from '@/lib/ai/providers/registry';
+import { openStreamWithFailover } from '@/lib/ai/resilience';
 
 const postSchema = z.object({
   clinicId: z.string().uuid(),
@@ -91,19 +90,18 @@ ${servicesList}
         : dentalPrompt;
 
     try {
-      getApiKeyForActivity(clinic.activity_type);
+      const activityRoute = ensureActivityProviderConfigured(clinic.activity_type);
       ensureAIProviders();
-      const providerId = getGeminiProviderIdForActivity(clinic.activity_type);
-      const provider = getRegisteredProvider(providerId);
-      if (!provider?.stream) throw new Error(`AI provider "${providerId}" is not registered for streaming.`);
 
-      const geminiStream = await provider.stream({
+      const { stream: providerStream } = await openStreamWithFailover({
         prompt: `${systemPrompt}\n\nرسالة المريض: ${message}`,
         maxTokens: 400,
         temperature: 0.6,
+        preferredProviderId: activityRoute.primaryProviderId,
+        allowedProviderIds: activityRoute.allowedProviderIds,
         activityType: clinic.activity_type,
       });
-      const reader = geminiStream.getReader();
+      const reader = providerStream.getReader();
       const decoder = new TextDecoder();
       const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({

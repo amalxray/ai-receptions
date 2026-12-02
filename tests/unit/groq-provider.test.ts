@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GroqProvider, isGroqConfigured } from '@/lib/ai/providers/groq';
+import {
+  GroqDentalProvider,
+  GroqImagingProvider,
+  GroqLabProvider,
+  GroqProvider,
+  isGroqConfigured,
+} from '@/lib/ai/providers/groq';
 import { getProviderHealth, registerProvider, clearProviders } from '@/lib/ai/provider';
 
 const mockLogging = vi.hoisted(() => ({ logEvent: vi.fn() }));
@@ -26,6 +32,9 @@ describe('Groq Provider', () => {
   afterEach(() => {
     delete process.env.GROQ_API_KEY;
     delete process.env.GROQ_MODEL;
+    delete process.env.GROQ_API_KEY_DENTAL;
+    delete process.env.GROQ_API_KEY_IMAGING;
+    delete process.env.GROQ_API_KEY_LAB;
     vi.unstubAllGlobals();
   });
 
@@ -38,6 +47,30 @@ describe('Groq Provider', () => {
   });
 
   describe('generate()', () => {
+    it('uses the dedicated API key for each activity provider', async () => {
+      process.env.GROQ_API_KEY_DENTAL = 'gsk-dental-test-key';
+      process.env.GROQ_API_KEY_IMAGING = 'gsk-imaging-test-key';
+      process.env.GROQ_API_KEY_LAB = 'gsk-lab-test-key';
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(okResponse('ok'))
+        .mockResolvedValueOnce(okResponse('ok'))
+        .mockResolvedValueOnce(okResponse('ok'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await GroqDentalProvider.generate({ prompt: 'dental' });
+      await GroqImagingProvider.generate({ prompt: 'imaging' });
+      await GroqLabProvider.generate({ prompt: 'lab' });
+
+      expect(fetchMock.mock.calls.map(([, init]) => init.headers.Authorization)).toEqual([
+        'Bearer gsk-dental-test-key',
+        'Bearer gsk-imaging-test-key',
+        'Bearer gsk-lab-test-key',
+      ]);
+      expect(GroqDentalProvider.activityType).toBe('clinic');
+      expect(GroqImagingProvider.activityType).toBe('imaging_center');
+      expect(GroqLabProvider.activityType).toBe('dental_lab');
+    });
+
     it('succeeds with a valid provider response and maps tokens', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse('مرحباً! كيف أساعدك؟')));
 

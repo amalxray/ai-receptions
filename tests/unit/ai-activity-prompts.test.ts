@@ -31,15 +31,16 @@ describe('activity-specific AI prompts', () => {
     expect(prompt).not.toContain('تنظيف');
   });
 
-  it('keeps the lab prompt dormant and routes disabled lab requests to the clinic prompt', () => {
-    expect(ENABLED_ACTIVITIES).toEqual(['clinic', 'imaging_center']);
+  it('enables the lab prompt without inheriting the dental-clinic prompt', () => {
+    expect(ENABLED_ACTIVITIES).toEqual(['clinic', 'imaging_center', 'dental_lab']);
     expect(buildActivityPersonaSection('dental_lab')).toContain('تركيبات الأسنان');
 
     const runtimePrompt = buildPrompt(null, 'استفسار', [], [], undefined, {
       activityType: 'dental_lab',
     });
-    expect(runtimePrompt).toContain('a dental clinic named');
-    expect(runtimePrompt).not.toContain('DENTAL-LAB SCOPE');
+    expect(runtimePrompt).toContain('DENTAL-LAB SCOPE');
+    expect(runtimePrompt).toContain('تركيبات الأسنان');
+    expect(runtimePrompt).not.toContain('General Dental Knowledge');
   });
 });
 
