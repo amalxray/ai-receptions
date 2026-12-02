@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getRegisteredProvider } from '@/lib/ai/provider';
+import { ensureAIProviders } from '@/lib/ai/providers/registry';
+import { getApiKeyForActivity, getGeminiProviderIdForActivity } from '@/lib/ai/providers/gemini';
 
 const postSchema = z.object({
   clinicId: z.string().uuid(),
@@ -47,7 +50,7 @@ export async function POST(req: Request) {
 
     const servicesList = (services ?? []).map((s) => `- ${s.name}: ${priceDisplay(s)} (${s.duration_minutes ?? 'غير محدد'} دقيقة)`).join('\n');
 
-    const systemPrompt = `أنت موظفة استقبال ذكية لـ ${clinic.name}.
+    const dentalPrompt = `أنت موظفة استقبال ذكية لـ ${clinic.name}.
 
 الخدمات والأسعار:
 ${servicesList}
@@ -60,64 +63,76 @@ ${servicesList}
 - لا تعطِ أسعاراً غير موجودة في القائمة.
 - لا تشخّص طبياً.`;
 
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: message },
-        ],
-        stream: true,
+    const systemPrompt = clinic.activity_type === 'imaging_center'
+      ? `أنت موظفة استقبال ذكية لمركز تصوير الأسنان ${clinic.name}.
+
+الخدمات والأسعار:
+${servicesList}
+
+أوقات العمل: ${clinic.working_hours ?? 'غير محدد'}
+
+رد باختصار ولباقة عن التصوير السني فقط: بانوراما، CBCT/CT، التحويل من طبيب، التحضير، تسليم الصور والتقارير والحجز.
+- لا تعرض أو تقترح تنظيف الأسنان أو الحشوات أو أي علاج أسنان؛ المركز للتصوير فقط.
+- لا تخترع خدمات أو أسعاراً أو شروط تحويل غير موجودة في القائمة.
+- عند الحجز، وجه لزر "احجز في 30 ثانية" على الصفحة.
+- لا تشخّص طبياً.`
+      : clinic.activity_type === 'dental_lab'
+        ? `أنت موظفة استقبال ذكية لمختبر أسنان ${clinic.name}.
+
+الخدمات والأسعار:
+${servicesList}
+
+أوقات العمل: ${clinic.working_hours ?? 'غير محدد'}
+
+تعامل مع التركيبات والتيجان والجسور والأطقم والتحويلات من أطباء الأسنان فقط.
+- لا تعرض تنظيف الأسنان أو التشخيص أو العلاج أو مواعيد مرضى.
+- لا تخترع خدمات أو أسعاراً أو مواعيد تسليم غير موجودة في القائمة.
+- لا تشخّص طبياً.`
+        : dentalPrompt;
+
+    try {
+      getApiKeyForActivity(clinic.activity_type);
+      ensureAIProviders();
+      const providerId = getGeminiProviderIdForActivity(clinic.activity_type);
+      const provider = getRegisteredProvider(providerId);
+      if (!provider?.stream) throw new Error(`AI provider "${providerId}" is not registered for streaming.`);
+
+      const geminiStream = await provider.stream({
+        prompt: `${systemPrompt}\n\nرسالة المريض: ${message}`,
+        maxTokens: 400,
         temperature: 0.6,
-        max_tokens: 400,
-      }),
-    });
-
-    if (!res.ok || !res.body) {
-      return NextResponse.json({ error: 'فشل خدمة المحادثة' }, { status: 502 });
-    }
-
-    const encoder = new TextEncoder();
-    return new Response(new ReadableStream({
-      async start(controller) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() ?? '';
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith('data:')) continue;
-              const data = trimmed.slice(5).trim();
-              if (data === '[DONE]') continue;
-              try {
-                const json = JSON.parse(data);
-                const token = json.choices?.[0]?.delta?.content ?? '';
-                if (token) {
-                  controller.enqueue(encoder.encode(JSON.stringify({ token }) + '\n'));
-                }
-              } catch {
-                // ignore parse errors
-              }
+        activityType: clinic.activity_type,
+      });
+      const reader = geminiStream.getReader();
+      const decoder = new TextDecoder();
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              const token = decoder.decode(value, { stream: true });
+              if (token) controller.enqueue(encoder.encode(`data: ${JSON.stringify({ token })}\n\n`));
             }
+            const finalToken = decoder.decode();
+            if (finalToken) controller.enqueue(encoder.encode(`data: ${JSON.stringify({ token: finalToken })}\n\n`));
+            controller.close();
+          } catch (error) {
+            controller.error(error);
           }
-        } finally {
-          controller.close();
-        }
-      }
-    }), {
-      headers: { 'Content-Type': 'application/x-ndjson' },
-    });
+        },
+        async cancel(reason) {
+          await reader.cancel(reason);
+        },
+      });
+      return new Response(stream, {
+        headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache' },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'فشل خدمة المحادثة';
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 500 });

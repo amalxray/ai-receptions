@@ -42,9 +42,13 @@ export function shouldFailoverImmediately(err: unknown): boolean {
 export function failoverCandidates(
   preferredProviderId?: string | null,
   allowedProviderIds?: readonly string[],
+  activityType?: string | null,
 ): Array<{ id: string; provider: NonNullable<ReturnType<typeof getProvider>> }> {
   const allowed = allowedProviderIds ? new Set(allowedProviderIds) : null;
-  const all = listProviders().filter((provider) => !allowed || allowed.has(provider.id));
+  const all = listProviders().filter((provider) => {
+    if (activityType) return provider.activityType === activityType && (!allowed || allowed.has(provider.id));
+    return !provider.activityType && (!allowed || allowed.has(provider.id));
+  });
   const configured = process.env.AI_PROVIDER ?? 'openai';
 
   const ordered: Array<{ id: string; provider: NonNullable<ReturnType<typeof getProvider>> }> = [];
@@ -92,7 +96,8 @@ export async function openStreamWithFailover(params: GenerateParams & {
   allowedProviderIds?: readonly string[];
 }): Promise<OpenStreamResult> {
   const { preferredProviderId, allowedProviderIds, ...generateParams } = params;
-  const candidates = failoverCandidates(preferredProviderId, allowedProviderIds).filter((c) => typeof c.provider.stream === 'function');
+  const candidates = failoverCandidates(preferredProviderId, allowedProviderIds, params.activityType)
+    .filter((c) => typeof c.provider.stream === 'function');
   let lastError: unknown = new Error('No streaming AI provider is registered');
 
   for (const candidate of candidates) {
@@ -124,7 +129,7 @@ export async function generateWithFailover(params: GenerateParams & {
   allowedProviderIds?: readonly string[];
 }): Promise<FailoverGenerateResult> {
   const { preferredProviderId, allowedProviderIds, ...generateParams } = params;
-  const candidates = failoverCandidates(preferredProviderId, allowedProviderIds);
+  const candidates = failoverCandidates(preferredProviderId, allowedProviderIds, params.activityType);
   let lastError: unknown = new Error('No AI provider is registered');
 
   for (const candidate of candidates) {

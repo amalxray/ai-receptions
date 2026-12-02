@@ -1,7 +1,10 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
-import { getProvider } from './provider';
+import { getRegisteredProvider } from './provider';
 import { openStreamWithFailover } from './resilience';
+import { ensureAIProviders } from './providers/registry';
+import { getApiKeyForActivity, getGeminiProviderIdForActivity } from './providers/gemini';
+import { loadClinicProfile } from './clinicDataContext';
 import { retrieveContext } from './contextRetrieval';
 import { buildPrompt } from './promptManager';
 import { analyzeAndPersistMessage } from '@/lib/services/conversationIntelligence';
@@ -22,12 +25,18 @@ export async function streamAndRecordResponse(opts: {
   userId?: string | null;
   text: string;
   modelPreference?: string | null;
+  activityType?: string | null;
 }) {
   const { clinicId, conversationId, sessionId, userId, text, modelPreference } = opts;
 
-  const provider = getProvider(modelPreference || undefined);
+  const clinicProfile = opts.activityType ? null : await loadClinicProfile(clinicId);
+  const activityType = opts.activityType ?? clinicProfile?.activityType;
+  getApiKeyForActivity(activityType);
+  const activityProviderId = getGeminiProviderIdForActivity(activityType);
+  ensureAIProviders();
+  const provider = getRegisteredProvider(activityProviderId);
   if (!provider) {
-    throw new Error('AI runtime is not configured. Please register an AI provider.');
+    throw new Error(`AI provider "${activityProviderId}" is not registered.`);
   }
   if (!provider.stream) {
     throw new Error(`AI provider "${provider.id}" does not support streaming. Use the non-streaming path.`);
@@ -122,6 +131,7 @@ export async function streamAndRecordResponse(opts: {
   }
   const promptOptions = {
     confidenceThreshold: configuredConfidenceThreshold,
+    activityType,
     clinicInfo: {
       name: settingsData?.clinic_name,
       address: settingsData?.clinic_address,
@@ -171,7 +181,9 @@ export async function streamAndRecordResponse(opts: {
     prompt,
     maxTokens: 1024,
     temperature: 0.2,
-    preferredProviderId: modelPreference || undefined,
+    preferredProviderId: activityProviderId,
+    allowedProviderIds: [activityProviderId],
+    activityType,
   });
   const stream = openResult.stream;
   const providerName = openResult.providerId;

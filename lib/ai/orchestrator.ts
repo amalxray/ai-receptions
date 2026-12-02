@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
-import { getProvider } from './provider';
+import { getProvider, getRegisteredProvider } from './provider';
+import { getGeminiProviderIdForActivity } from './providers/gemini';
 import { ensureAIProviders } from './providers/registry';
 import { retrieveContext, clearRetrievalCache } from './contextRetrieval';
 import { buildFastClinicPrompt, buildPrompt } from './promptManager';
@@ -161,14 +162,22 @@ function shouldSkipClinicRag(intent: string, semanticFastPath?: boolean): boolea
 
 async function generateChatReply(
   prompt: string,
-  preferredProviderId?: string | null,
+  activityType: string | null | undefined,
   onToken?: (chunk: string) => void,
 ) {
-  if (!onToken) return generateWithFailover({ prompt, preferredProviderId, maxTokens: 320 });
+  const preferredProviderId = getGeminiProviderIdForActivity(activityType);
+  if (!onToken) {
+    return generateWithFailover({ prompt, preferredProviderId, activityType, maxTokens: 320 });
+  }
 
   let streamedText = '';
   try {
-    const { stream, providerId } = await openStreamWithFailover({ prompt, preferredProviderId, maxTokens: 320 });
+    const { stream, providerId } = await openStreamWithFailover({
+      prompt,
+      preferredProviderId,
+      activityType,
+      maxTokens: 320,
+    });
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     while (true) {
@@ -210,7 +219,7 @@ async function generateChatReply(
 
   // Providers without a streaming endpoint, or an empty stream, retain the
   // existing resilient generation path and reveal its completed text at once.
-  const result = await generateWithFailover({ prompt, preferredProviderId, maxTokens: 320 });
+  const result = await generateWithFailover({ prompt, preferredProviderId, activityType, maxTokens: 320 });
   if (result.text) onToken(result.text);
   return result;
 }
@@ -1237,10 +1246,11 @@ export async function handleIncomingMessage(opts: {
       };
       const prompt = buildPrompt(settingsData || null, text, history, emptyContextForPrompt, emptyCitations, promptOptionsWithoutContext);
 
-      const provider = getProvider(modelPreference || undefined);
+      const activityProviderId = getGeminiProviderIdForActivity(clinicProfile?.activityType);
+      const provider = getRegisteredProvider(activityProviderId);
       const start = Date.now();
       const result = await withTiming('generateChatReply', clinicId, () =>
-        generateChatReply(prompt, modelPreference || undefined, onToken)
+        generateChatReply(prompt, clinicProfile?.activityType, onToken)
       );
       const took = Date.now() - start;
       const usedProviderId = result.providerId ?? provider?.id;
@@ -1328,11 +1338,12 @@ export async function handleIncomingMessage(opts: {
         ? buildPrompt(settingsData || null, text, history, contextForPrompt, citations, promptOptions)
         : buildPrompt(settingsData || null, text, history, contextForPrompt, undefined, promptOptions);
 
-    const provider = getProvider(modelPreference || undefined);
+    const activityProviderId = getGeminiProviderIdForActivity(clinicProfile?.activityType);
+    const provider = getRegisteredProvider(activityProviderId);
 
     const start = Date.now();
     const result = await withTiming('generateChatReply', clinicId, () =>
-      generateChatReply(prompt, modelPreference || undefined, onToken)
+      generateChatReply(prompt, clinicProfile?.activityType, onToken)
     );
     const took = Date.now() - start;
     const usedProviderId = result.providerId ?? provider?.id;

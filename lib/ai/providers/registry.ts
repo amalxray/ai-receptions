@@ -2,9 +2,16 @@ import { listProviders, registerProvider } from '../provider';
 import { OpenAIProvider } from './openai';
 import { OllamaProvider } from './ollama';
 import { AnthropicProvider, isAnthropicConfigured } from './anthropic';
-import { GeminiProvider, createGeminiProvider } from './gemini';
+import {
+  GeminiDentalProvider,
+  GeminiImagingProvider,
+  GeminiLabProvider,
+  GeminiProvider,
+  createGeminiProvider,
+} from './gemini';
 import { GroqProvider, isGroqConfigured } from './groq';
 import { logEvent } from '@/lib/server/logging';
+import { ENABLED_ACTIVITIES } from '@/lib/ai/promptManager';
 
 let registered = false;
 
@@ -28,6 +35,11 @@ export function ensureAIProviders(): void {
   if (process.env.GEMINI_API_KEY_FALLBACK) {
     registerProvider(createGeminiProvider('gemini-fallback', 'GEMINI_API_KEY_FALLBACK'));
   }
+  registerProvider(GeminiDentalProvider);
+  registerProvider(GeminiImagingProvider);
+  if ((ENABLED_ACTIVITIES as readonly string[]).includes('dental_lab')) {
+    registerProvider(GeminiLabProvider);
+  }
 
   const configuredId = process.env.AI_PROVIDER?.trim() || 'openai';
   const configuredProvider = listProviders().find((provider) => provider.id === configuredId);
@@ -35,6 +47,9 @@ export function ensureAIProviders(): void {
     openai: 'OPENAI_API_KEY',
     groq: 'GROQ_API_KEY',
     gemini: 'GEMINI_API_KEY',
+    'gemini-dental': 'GEMINI_API_KEY_DENTAL',
+    'gemini-imaging': 'GEMINI_API_KEY_IMAGING',
+    'gemini-lab': 'GEMINI_API_KEY_LAB',
     anthropic: 'ANTHROPIC_API_KEY',
     ollama: 'OLLAMA_MODEL',
   };
