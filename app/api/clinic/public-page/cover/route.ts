@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { authorizeClinicRequest, ADMIN_ROLES } from '@/lib/services/clinicAuthorization';
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { logEvent } from '@/lib/server/logging';
 import { writeAuditLog } from '@/lib/services/auditService';
-import { updatePublicPageConfig } from '@/lib/services/clinicPublicConfig';
+import { resolveClinicPublicPageSlug, updatePublicPageConfig } from '@/lib/services/clinicPublicConfig';
 import {
   buildMediaStoragePath,
   mediaPublicUrl,
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'يُسمح برفع الصور فقط كغلاف' }, { status: 400 });
     }
 
+    const clinicSlug = await resolveClinicPublicPageSlug(clinicId);
     storagePath = buildMediaStoragePath(clinicId, validation.ext);
     const { error: uploadError } = await supabaseAdmin.storage
       .from(MEDIA_BUCKET)
@@ -55,6 +57,9 @@ export async function POST(req: Request) {
     const coverUrl = mediaPublicUrl(storagePath);
     const saveResult = await updatePublicPageConfig(clinicId, { cover_url: coverUrl });
     if (!saveResult.ok) throw new Error(saveResult.message ?? 'تعذر حفظ رابط الغلاف');
+
+    revalidatePath(`/${encodeURIComponent(clinicSlug)}`, 'page');
+    revalidatePath(`/dashboard/${encodeURIComponent(clinicSlug)}/public-page`, 'page');
 
     await writeAuditLog({
       clinicId,

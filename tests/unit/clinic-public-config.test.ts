@@ -69,6 +69,7 @@ describe('defaultPublicPageSections — activity-aware ready-made templates', ()
     expect(s.services).toBe(true);
     expect(s.providers).toBe(true);
     expect(s.hours).toBe(true);
+    expect(s.gallery).toBe(true);
     expect(s.bookingCta).toBe(true);
     expect(s.aiCta).toBe(true);
     expect(s.qrShare).toBe(true);
@@ -81,6 +82,7 @@ describe('defaultPublicPageSections — activity-aware ready-made templates', ()
     expect(s.hours).toBe(true);
     expect(s.contact).toBe(true);
     expect(s.hero).toBe(true);
+    expect(s.gallery).toBe(true);
   });
 
   it('dental_lab hides providers and shows services + hours', () => {
@@ -88,6 +90,7 @@ describe('defaultPublicPageSections — activity-aware ready-made templates', ()
     expect(s.providers).toBe(false);
     expect(s.services).toBe(true);
     expect(s.about).toBe(true);
+    expect(s.gallery).toBe(true);
   });
 });
 
@@ -118,6 +121,11 @@ describe('readPublicProfile — defaults + stored values', () => {
     );
     expect(p.sections?.services).toBe(false);
     expect(p.sections?.hero).toBe(true);
+  });
+
+  it('preserves an explicitly saved gallery setting', () => {
+    expect(readPublicProfile({ public_profile: { sections: { gallery: false } } }, 'clinic').sections?.gallery)
+      .toBe(false);
   });
 
   it('string values surfaced; non-strings ignored', () => {

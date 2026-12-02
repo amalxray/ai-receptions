@@ -389,21 +389,21 @@ export function defaultPublicPageSections(activityType: ActivityType): Record<Pu
     case 'imaging_center':
       return {
         hero: true, about: true, services: true, clinic_services: true, providers: false, hours: true,
-        offers: false, gallery: false, beforeAfter: true, badges: true, contact: true,
+        offers: false, gallery: true, beforeAfter: true, badges: true, contact: true,
         bookingCta: true, aiCta: true, qrShare: true,
         achievements: false, testimonials: false, articles: false, news: false,
       };
     case 'dental_lab':
       return {
         hero: true, about: true, services: true, clinic_services: true, providers: false, hours: true,
-        offers: false, gallery: false, beforeAfter: true, badges: true, contact: true,
+        offers: false, gallery: true, beforeAfter: true, badges: true, contact: true,
         bookingCta: true, aiCta: true, qrShare: true,
         achievements: false, testimonials: false, articles: false, news: false,
       };
     default:
       return {
         hero: true, about: true, services: true, clinic_services: true, providers: true, hours: true,
-        offers: true, gallery: false, beforeAfter: true, badges: true, contact: true,
+        offers: true, gallery: true, beforeAfter: true, badges: true, contact: true,
         bookingCta: true, aiCta: true, qrShare: true,
         achievements: false, testimonials: false, articles: false, news: false,
       };
@@ -444,6 +444,21 @@ export function readPublicProfile(settings: unknown, activityType: ActivityType)
     display: readDisplaySettings(settings),
     theme: readTheme(settings),
   };
+}
+
+export async function resolveClinicPublicPageSlug(clinicId: string): Promise<string> {
+  const { data, error } = await supabaseAdmin
+    .from('clinics')
+    .select('slug')
+    .eq('id', clinicId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error || typeof data?.slug !== 'string' || !data.slug) {
+    const message = error?.message ?? 'Clinic not found';
+    logEvent('public_config_slug_error', { clinicId, error: message }, 'error');
+    throw new Error(message);
+  }
+  return data.slug;
 }
 
 function isHttpsUrl(value: unknown): value is string {
