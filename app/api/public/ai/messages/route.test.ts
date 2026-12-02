@@ -228,6 +228,9 @@ describe('public AI messages booking responses and history restoration', () => {
       appointment_id: 'appointment-1',
       reference: 'APPOINTM',
     });
+    expect(mocks.getConversationById).toHaveBeenCalledTimes(2);
+    expect(mocks.loadReceptionistConversationState).toHaveBeenCalledTimes(1);
+    expect(mocks.loadClinicOperatingData).toHaveBeenCalledTimes(1);
   });
 
   it('POST does not show a booking-card failure after an appointment already exists', async () => {

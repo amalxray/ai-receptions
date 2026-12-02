@@ -312,7 +312,43 @@ export async function POST(req: Request) {
         })
       );
       bookingAttemptResult = attempt;
-      if (attempt.action === 'booked' || attempt.action === 'already_booked') {
+      if (attempt.action === 'booked') {
+        confirmedByMessage = true;
+        const appointment = attempt.appointment;
+        receptionState = {
+          ...receptionState,
+          booking: {
+            ...receptionState.booking,
+            appointment_id: appointment.id,
+            appointment_status: appointment.status,
+            scheduled_at: appointment.scheduled_at,
+            slot: appointment.scheduled_at,
+          },
+        };
+        const existingBooking = metadata.booking &&
+          typeof metadata.booking === 'object' &&
+          !Array.isArray(metadata.booking)
+          ? metadata.booking as Record<string, unknown>
+          : {};
+        const existingReceptionContext = metadata.reception_context &&
+          typeof metadata.reception_context === 'object' &&
+          !Array.isArray(metadata.reception_context)
+          ? metadata.reception_context as Record<string, unknown>
+          : {};
+        metadata = {
+          ...metadata,
+          booking: {
+            ...existingBooking,
+            appointment_id: appointment.id,
+            status: appointment.status,
+            scheduled_at: appointment.scheduled_at,
+          },
+          reception_context: {
+            ...existingReceptionContext,
+            booking_intent: false,
+          },
+        };
+      } else if (attempt.action === 'already_booked') {
         confirmedByMessage = true;
         const [refreshedConversation, refreshedState, refreshedOperatingData] = await Promise.all([
           withPublicAiTiming('post_model.refresh_conversation', clinic.id, convId, () => getConversationById(convId, clinic.id)),
