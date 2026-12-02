@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
   authorizeClinicRequest,
@@ -10,6 +11,7 @@ import {
   deleteClinicMedia,
 } from '@/lib/services/clinicPublicMedia';
 import { writeAuditLog } from '@/lib/services/auditService';
+import { resolveClinicPublicPageSlug } from '@/lib/services/clinicPublicConfig';
 
 const patchSchema = z.object({
   title: z.string().trim().max(120).nullable().optional(),
@@ -48,8 +50,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
       );
     }
 
+    const clinicSlug = await resolveClinicPublicPageSlug(clinicId);
     const result = await updateClinicMedia(clinicId, params.mediaId, parsed.data);
     if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.message === 'Media not found' ? 404 : 400 });
+
+    revalidatePath(`/${encodeURIComponent(clinicSlug)}`, 'page');
+    revalidatePath(`/dashboard/${encodeURIComponent(clinicSlug)}/public-page`, 'page');
 
     await writeAuditLog({
       clinicId,
@@ -82,8 +88,12 @@ export async function DELETE(req: Request, { params }: Ctx) {
     const denied = await permissionDenied(req, clinicId, 'manage_public_page', { allowedRoles: ADMIN_ROLES });
     if (denied) return denied;
 
+    const clinicSlug = await resolveClinicPublicPageSlug(clinicId);
     const result = await deleteClinicMedia(clinicId, params.mediaId);
     if (!result.ok) return NextResponse.json({ error: result.message }, { status: result.message === 'Media not found' ? 404 : 400 });
+
+    revalidatePath(`/${encodeURIComponent(clinicSlug)}`, 'page');
+    revalidatePath(`/dashboard/${encodeURIComponent(clinicSlug)}/public-page`, 'page');
 
     await writeAuditLog({
       clinicId,

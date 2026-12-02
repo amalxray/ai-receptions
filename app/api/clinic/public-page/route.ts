@@ -12,6 +12,7 @@
  * clinics.settings.print_config. Both are JSONB and require no schema change.
  */
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
   authorizeClinicRequest,
@@ -23,6 +24,7 @@ import { logEvent } from '@/lib/server/logging';
 import { writeAuditLog } from '@/lib/services/auditService';
 import {
   getPublicPageConfig,
+  resolveClinicPublicPageSlug,
   updateClinicPrintConfig,
   updatePublicPageConfig,
 } from '@/lib/services/clinicPublicConfig';
@@ -181,6 +183,7 @@ export async function PATCH(req: Request) {
       );
     }
 
+    const clinicSlug = await resolveClinicPublicPageSlug(clinicId);
     const publicPagePatch = { ...parsed.data };
     delete publicPagePatch.print_config;
     if (Object.keys(publicPagePatch).length > 0) {
@@ -196,6 +199,9 @@ export async function PATCH(req: Request) {
       const result = await updateClinicPrintConfig(clinicId, parsed.data.print_config);
       if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
     }
+
+    revalidatePath(`/${encodeURIComponent(clinicSlug)}`, 'page');
+    revalidatePath(`/dashboard/${encodeURIComponent(clinicSlug)}/public-page`, 'page');
 
     await writeAuditLog({
       clinicId,
