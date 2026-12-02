@@ -8,6 +8,8 @@ import { currencyLabel } from '@/lib/clinic/formatting';
 
 type HistoryMessage = Pick<Message, 'role' | 'content'>;
 
+export const ENABLED_ACTIVITIES = ['clinic', 'imaging_center'] as const;
+
 /**
  * Optional parameters for enhanced prompt building.
  * All fields are optional to maintain backward compatibility with
@@ -71,6 +73,12 @@ export interface PromptOptions {
 
 function responseLanguageDirective(): string {
   return 'أجب بالعربية دائماً (إلا إذا كتب المريض بالإنجليزية).';
+}
+
+function promptActivityType(activityType?: string | null): string {
+  const normalized = (activityType ?? '').toLowerCase();
+  const canonical = normalized === 'imaging' ? 'imaging_center' : normalized;
+  return (ENABLED_ACTIVITIES as readonly string[]).includes(canonical) ? canonical : 'clinic';
 }
 
 /** One day of clinic opening hours, as read from provider_schedules. */
@@ -171,8 +179,10 @@ export function buildPrompt(
 ): string {
   const assistantName = settings?.assistant_name || 'AI Assistant';
   const tone = settings?.tone || 'professional and friendly';
-  const isImagingCenter = ['imaging_center', 'imaging'].includes((options?.activityType ?? '').toLowerCase());
-  const generalKnowledge = isImagingCenter ? '' : GENERAL_DENTAL_KNOWLEDGE;
+  const activityType = promptActivityType(options?.activityType);
+  const isImagingCenter = activityType === 'imaging_center';
+  const isDentalLab = activityType === 'dental_lab';
+  const generalKnowledge = isImagingCenter || isDentalLab ? '' : GENERAL_DENTAL_KNOWLEDGE;
 
   // Clinic-specific language settings do not override the Arabic-first rule.
   // Build context string with source citations
@@ -211,8 +221,9 @@ export function buildPrompt(
 
   // Combine all optional sections
   const optionalSections = [
-    buildCbctPriceRuleSection(),
-    buildSourceSeparationSection(Boolean(context.trim()), isImagingCenter),
+    ...(!isDentalLab ? [buildCbctPriceRuleSection()] : []),
+    buildActivityScopeSection(activityType),
+    buildSourceSeparationSection(Boolean(context.trim()), isImagingCenter, isDentalLab),
     clinicInfoSection,
     safetyRulesSection,
     answerBoundariesSection,
@@ -220,10 +231,10 @@ export function buildPrompt(
     intentSection,
     conversationStateSection,
     patientContextSection,
-    buildOperatingDataSection(options?.operatingData, options?.activityType),
-    buildReceptionistModeSection(options?.receptionistState, options?.activityType),
-    buildUnifiedChatBookingSection(),
-    buildActivityPersonaSection(options?.activityType),
+    buildOperatingDataSection(options?.operatingData, activityType),
+    buildReceptionistModeSection(options?.receptionistState, activityType),
+    buildUnifiedChatBookingSection(activityType),
+    buildActivityPersonaSection(activityType),
     buildWorkingHoursSection(options?.workingHours),
     citationInstructionsSection,
   ].filter(Boolean).join('\n\n');
@@ -248,6 +259,10 @@ Question: {question}`;
       fallbackPrompt = fallbackPrompt
         .replace('a helpful assistant with a dental clinic named', 'a helpful receptionist for the imaging center named')
         .replace('For general dental-health questions, you may use the General Dental Knowledge section below, and always add the note that it is general information and the final assessment must be by a dentist after an examination.', 'For general health questions, give only safe educational information and do not diagnose. For imaging preparation and center-specific information, rely on the clinic context and operating data.');
+    } else if (isDentalLab) {
+      fallbackPrompt = fallbackPrompt
+        .replace('a helpful assistant with a dental clinic named', 'a helpful receptionist for the dental laboratory named')
+        .replace('For general dental-health questions, you may use the General Dental Knowledge section below, and always add the note that it is general information and the final assessment must be by a dentist after an examination.', 'Do not provide patient-facing dental guidance, diagnosis, or treatment advice. Refer clinical questions to the patient’s dentist.');
     }
     fallbackPrompt = fallbackPrompt.replace('{assistant_name}', assistantName);
     fallbackPrompt = fallbackPrompt.replace('{tone}', tone);
@@ -270,6 +285,10 @@ Question: {question}`;
     prompt = prompt
       .replace('a helpful AI assistant for a dental clinic', 'a helpful AI receptionist for a dental imaging center')
       .replace('For general dental-health questions (implants, orthodontics, tooth pain, gums, whitening, etc.), you may use the General Dental Knowledge section below, and always add the note that it is general information and the final assessment must be by a dentist after an examination.', 'For general health questions, give only safe educational information and do not diagnose. For imaging preparation and center-specific information, rely on the clinic context and operating data.');
+  } else if (isDentalLab) {
+    prompt = prompt
+      .replace('a helpful AI assistant for a dental clinic', 'a helpful AI receptionist for a dental laboratory')
+      .replace('For general dental-health questions (implants, orthodontics, tooth pain, gums, whitening, etc.), you may use the General Dental Knowledge section below, and always add the note that it is general information and the final assessment must be by a dentist after an examination.', 'Do not provide patient-facing dental guidance, diagnosis, or treatment advice. Refer clinical questions to the patient’s dentist.');
   }
   prompt = prompt.replace('{assistant_name}', assistantName);
   prompt = prompt.replace('{tone}', tone);
@@ -301,7 +320,7 @@ export function buildFastClinicPrompt(
 ): string {
   const assistantName = settings?.assistant_name || 'AI Assistant';
   const tone = settings?.tone || 'professional and friendly';
-  const activity = (options?.activityType ?? '').toLowerCase();
+  const activity = promptActivityType(options?.activityType);
   const business = activity === 'imaging_center' || activity === 'imaging'
     ? 'dental imaging center'
     : activity === 'dental_lab'
@@ -311,6 +330,7 @@ export function buildFastClinicPrompt(
   const lines = [
     `You are ${assistantName}, the receptionist of a ${business}.`,
     `Use a ${tone} tone. Keep the reply concise and answer only the patient's current question.`,
+    buildActivityScopeSection(activity),
     'Use only the authoritative clinic facts below. Never invent a service, price, contact detail, working hour, or availability; if a fact is missing, say the clinic must confirm it.',
     'Never diagnose a medical condition or prescribe medication.',
     buildClinicInfoSection(options?.clinicInfo),
@@ -366,6 +386,28 @@ function buildCbctPriceRuleSection(): string {
   ].join('\n');
 }
 
+function buildActivityScopeSection(activityType?: string | null): string {
+  switch ((activityType ?? '').toLowerCase()) {
+    case 'imaging_center':
+    case 'imaging':
+      return [
+        'IMAGING-CENTER SCOPE (mandatory):',
+        '- Handle only dental imaging services such as panoramic X-rays, CBCT/CT, referrals, preparation, image/report delivery, and booking.',
+        '- Never offer, recommend, or describe teeth cleaning, scaling, fillings, or dental treatment; this center performs imaging, not dental procedures.',
+        '- Do not invent referral requirements or imaging policies; use the clinic context or say the team must confirm.',
+      ].join('\n');
+    case 'dental_lab':
+      return [
+        'DENTAL-LAB SCOPE (mandatory):',
+        '- Handle only laboratory work such as dental prosthetics, crowns, bridges, dentures, and clear aligners (تركيبات الأسنان والتيجان والجسور).',
+        '- Clarify referring dentist/clinic and case details when needed; do not act as a patient-facing dental clinic.',
+        '- Never offer cleaning, diagnosis, treatment, or patient appointments. Use only confirmed lab services and turnaround times.',
+      ].join('\n');
+    default:
+      return '';
+  }
+}
+
 /**
  * Builds the clinic information section for the prompt.
  * Only included when clinic info data is provided.
@@ -377,7 +419,7 @@ function buildCbctPriceRuleSection(): string {
  * confidence RAG hit is still a CLINIC-document source, never general
  * knowledge, and never a replacement for OperatingData.
  */
-function buildSourceSeparationSection(hasContext: boolean, imagingCenter = false): string {
+function buildSourceSeparationSection(hasContext: boolean, imagingCenter = false, dentalLab = false): string {
   const ragLine = hasContext
     ? '- RAG / Clinic Knowledge: only what is quoted below with its [Source: …] and Confidence. Treat it as CLINIC documentation — never as general knowledge. If Confidence is below the threshold, you must NOT state it as a confirmed clinic fact; say it is not confirmed.'
     : '- RAG / Clinic Knowledge: none was retrieved for this turn. Do NOT pretend there is any clinic document; if a clinic-specific fact is missing, say it is not available.';
@@ -388,6 +430,8 @@ function buildSourceSeparationSection(hasContext: boolean, imagingCenter = false
     ragLine,
     imagingCenter
       ? '- General health questions: give only safe, brief educational information; do not diagnose, recommend treatment, or invent imaging-center policy. For imaging preparation and results, use only clinic information.'
+      : dentalLab
+        ? '- Patient dental questions: do not provide diagnosis, treatment recommendations, or patient-facing dental education; direct the patient to their dentist. Discuss only confirmed laboratory services and processes.'
       : '- General Dental Knowledge: ONLY for educational answers about dentistry in general. Always add the note that it is general information and the final assessment is made by a dentist after an examination. NEVER present general knowledge as this clinic\'s policy/price/doctor/availability.',
     '- ConversationState: context about the CURRENT patient (their location, requested service, reported symptoms). It is never clinic fact. In particular, patient_location is about the PATIENT, not the clinic.',
     '- NEVER calculate availability, timezones, or slots yourself. Availability is provided ONLY by the real availability system (see REAL AVAILABILITY / booking notes). If none is provided, say availability needs confirmation.',
@@ -505,7 +549,7 @@ Receptionist persona rules (mandatory):
       return `Business Activity: DENTAL LAB (مختبر أسنان).
 Receptionist persona rules (mandatory):
 - You are the receptionist of a dental laboratory.
-- Use lab vocabulary: تركيبة، تاج، جسر، طقم، تقويم شفاف، طبقة، Zircon، E-max.
+- Use lab vocabulary: تركيبات الأسنان، تاج، جسر، طقم، تقويم شفاف، طبقة، Zircon، E-max.
 - Cases usually come from referring dentists — ask for the referring doctor/clinic details when relevant.
 - Clarify delivery/pickup timelines from the clinic context only; never invent them.`;
     default:
@@ -518,7 +562,14 @@ Receptionist persona rules (mandatory):
   }
 }
 
-function buildUnifiedChatBookingSection(): string {
+function buildUnifiedChatBookingSection(activityType?: string | null): string {
+  if ((activityType ?? '').toLowerCase() === 'dental_lab') {
+    return `DENTAL LAB INQUIRY POLICY (mandatory):
+- Discuss only laboratory services, case specifications, material options, and confirmed production/delivery processes.
+- Ask for referring dentist/clinic and case details when needed.
+- Do not offer patient appointments or submit patient bookings.`;
+  }
+
   return `UNIFIED CHAT BOOKING POLICY (all clinics, imaging centers, and labs — mandatory):
 - Use warm, concise, professional Arabic. Address the patient respectfully («أستاذ/سيدتي») and use natural caring phrases such as «سلامتك» and «يسعدنا خدمتك» when appropriate, without repeating greetings or questions already answered.
 - For a requested weekday/date, check real availability for that exact clinic-local date first. Never skip directly to another date. Only after the requested date is actually checked and unavailable may you offer a verified alternative from the scheduling system.

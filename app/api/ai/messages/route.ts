@@ -6,7 +6,10 @@ import { logEvent } from '@/lib/server/logging';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { createConversation, getConversationById } from '@/lib/services/conversationService';
 import { streamAndRecordResponse } from '@/lib/ai/streamingOrchestrator';
-import { getProviderHealth } from '@/lib/ai/provider';
+import { getRegisteredProvider } from '@/lib/ai/provider';
+import { ensureAIProviders } from '@/lib/ai/providers/registry';
+import { getApiKeyForActivity, getGeminiProviderIdForActivity } from '@/lib/ai/providers/gemini';
+import { loadClinicProfile } from '@/lib/ai/clinicDataContext';
 import { getSupabaseEnvConfig } from '@/lib/config';
 import { appendDemoMessage, createDemoConversation, getDemoMessages, demoFallbackAllowed } from '@/lib/demoState';
 
@@ -84,10 +87,23 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
     }
 
-    // Provider-agnostic health check: works for OpenAI, Anthropic, or Ollama
-    const health = getProviderHealth();
-    if (!health.configured) {
-      return NextResponse.json({ error: 'AI runtime is not configured. Please configure an AI provider.' }, { status: 503 });
+    const clinicProfile = await loadClinicProfile(parsed.data.clinic_id);
+    const activityType = clinicProfile.activityType;
+    try {
+      getApiKeyForActivity(activityType);
+      ensureAIProviders();
+      const activityProviderId = getGeminiProviderIdForActivity(activityType);
+      if (!getRegisteredProvider(activityProviderId)) {
+        throw new Error(`AI provider "${activityProviderId}" is not registered.`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'AI provider is not configured for this activity.';
+      logEvent('activity_ai_provider_unavailable', {
+        clinic_id: parsed.data.clinic_id,
+        activity_type: activityType,
+        error: message,
+      }, 'error');
+      return NextResponse.json({ error: message }, { status: 503 });
     }
 
     let convId = parsed.data.conversation_id || null;
@@ -111,6 +127,7 @@ export async function POST(req: Request) {
           conversationId: convId,
           userId: authorization.user.id,
           text: parsed.data.text,
+          activityType,
         });
       } catch (error) {
         console.error('[Streaming API Error]', error);

@@ -4,6 +4,7 @@ export type GenerateParams = {
   temperature?: number;
   stream?: boolean;
   responseFormat?: 'json' | 'text';
+  activityType?: string | null;
 };
 
 export type GenerateResult = {
@@ -22,6 +23,7 @@ export type EmbedResult = {
 
 export interface AIProvider {
   id: string;
+  activityType?: string;
   generate(params: GenerateParams): Promise<GenerateResult>;
   embed?(input: string): Promise<EmbedResult>;
   stream?(params: GenerateParams): Promise<ReadableStream<Uint8Array>>;
@@ -45,6 +47,11 @@ export function getProvider(id?: string) {
 
   // Fall back to the first registered provider
   return providers.values().next().value;
+}
+
+/** Returns only the requested provider, without the legacy default fallback. */
+export function getRegisteredProvider(id: string): AIProvider | undefined {
+  return providers.get(id);
 }
 
 /** All registered providers in registration order — used for failover ordering. */

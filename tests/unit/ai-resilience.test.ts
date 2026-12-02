@@ -68,6 +68,17 @@ describe('failoverCandidates — ordering & Ollama policy', () => {
     const ids = failoverCandidates('gemini', ['gemini', 'groq']).map((c) => c.id);
     expect(ids).toEqual(['gemini', 'groq']);
   });
+
+  it('never routes activity-specific requests through another activity or a generic provider', () => {
+    process.env.AI_PROVIDER = 'openai';
+    registerProvider({ id: 'openai', generate: async () => ({ text: '' }) });
+    registerProvider({ id: 'gemini-dental', activityType: 'clinic', generate: async () => ({ text: '' }) });
+    registerProvider({ id: 'gemini-imaging', activityType: 'imaging_center', generate: async () => ({ text: '' }) });
+    registerProvider({ id: 'gemini-lab', activityType: 'dental_lab', generate: async () => ({ text: '' }) });
+
+    expect(failoverCandidates(null, undefined, 'imaging_center').map((candidate) => candidate.id))
+      .toEqual(['gemini-imaging']);
+  });
 });
 
 describe('openStreamWithFailover — resilient stream OPEN (STEP 8)', () => {
