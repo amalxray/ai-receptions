@@ -2,7 +2,12 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import TestimonialsSection from '@/components/ask/TestimonialsSection';
-import { displayAskClinicName, readPublicProfileLogo, dedupeAskTestimonials } from '@/lib/services/askClinicPresentation';
+import {
+  displayAskClinicName,
+  extractClinicNameFromWelcomeTicker,
+  readPublicProfileLogo,
+  dedupeAskTestimonials,
+} from '@/lib/services/askClinicPresentation';
 
 describe('readPublicProfileLogo', () => {
   it('reads settings.public_profile.logo when it is an http(s) URL', () => {
@@ -17,15 +22,28 @@ describe('readPublicProfileLogo', () => {
 });
 
 describe('/ask presentation safeguards', () => {
-  it('shows real names verbatim but masks pure technical slugs with Arabic labels', () => {
+  it('shows real names verbatim but masks pure technical slugs with activity labels', () => {
     // Real hyphenated brand name → shown as-is (regression: was wrongly masked).
     expect(displayAskClinicName('Amal X-Ray Center', 'imaging_center')).toBe('Amal X-Ray Center');
     // Pure lowercase slugs → masked placeholder.
     expect(displayAskClinicName('amal-x-ray-center', 'imaging_center')).toBe('مركز طبي');
-    expect(displayAskClinicName('ahmad-clinic', 'clinic')).toBe('عيادة شريكة');
-    expect(displayAskClinicName('hala-clinic', 'clinic')).toBe('عيادة شريكة');
+    expect(displayAskClinicName('ahmad-clinic', 'clinic')).toBe('عيادة الأسنان');
+    expect(displayAskClinicName('hala-clinic', 'clinic')).toBe('عيادة الأسنان');
+    expect(displayAskClinicName('hala-clinic', 'clinic', 'Dental clinic')).toBe('Dental clinic');
     // Arabic names always shown.
     expect(displayAskClinicName('مركز أمل للتصوير', 'imaging_center')).toBe('مركز أمل للتصوير');
+  });
+
+  it('extracts the localized clinic name from the public welcome ticker', () => {
+    expect(extractClinicNameFromWelcomeTicker(
+      'مرحبا بكم في عيادة حلا لجراحة وطب الاسنان',
+      'ar'
+    )).toBe('عيادة حلا لجراحة وطب الاسنان');
+    expect(extractClinicNameFromWelcomeTicker(
+      'Welcome to Hala Clinic for Dental Medicine and Surgery',
+      'en'
+    )).toBe('Hala Clinic for Dental Medicine and Surgery');
+    expect(extractClinicNameFromWelcomeTicker('An unrelated announcement', 'en')).toBeNull();
   });
 
   it('keeps only the first testimonial for a repeated author or repeated content', () => {
