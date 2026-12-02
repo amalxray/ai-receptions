@@ -8,7 +8,7 @@ import { currencyLabel } from '@/lib/clinic/formatting';
 
 type HistoryMessage = Pick<Message, 'role' | 'content'>;
 
-export const ENABLED_ACTIVITIES = ['clinic', 'imaging_center'] as const;
+export const ENABLED_ACTIVITIES = ['clinic', 'imaging_center', 'dental_lab'] as const;
 
 /**
  * Optional parameters for enhanced prompt building.

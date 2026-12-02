@@ -1,8 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import { getProvider, getRegisteredProvider } from './provider';
-import { getGeminiProviderIdForActivity } from './providers/gemini';
-import { ensureAIProviders } from './providers/registry';
+import { ensureActivityProviderConfigured, ensureAIProviders, getActivityProviderRoute } from './providers/registry';
 import { retrieveContext, clearRetrievalCache } from './contextRetrieval';
 import { buildFastClinicPrompt, buildPrompt } from './promptManager';
 import { analyzeAndPersistMessage } from '@/lib/services/conversationIntelligence';
@@ -165,9 +164,10 @@ async function generateChatReply(
   activityType: string | null | undefined,
   onToken?: (chunk: string) => void,
 ) {
-  const preferredProviderId = getGeminiProviderIdForActivity(activityType);
+  const route = ensureActivityProviderConfigured(activityType);
+  const { primaryProviderId: preferredProviderId, allowedProviderIds } = route;
   if (!onToken) {
-    return generateWithFailover({ prompt, preferredProviderId, activityType, maxTokens: 320 });
+    return generateWithFailover({ prompt, preferredProviderId, allowedProviderIds, activityType, maxTokens: 320 });
   }
 
   let streamedText = '';
@@ -175,6 +175,7 @@ async function generateChatReply(
     const { stream, providerId } = await openStreamWithFailover({
       prompt,
       preferredProviderId,
+      allowedProviderIds,
       activityType,
       maxTokens: 320,
     });
@@ -194,7 +195,7 @@ async function generateChatReply(
       onToken(finalChunk);
     }
     if (streamedText) {
-      const model = providerId === 'groq'
+      const model = providerId === 'groq' || providerId.startsWith('groq-')
         ? process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b'
         : providerId === 'openai'
           ? process.env.OPENAI_MODEL ?? 'gpt-4o-mini'
@@ -219,7 +220,7 @@ async function generateChatReply(
 
   // Providers without a streaming endpoint, or an empty stream, retain the
   // existing resilient generation path and reveal its completed text at once.
-  const result = await generateWithFailover({ prompt, preferredProviderId, activityType, maxTokens: 320 });
+  const result = await generateWithFailover({ prompt, preferredProviderId, allowedProviderIds, activityType, maxTokens: 320 });
   if (result.text) onToken(result.text);
   return result;
 }
@@ -1246,7 +1247,7 @@ export async function handleIncomingMessage(opts: {
       };
       const prompt = buildPrompt(settingsData || null, text, history, emptyContextForPrompt, emptyCitations, promptOptionsWithoutContext);
 
-      const activityProviderId = getGeminiProviderIdForActivity(clinicProfile?.activityType);
+      const activityProviderId = getActivityProviderRoute(clinicProfile?.activityType).primaryProviderId;
       const provider = getRegisteredProvider(activityProviderId);
       const start = Date.now();
       const result = await withTiming('generateChatReply', clinicId, () =>
@@ -1338,7 +1339,7 @@ export async function handleIncomingMessage(opts: {
         ? buildPrompt(settingsData || null, text, history, contextForPrompt, citations, promptOptions)
         : buildPrompt(settingsData || null, text, history, contextForPrompt, undefined, promptOptions);
 
-    const activityProviderId = getGeminiProviderIdForActivity(clinicProfile?.activityType);
+    const activityProviderId = getActivityProviderRoute(clinicProfile?.activityType).primaryProviderId;
     const provider = getRegisteredProvider(activityProviderId);
 
     const start = Date.now();

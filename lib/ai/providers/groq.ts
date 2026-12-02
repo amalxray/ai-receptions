@@ -3,17 +3,8 @@ import { logEvent } from '@/lib/server/logging';
 import { openAICompatibleTextStream } from './openaiCompatibleStream';
 
 /**
- * GROQ PROVIDER (primary AI — fast, free tier).
- *
- * Groq serves an OpenAI-compatible `/chat/completions` endpoint, so this mirrors
- * the OpenAI provider's request/response shape. It is intentionally GENERATE-
- * ONLY (no `embed`): Groq's catalog has no embeddings endpoint, so knowledge
- * retrieval keeps using whichever registered provider implements `embed`
- * (Gemini/OpenAI). `contextRetrieval` already lowers the confidence threshold
- * when the active provider lacks `embed`, so a missing embed is safe.
- *
- * Ordering note: registered in `providers/registry.ts` and selected when
- * configured. A failed request immediately advances to the next cloud provider.
+ * Groq serves an OpenAI-compatible chat endpoint. Activity-specific instances
+ * share the implementation but use separate credentials and routing labels.
  */
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -66,28 +57,31 @@ async function buildProviderError(response: Response, operation: string): Promis
   return new Error(`${errorType} (${response.status}) during ${operation}: ${safeBody}`);
 }
 
-export const GroqProvider: AIProvider = {
-  id: 'groq',
+export function createGroqProvider(id: string, keyEnv: string, activityType?: string): AIProvider {
+  const getKey = () => {
+    const key = process.env[keyEnv];
+    if (!key) throw new Error(`Groq API key is not configured. Set ${keyEnv} in the environment.`);
+    return key;
+  };
 
-  async generate(params: GenerateParams): Promise<GenerateResult> {
-    const { prompt, maxTokens = 512, temperature = 0.2 } = params;
-    const key = process.env.GROQ_API_KEY;
-    if (!key) throw new Error('Groq API key is not configured. Set GROQ_API_KEY in the environment.');
+  return {
+    id,
+    ...(activityType ? { activityType } : {}),
 
-    const requestBody: Record<string, unknown> = {
-      model: process.env.GROQ_MODEL ?? DEFAULT_MODEL,
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: maxTokens,
-      temperature,
-    };
-    if (params.responseFormat === 'json') {
-      requestBody.response_format = { type: 'json_object' };
-    }
+    async generate(params: GenerateParams): Promise<GenerateResult> {
+      const { prompt, maxTokens = 512, temperature = 0.2 } = params;
+      const key = getKey();
 
-    // One attempt. Any provider error, including an empty response, immediately
-    // reaches the resilience layer so the next provider can start without a
-    // same-provider retry delay.
-    const attemptOnce = async (): Promise<GenerateResult> => {
+      const requestBody: Record<string, unknown> = {
+        model: process.env.GROQ_MODEL ?? DEFAULT_MODEL,
+        messages: [{ role: 'user', content: prompt }],
+        max_tokens: maxTokens,
+        temperature,
+      };
+      if (params.responseFormat === 'json') {
+        requestBody.response_format = { type: 'json_object' };
+      }
+
       const res = await fetchWithTimeout(GROQ_CHAT_URL, {
         method: 'POST',
         headers: {
@@ -99,7 +93,7 @@ export const GroqProvider: AIProvider = {
 
       if (!res.ok) {
         const err = await buildProviderError(res, 'generate');
-        logEvent('groq_generate_error', { status: res.status, error: err.message }, 'error');
+        logEvent('groq_generate_error', { provider: id, status: res.status, error: err.message }, 'error');
         throw err;
       }
 
@@ -107,7 +101,7 @@ export const GroqProvider: AIProvider = {
       try {
         json = await res.json();
       } catch {
-        logEvent('groq_generate_parse_error', { error: 'Invalid JSON from provider' }, 'error');
+        logEvent('groq_generate_parse_error', { provider: id, error: 'Invalid JSON from provider' }, 'error');
         throw new Error('AI provider returned an empty or malformed response: invalid JSON');
       }
 
@@ -130,40 +124,42 @@ export const GroqProvider: AIProvider = {
       const totalTokens = typeof usage?.total_tokens === 'number' ? usage.total_tokens : promptTokens + completionTokens;
       const model = typeof data.model === 'string' ? data.model : undefined;
       return { text, promptTokens, completionTokens, totalTokens, model, raw: json };
-    };
+    },
 
-    return attemptOnce();
-  },
+    async stream({ prompt, maxTokens = 1024, temperature = 0.2 }): Promise<ReadableStream<Uint8Array>> {
+      const key = getKey();
 
-  async stream({ prompt, maxTokens = 1024, temperature = 0.2 }): Promise<ReadableStream<Uint8Array>> {
-    const key = process.env.GROQ_API_KEY;
-    if (!key) throw new Error('Groq API key is not configured. Set GROQ_API_KEY in the environment.');
+      const model = process.env.GROQ_MODEL ?? DEFAULT_MODEL;
+      const res = await fetchWithTimeout(GROQ_CHAT_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }],
+          max_tokens: maxTokens,
+          temperature,
+          stream: true,
+        }),
+      }, REQUEST_TIMEOUT_MS);
 
-    const model = process.env.GROQ_MODEL ?? DEFAULT_MODEL;
-    const res = await fetchWithTimeout(GROQ_CHAT_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'user', content: prompt }],
-        max_tokens: maxTokens,
-        temperature,
-        stream: true,
-      }),
-    }, REQUEST_TIMEOUT_MS);
+      if (!res.ok) {
+        const err = await buildProviderError(res, 'stream');
+        logEvent('groq_stream_error', { provider: id, status: res.status, model, error: err.message }, 'error');
+        throw err;
+      }
 
-    if (!res.ok) {
-      const err = await buildProviderError(res, 'stream');
-      logEvent('groq_stream_error', { status: res.status, model, error: err.message }, 'error');
-      throw err;
-    }
+      return openAICompatibleTextStream(res);
+    },
+  };
+}
 
-    return openAICompatibleTextStream(res);
-  },
-};
+export const GroqProvider = createGroqProvider('groq', 'GROQ_API_KEY');
+export const GroqDentalProvider = createGroqProvider('groq-dental', 'GROQ_API_KEY_DENTAL', 'clinic');
+export const GroqImagingProvider = createGroqProvider('groq-imaging', 'GROQ_API_KEY_IMAGING', 'imaging_center');
+export const GroqLabProvider = createGroqProvider('groq-lab', 'GROQ_API_KEY_LAB', 'dental_lab');
 
 /** Returns whether the Groq provider is configured (API key present). Never returns the key. */
 export function isGroqConfigured(): boolean {
