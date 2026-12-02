@@ -29,14 +29,14 @@ export type ActivityProviderRoute = {
 
 const ACTIVITY_PROVIDER_ROUTES: Record<string, ActivityProviderRoute> = {
   clinic: {
-    primaryProviderId: 'gemini-dental',
-    allowedProviderIds: ['gemini-dental', 'groq-dental'],
-    keyEnvNames: ['GEMINI_API_KEY_DENTAL', 'GROQ_API_KEY_DENTAL'],
+    primaryProviderId: 'groq-dental',
+    allowedProviderIds: ['groq-dental'],
+    keyEnvNames: ['GROQ_API_KEY_DENTAL'],
   },
   imaging_center: {
-    primaryProviderId: 'gemini-imaging',
-    allowedProviderIds: ['gemini-imaging', 'groq-imaging'],
-    keyEnvNames: ['GEMINI_API_KEY_IMAGING', 'GROQ_API_KEY_IMAGING'],
+    primaryProviderId: 'groq-imaging',
+    allowedProviderIds: ['groq-imaging'],
+    keyEnvNames: ['GROQ_API_KEY_IMAGING'],
   },
   dental_lab: {
     primaryProviderId: 'groq-lab',
@@ -70,7 +70,7 @@ export function ensureAIProviders(): void {
   // ("your-anthropic-key") must never occupy a slot in the failover chain.
   if (isAnthropicConfigured()) registerProvider(AnthropicProvider);
   // Keep the generic Groq provider for non-activity callers; activity-specific
-  // Groq instances below are restricted to their own fallback chains.
+  // chat routes are restricted to one Groq provider per activity.
   if (isGroqConfigured()) registerProvider(GroqProvider);
   registerProvider(GeminiProvider);
   // Real fallback: a second Gemini key. A dead/rate-limited primary key now
