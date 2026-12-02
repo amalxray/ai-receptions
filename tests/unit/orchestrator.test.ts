@@ -67,10 +67,27 @@ vi.mock('@/lib/supabase/admin', () => ({
 
 const mockProvider = vi.hoisted(() => ({
   getProvider: vi.fn(),
-  registerProvider: vi.fn(),
-  listProviders: vi.fn(() => []),
+  getRegisteredProvider: vi.fn(),
 }));
 vi.mock('@/lib/ai/provider', () => mockProvider);
+
+const mockAiProvider = vi.hoisted(() => ({
+  id: 'test-provider',
+  generate: vi.fn(),
+}));
+
+const mockProviderRegistry = vi.hoisted(() => ({
+  ensureActivityProviderConfigured: vi.fn(() => ({
+    primaryProviderId: 'test-provider',
+    allowedProviderIds: ['test-provider'],
+  })),
+  ensureAIProviders: vi.fn(),
+  getActivityProviderRoute: vi.fn(() => ({
+    primaryProviderId: 'test-provider',
+    allowedProviderIds: ['test-provider'],
+  })),
+}));
+vi.mock('@/lib/ai/providers/registry', () => mockProviderRegistry);
 
 const mockContextRetrieval = vi.hoisted(() => ({
   retrieveContext: vi.fn(),
@@ -120,6 +137,7 @@ const mockSecurity = vi.hoisted(() => ({
 vi.mock('@/lib/ai/security', () => mockSecurity);
 
 const mockStreaming = vi.hoisted(() => ({
+  generateWithFailover: vi.fn(),
   openStreamWithFailover: vi.fn(),
 }));
 vi.mock('@/lib/ai/resilience', async (importOriginal) => ({
@@ -129,19 +147,12 @@ vi.mock('@/lib/ai/resilience', async (importOriginal) => ({
 
 
 describe('AI Orchestrator RAG Pipeline', () => {
-  const mockAiProvider = {
-    id: 'test-provider',
-    generate: vi.fn(),
-  };
-
   beforeEach(() => {
     vi.clearAllMocks();
     // Re-set chainable return values after clearAllMocks
     Object.values(mockSupabase.supabase).forEach((fn) => fn.mockReturnValue(mockSupabase.supabase));
     mockProvider.getProvider.mockReturnValue(mockAiProvider);
-    // generateWithFailover enumerates the registry for failover — expose the
-    // same mocked provider so resilience resolves to it in these tests.
-    mockProvider.listProviders.mockReturnValue([mockAiProvider]);
+    mockProvider.getRegisteredProvider.mockReturnValue(mockAiProvider);
     mockSupabase.supabase.from('messages').single.mockResolvedValue({ data: { id: 'msg-1' }, error: null });
     mockSupabase.supabase.from('clinic_ai_settings').select().eq().limit().single.mockResolvedValue({ data: { assistant_name: 'TestBot' }, error: null });
     mockIntelligence.analyzeAndPersistMessage.mockResolvedValue({ intent: 'services_inquiry', shouldHandoff: false, state: 'ai' } as any);
@@ -152,6 +163,91 @@ describe('AI Orchestrator RAG Pipeline', () => {
     mockUnderstanding.understandMessage.mockReturnValue({});
     mockUnderstanding.applyUnderstandingToState.mockImplementation((state: unknown) => state);
     mockStreaming.openStreamWithFailover.mockReset();
+    mockStreaming.generateWithFailover.mockReset();
+    mockStreaming.generateWithFailover.mockImplementation(async ({ prompt }: { prompt: string }) => ({
+      ...(await mockAiProvider.generate({ prompt })),
+      providerId: 'test-provider',
+    }));
+  });
+
+  it.each([
+    ['مرحبا', 'عيادة حلا لجراحة وطب الاسنان'],
+    ['Hello', 'Hala Clinic for Dental Medicine and Surgery'],
+  ])('uses the localized public clinic name for Hala (%s)', async (text, expectedName) => {
+    mockClinicDataContext.loadClinicProfile.mockResolvedValueOnce({
+      id: 'clinic-1',
+      slug: 'hala-clinic',
+      name: 'hala-clinic',
+      address: null,
+      phone: null,
+      website: null,
+      timezone: null,
+      activityType: 'clinic',
+      hasProfile: true,
+    });
+    mockMessageService.getConversationHistory.mockResolvedValueOnce([
+      { role: 'assistant', content: 'أهلاً بكم في عيادة hala-clinic' },
+    ]);
+    mockContextRetrieval.retrieveContext.mockResolvedValueOnce([]);
+    mockPromptManager.buildPrompt.mockReturnValue('clinic name prompt');
+    mockAiProvider.generate.mockResolvedValue({
+      text: 'أهلاً بكم',
+      promptTokens: 1,
+      completionTokens: 1,
+      totalTokens: 2,
+      model: 'test-model',
+    });
+    mockCostService.calculateCost.mockReturnValue(0);
+
+    await handleIncomingMessage({ clinicId: 'clinic-1', conversationId: 'conv-1', text });
+
+    const promptCall = mockPromptManager.buildPrompt.mock.calls[0];
+    expect(promptCall[5].clinicInfo.name).toBe(expectedName);
+    expect(promptCall[5].clinicInfo.name).not.toContain('hala-clinic');
+    const expectedHistoryContent = text === 'Hello'
+      ? `أهلاً بكم في عيادة ${expectedName}`
+      : `أهلاً بكم في ${expectedName}`;
+    expect(promptCall[2]).toContainEqual({ role: 'assistant', content: expectedHistoryContent });
+  });
+
+  it.each([
+    [
+      { booking: { appointment_id: null, appointment_status: null } },
+      'not_confirmed',
+      'لا، لم يتم تأكيد الموعد نهائياً بعد. الوقت المقترح لا يعني أن الحجز تم؛ أكمل خطوة التأكيد في بطاقة الحجز إن ظهرت.',
+    ],
+    [
+      { booking: { appointment_id: 'appointment-1', appointment_status: 'confirmed' } },
+      'confirmed',
+      'نعم، تم تسجيل موعدك وتأكيده لدى العيادة.',
+    ],
+    [
+      { booking: { appointment_id: 'appointment-2', appointment_status: 'pending_confirmation' } },
+      'pending_confirmation',
+      'تم تسجيل طلب الموعد، لكنه ما زال بانتظار تأكيد العيادة.',
+    ],
+  ])('answers booking-status questions from persisted state without calling the AI provider', async (state, status, response) => {
+    mockClinicDataContext.loadReceptionistConversationState.mockImplementationOnce(async () => state as any);
+
+    await expect(handleIncomingMessage({
+      clinicId: 'clinic-1',
+      conversationId: 'conv-1',
+      text: 'اكيد تم الحجز؟',
+    })).resolves.toBeDefined();
+
+    expect(mockIntelligence.analyzeAndPersistMessage).not.toHaveBeenCalled();
+    expect(mockAiProvider.generate).not.toHaveBeenCalled();
+    expect(mockStreaming.openStreamWithFailover).not.toHaveBeenCalled();
+    expect(mockConversationBooking.attemptConversationBooking).not.toHaveBeenCalled();
+    expect(mockSupabase.supabase.from('messages').insert).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          role: 'assistant',
+          content: response,
+          metadata: expect.objectContaining({ booking_status: status }),
+        }),
+      ]),
+    );
   });
 
   it('should retrieve context, build a RAG prompt, and generate a response', async () => {
@@ -239,8 +335,10 @@ describe('AI Orchestrator RAG Pipeline', () => {
 
     expect(mockStreaming.openStreamWithFailover).toHaveBeenCalledWith({
       prompt: 'stream prompt',
-      preferredProviderId: undefined,
-      maxTokens: 512,
+      preferredProviderId: 'test-provider',
+      allowedProviderIds: ['test-provider'],
+      activityType: 'clinic',
+      maxTokens: 320,
     });
     expect(chunks.join('')).toBe('أهلاً وسهلاً');
     expect(mockSupabase.supabase.from('messages').insert).toHaveBeenCalledWith(
@@ -291,14 +389,14 @@ describe('AI Orchestrator RAG Pipeline', () => {
   });
 
   it.each([
-    'greeting',
-    'goodbye',
-    'pricing_inquiry',
-    'clinic_hours',
-    'appointment_booking',
-    'services_inquiry',
-    'location',
-  ])('skips retrieval and uses the compact prompt for fast structured intent: %s', async (intent) => {
+    ['greeting', 'مرحبا', false],
+    ['goodbye', 'شكراً', false],
+    ['pricing_inquiry', 'كم السعر؟', true],
+    ['clinic_hours', 'متى بتفتحوا؟', true],
+    ['appointment_booking', 'بدي احجز موعد', false],
+    ['services_inquiry', 'شو الخدمات المتاحة؟', true],
+    ['location', 'وين موقع العيادة؟', true],
+  ])('uses the compact prompt for fast structured intent: %s', async (intent, text, prefetchesContext) => {
     mockIntelligence.analyzeAndPersistMessage.mockResolvedValue({
       intent,
       semanticFastPath: true,
@@ -310,9 +408,13 @@ describe('AI Orchestrator RAG Pipeline', () => {
       text: 'A concise clinic reply.', promptTokens: 5, completionTokens: 5, totalTokens: 10, model: 'm',
     });
 
-    await handleIncomingMessage({ clinicId: 'clinic-1', conversationId: 'conv-1', text: 'simple question' });
+    await handleIncomingMessage({ clinicId: 'clinic-1', conversationId: 'conv-1', text });
 
-    expect(mockContextRetrieval.retrieveContext).not.toHaveBeenCalled();
+    if (prefetchesContext) {
+      expect(mockContextRetrieval.retrieveContext).toHaveBeenCalledWith('clinic-1', text, 5, 2000, 0.7);
+    } else {
+      expect(mockContextRetrieval.retrieveContext).not.toHaveBeenCalled();
+    }
     expect(mockPromptManager.buildFastClinicPrompt).toHaveBeenCalled();
     expect(mockPromptManager.buildPrompt).not.toHaveBeenCalled();
     expect(mockAiProvider.generate).toHaveBeenCalledWith({ prompt: 'COMPACT PROMPT' });
@@ -365,14 +467,14 @@ describe('AI Orchestrator — empty Knowledge Base must not block a booking conv
       patient_confirmed_booking: false, pending_question: '', booking: { service_id: null, provider_id: null, slot: null, patient_name: null, phone: null, email: null },
     });
     const finalPrompt = 'RECEPTIONIST: Tell me about braces';
-    mockPromptManager.buildPrompt.mockReturnValue(finalPrompt);
+    mockPromptManager.buildFastClinicPrompt.mockReturnValue(finalPrompt);
     mockAiProvider.generate.mockResolvedValue({ text: 'أكيد، أقدر أساعدك في موضوع التقويم. هل التقويم لك أم لطفل؟', promptTokens: 5, completionTokens: 5, totalTokens: 10, model: 'm' });
 
     await handleIncomingMessage({ clinicId: 'clinic-1', conversationId: 'conv-1', text: 'بدي تقويم' });
 
-    // The conversation MUST have proceeded to the LLM (buildPrompt) and NOT
+    // The conversation MUST have proceeded to the LLM (compact prompt) and NOT
     // have inserted the "information unavailable" template.
-    expect(mockPromptManager.buildPrompt).toHaveBeenCalled();
+    expect(mockPromptManager.buildFastClinicPrompt).toHaveBeenCalled();
     const assistantInserts = mockSupabase.supabase.from('messages').insert.mock.calls
       .filter((args: any[]) => Array.isArray(args[0]) && args[0][0]?.role === 'assistant');
     expect(assistantInserts.length).toBe(1);

@@ -12,6 +12,9 @@ import { calculateCost } from '@/lib/services/aiCostService';
 import { moderateUserPrompt, ContentFlaggedError } from './security';
 import { detectLanguage } from '@/lib/services/knowledge/multilingual';
 import { estimateTokenCount } from '@/lib/services/knowledge/contextAssembly';
+import arMessages from '@/messages/ar.json';
+import enMessages from '@/messages/en.json';
+import { extractClinicNameFromWelcomeTicker } from '@/lib/services/askClinicPresentation';
 import type { Message } from '@/types/db';
 import type { AssembledContext, SourceCitation } from '@/lib/services/knowledge/contextAssembly';
 import type { RetrievalResult } from '@/lib/services/knowledge/retrieval';
@@ -145,6 +148,31 @@ function assistantAskedForPatientName(text: string): boolean {
   return /(?:الاسم\s+الكامل|ما\s+(?:هو\s+)?(?:الاسم|اسم)|شو\s+اسم|اسمك|اسم\s+المريض|full\s+name|what(?:'s|\s+is)\s+your\s+name)/i.test(text);
 }
 
+function isBookingStatusInquiry(text: string): boolean {
+  const mentionsBooking = /(?:حجز|موعد|booking|appointment)/i.test(text);
+  const mentionsStatus = /(?:\b(?:booked|confirmed|scheduled)\b|تم\s+(?:(?:تأكيد|تثبيت)\s+)?(?:ال)?(?:حجز|موعد)|(?:ال)?(?:حجز|موعد)\s+(?:تم|تأكد|تأكدت|تثبت|مؤكد|محجوز)|(?:انحجز(?:ت)?|محجوز|مؤكد))/i.test(text);
+  const isQuestion = /[؟?]/.test(text) || /^(?:هل|is|was|did|has|have)\b/i.test(text.trim());
+  return mentionsBooking && mentionsStatus && isQuestion;
+}
+
+function bookingStatusReply(
+  status: 'confirmed' | 'pending_confirmation' | 'not_confirmed' | 'cancelled' | 'unknown',
+  language: 'ar' | 'en'
+): string {
+  if (language === 'en') {
+    if (status === 'confirmed') return 'Yes, your appointment has been recorded and confirmed by the clinic.';
+    if (status === 'pending_confirmation') return 'Your appointment request is recorded, but it is still awaiting the clinic’s confirmation.';
+    if (status === 'not_confirmed') return 'No, the appointment has not been confirmed yet. A suggested time is not a confirmed booking; complete the confirmation step in the booking card if shown.';
+    if (status === 'cancelled') return 'The appointment is recorded as cancelled.';
+    return 'I cannot verify the appointment status from this conversation right now. Please contact the clinic reception to confirm it.';
+  }
+  if (status === 'confirmed') return 'نعم، تم تسجيل موعدك وتأكيده لدى العيادة.';
+  if (status === 'pending_confirmation') return 'تم تسجيل طلب الموعد، لكنه ما زال بانتظار تأكيد العيادة.';
+  if (status === 'not_confirmed') return 'لا، لم يتم تأكيد الموعد نهائياً بعد. الوقت المقترح لا يعني أن الحجز تم؛ أكمل خطوة التأكيد في بطاقة الحجز إن ظهرت.';
+  if (status === 'cancelled') return 'حالة الموعد مسجلة على أنها ملغاة.';
+  return 'لا أستطيع التحقق من حالة الموعد من بيانات المحادثة حالياً. يرجى التواصل مع فريق الاستقبال لتأكيده.';
+}
+
 const FAST_STRUCTURED_RAG_INTENTS = new Set([
   'greeting',
   'goodbye',
@@ -226,11 +254,10 @@ async function generateChatReply(
 }
 
 /**
- * Maps the authoritative clinic profile to the prompt's clinicInfo shape.
- * Prefers the real profile from the `clinics` table (source of truth) and
- * never falls back to invented values.
+ * Maps the clinic profile to prompt facts. Hala's stored clinic name is a slug,
+ * so use the same localized display name as its public page in that case.
  */
-function buildClinicInfo(profile?: ClinicProfile | null): {
+function buildClinicInfo(profile?: ClinicProfile | null, text = ''): {
   name?: string;
   address?: string;
   phone?: string;
@@ -238,11 +265,42 @@ function buildClinicInfo(profile?: ClinicProfile | null): {
 } {
   if (!profile || !profile.hasProfile) return {};
   const info: { name?: string; address?: string; phone?: string; website?: string } = {};
-  if (profile.name) info.name = profile.name;
+  const locale = detectLanguage(text) === 'en' ? 'en' : 'ar';
+  const storedNameIsSlug =
+    profile.slug?.toLowerCase() === 'hala-clinic' &&
+    profile.name?.trim().toLowerCase() === profile.slug.toLowerCase();
+  const welcomeTicker = locale === 'en'
+    ? enMessages.publicPage.welcomeTicker
+    : arMessages.publicPage.welcomeTicker;
+  const localizedHalaName = storedNameIsSlug
+    ? extractClinicNameFromWelcomeTicker(welcomeTicker, locale) ?? (locale === 'en' ? 'Hala Clinic' : 'عيادة حلا')
+    : null;
+  if (localizedHalaName || profile.name) info.name = localizedHalaName ?? profile.name;
   if (profile.address) info.address = profile.address;
   if (profile.phone) info.phone = profile.phone;
   if (profile.website) info.website = profile.website;
   return info;
+}
+
+function replaceClinicSlugInHistory(
+  history: HistoryMessage[],
+  slug: string | null | undefined,
+  displayName: string | undefined
+): HistoryMessage[] {
+  if (!slug || !displayName || slug.toLowerCase() === displayName.toLowerCase()) return history;
+  const escapedSlug = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const slugPattern = new RegExp(escapedSlug, 'gi');
+  const displayNameDescriptor = /^(عيادة|مركز)\s/.exec(displayName)?.[1];
+  const descriptorSlugPattern = displayNameDescriptor
+    ? new RegExp(`${displayNameDescriptor}\\s+${escapedSlug}`, 'gi')
+    : null;
+  return history.map((message) => {
+    if (message.role !== 'assistant') return message;
+    const content = descriptorSlugPattern
+      ? message.content.replace(descriptorSlugPattern, displayName)
+      : message.content;
+    return { ...message, content: content.replace(slugPattern, displayName) };
+  });
 }
 
 /**
@@ -433,6 +491,41 @@ export async function handleIncomingMessage(opts: {
     if (userMsgError) throw userMsgError;
 
     const { data: settingsData } = settingsResult;
+    if (isBookingStatusInquiry(text)) {
+      const receptionState = await withTiming('loadReceptionistConversationState.booking_status', clinicId, () =>
+        loadReceptionistConversationState(clinicId, conversationId)
+      );
+      const appointmentStatus = receptionState?.booking.appointment_status?.toLowerCase();
+      const status: 'confirmed' | 'pending_confirmation' | 'not_confirmed' | 'cancelled' | 'unknown' = !receptionState
+        ? 'unknown'
+        : !receptionState.booking.appointment_id
+          ? 'not_confirmed'
+          : appointmentStatus === 'confirmed'
+            ? 'confirmed'
+            : appointmentStatus === 'pending_confirmation' || appointmentStatus === 'tentative'
+              ? 'pending_confirmation'
+              : appointmentStatus === 'cancelled' || appointmentStatus === 'canceled'
+                ? 'cancelled'
+                : 'unknown';
+      const responseText = bookingStatusReply(status, detectLanguage(text) === 'en' ? 'en' : 'ar');
+      const { data: assistantMsg, error: assistantMsgError } = await withTiming('messages.insert_booking_status_reply', clinicId, () =>
+        supabaseAdmin.from('messages').insert([{
+          conversation_id: conversationId,
+          clinic_id: clinicId,
+          role: 'assistant',
+          content: responseText,
+          metadata: { provider: 'deterministic-booking-status', booking_status: status },
+        }]).select('*').single()
+      );
+      if (assistantMsgError) throw assistantMsgError;
+      logEvent('booking_status_inquiry_answered', {
+        clinic_id: clinicId,
+        conversation_id: conversationId,
+        status,
+      });
+      return { userMessage: userMsg, assistantMessage: assistantMsg, citations: [] };
+    }
+
     const confidenceThreshold = Number(
       settingsData?.confidence_threshold ?? settingsData?.safety_controls?.confidence_threshold ?? 0.65
     );
@@ -547,6 +640,7 @@ export async function handleIncomingMessage(opts: {
       }),
       withTiming('getConversationHistory', clinicId, () => getConversationHistory(conversationId, 10)),
     ]);
+    const clinicInfo = buildClinicInfo(clinicProfile, text);
 
     // ─── STEP 2→3 bridge: understand this message, merge into the reception
     //     state, persist incrementally, and resolve names → REAL ids. ───
@@ -1076,7 +1170,7 @@ export async function handleIncomingMessage(opts: {
       agreed: turnDiscoveryAgreed,
       patientCity: currentState?.patient_location?.city ?? null,
       requestedService: currentState?.requested_service ?? null,
-      currentClinicName: clinicProfile?.name ?? null,
+      currentClinicName: clinicInfo.name ?? null,
     }));
     const promptReceptionState: ReceptionistConversationState | null = currentState
       ? {
@@ -1088,7 +1182,10 @@ export async function handleIncomingMessage(opts: {
       : null;
 
     // Retrieve conversation history and summarize if needed
-    const history = summarizeHistory(rawHistory, MAX_HISTORY_TOKENS);
+    const history = summarizeHistory(
+      replaceClinicSlugInHistory(rawHistory, clinicProfile?.slug, clinicInfo.name),
+      MAX_HISTORY_TOKENS
+    );
 
     // Check for repeated questions
     if (hasRecentSimilarQuestion(rawHistory, text)) {
@@ -1216,7 +1313,7 @@ export async function handleIncomingMessage(opts: {
         activityType: clinicProfile?.activityType ?? null,
         workingHours,
         receptionistState: promptReceptionState,
-        clinicInfo: buildClinicInfo(clinicProfile),
+        clinicInfo,
         safetyRules: [
           'Never provide a medical diagnosis.',
           'Never prescribe medication or recommend specific dosages.',
@@ -1301,7 +1398,7 @@ export async function handleIncomingMessage(opts: {
       activityType: clinicProfile?.activityType ?? null,
       workingHours,
       receptionistState: promptReceptionState,
-      clinicInfo: buildClinicInfo(clinicProfile),
+      clinicInfo,
       safetyRules: [
         'Never provide a medical diagnosis.',
         'Never prescribe medication or recommend specific dosages.',
