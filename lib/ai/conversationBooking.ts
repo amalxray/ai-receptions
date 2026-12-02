@@ -87,6 +87,7 @@ export type BookingAttemptResult =
 async function withBookingTiming<T>(
   stage: string,
   clinicId: string,
+  conversationId: string,
   run: () => PromiseLike<T> | T,
 ): Promise<T> {
   const startedAt = Date.now();
@@ -97,9 +98,10 @@ async function withBookingTiming<T>(
     outcome = 'error';
     throw error;
   } finally {
-    logEvent('[CHAT_BOOKING_TIMING]', {
+    logEvent('[TIMING]', {
       stage,
       clinic_id: clinicId,
+      conversation_id: conversationId,
       elapsed_ms: Date.now() - startedAt,
       outcome,
     });
@@ -185,7 +187,7 @@ export async function attemptConversationBooking(params: {
 
   // Idempotency guard: a booking already created for this conversation.
   try {
-    const { data: meta } = await withBookingTiming('idempotency_check', clinicId, () =>
+    const { data: meta } = await withBookingTiming('idempotency_check', clinicId, conversationId, () =>
       supabaseAdmin
         .from('conversations')
         .select('metadata')
@@ -239,7 +241,7 @@ export async function attemptConversationBooking(params: {
     return { action: 'failed', reason: 'recommendation_out_of_clinic', failureSource: 'validation' };
   }
   try {
-    const patientId = await withBookingTiming('find_or_create_patient', clinicId, () =>
+    const patientId = await withBookingTiming('find_or_create_patient', clinicId, conversationId, () =>
       findOrCreatePatient({
         clinicId,
         name: (booking.patient_name as string).trim(),
@@ -251,7 +253,7 @@ export async function attemptConversationBooking(params: {
     const slot = booking.slot as string; // validated non-null above
     const [date, time] = parseSlot(slot);
 
-    const created = await withBookingTiming('create_booking', clinicId, () => createBooking({
+    const created = await withBookingTiming('create_booking', clinicId, conversationId, () => createBooking({
       clinicId,
       providerId: booking.provider_id as string,
       service: service.name,
@@ -275,7 +277,7 @@ export async function attemptConversationBooking(params: {
     const calendarQueue = googleCalendar ? (async () => {
       const appointmentTime = clinicLocalToInstant(date, time, timeZone ?? 'Asia/Jerusalem').toISOString();
       try {
-        await withBookingTiming('google_calendar_queue', clinicId, () =>
+        await withBookingTiming('google_calendar_queue', clinicId, conversationId, () =>
           queueGoogleCalendarSync(created.id, clinicId, appointmentTime)
         );
       } catch (err) {
@@ -286,7 +288,9 @@ export async function attemptConversationBooking(params: {
           error: err instanceof Error ? err.message : String(err),
         }, 'error');
       }
-      void syncGoogleCalendarAppointment(created.id).catch((err) => {
+      void withBookingTiming('google_calendar_sync', clinicId, conversationId, () =>
+        syncGoogleCalendarAppointment(created.id)
+      ).catch((err) => {
         logEvent('conversation_google_calendar_sync_failed', {
           clinic_id: clinicId,
           conversation_id: conversationId,
@@ -296,7 +300,7 @@ export async function attemptConversationBooking(params: {
       });
     })() : Promise.resolve();
 
-    const statePersistence = withBookingTiming('persist_booking_state', clinicId, () =>
+    const statePersistence = withBookingTiming('persist_slot_and_conversation_update', clinicId, conversationId, () =>
       persistReceptionistSlot(clinicId, conversationId, {
         appointment_id: created.id,
         appointment_status: created.status,
@@ -305,10 +309,10 @@ export async function attemptConversationBooking(params: {
     );
     const notification = (async () => {
       try {
-        const clinicSlug = await withBookingTiming('resolve_notification_clinic_slug', clinicId, () =>
+        const clinicSlug = await withBookingTiming('resolve_notification_clinic_slug', clinicId, conversationId, () =>
           getClinicSlugById(clinicId)
         );
-        await withBookingTiming('create_booking_notification', clinicId, () =>
+        await withBookingTiming('notification_insert', clinicId, conversationId, () =>
           createInAppNotification({
             clinicId,
             patientId,
