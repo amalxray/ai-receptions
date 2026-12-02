@@ -712,14 +712,14 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
                           serviceName={message.bookingConfirmation.service}
                           appointmentDate={message.bookingConfirmation.appointment_date}
                           patientName={message.bookingConfirmation.patient_name}
-                          clinicName={message.bookingConfirmation.clinic_name}
+                          clinicName={clinicDisplayName ?? message.bookingConfirmation.clinic_name}
                           clinicPhone={message.bookingConfirmation.clinic_phone}
                         />
                         <BookingFollowUpCard
                           appointmentId={message.bookingConfirmation.appointment_id}
                           appointmentDate={message.bookingConfirmation.appointment_date}
                           clinicId={clinicId}
-                          clinicName={message.bookingConfirmation.clinic_name}
+                          clinicName={clinicDisplayName ?? message.bookingConfirmation.clinic_name}
                           clinicPhone={message.bookingConfirmation.clinic_phone}
                           clinicSlug={clinicSlug ?? resolvedClinicSlug ?? (!isUuid ? clinicId : null)}
                           showReviewerCategory={activityType === 'imaging_center'}
@@ -738,7 +738,7 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
                             <section className="mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-4 text-right shadow-sm" aria-label="تأكيد تفاصيل الحجز">
                               <h3 className="mb-3 text-base font-bold text-teal-900">تأكيد تفاصيل الموعد</h3>
                               <div className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-                                <p><strong>العيادة:</strong> {booking.clinic}</p>
+                                <p><strong>العيادة:</strong> {clinicDisplayName ?? booking.clinic}</p>
                                 <label className="grid gap-1"><strong>الخدمة</strong>
                                   {editingBooking ? (
                                     <select className="rounded-lg border border-slate-300 bg-white px-2 py-2" value={draft.service_id} onChange={(event) => {
