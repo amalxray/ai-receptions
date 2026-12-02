@@ -40,6 +40,7 @@ type Props = {
   activityType?: string | null;
   initialPrompt?: string | null;
   clinicSlug?: string | null;
+  clinicDisplayName?: string | null;
   /**
    * Explicit API mode. NEVER inferred from the identifier shape (that caused
    * anonymous visitors to hit the session-protected route → 401 everywhere).
@@ -77,14 +78,14 @@ function suggestedQuestionsFor(activity?: string | null): string[] {
   return ACTIVITY_QUESTIONS[activity ?? 'clinic'] ?? ACTIVITY_QUESTIONS.clinic;
 }
 
-export default function ChatInterface({ clinicId = '', initialConversationId = null, embedded = false, activityType = null, initialPrompt = null, clinicSlug = null }: Props) {
+export default function ChatInterface({ clinicId = '', initialConversationId = null, embedded = false, activityType = null, initialPrompt = null, clinicSlug = null, clinicDisplayName = null }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
-  const [clinicName, setClinicName] = useState<string | null>(null);
+  const [clinicName, setClinicName] = useState<string | null>(clinicDisplayName);
   const [resolvedClinicSlug, setResolvedClinicSlug] = useState<string | null>(clinicSlug);
   const [assistantName, setAssistantName] = useState<string | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState<string | null>(null);
@@ -122,7 +123,7 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
         const res = await fetch(`/api/booking/clinic?${query}`);
         if (res.ok) {
           const payload = await res.json();
-          setClinicName(payload?.data?.name ?? null);
+          setClinicName(clinicDisplayName ?? payload?.data?.name ?? null);
           setResolvedClinicSlug(payload?.data?.slug ?? null);
         }
       } catch {
@@ -130,7 +131,7 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
       }
     }
     void loadClinicInfo();
-  }, [clinicId, isUuid]);
+  }, [clinicId, isUuid, clinicDisplayName]);
 
   useEffect(() => {
     if (clinicSlug) setResolvedClinicSlug(clinicSlug);
