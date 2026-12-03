@@ -67,7 +67,6 @@ describe('manual patient web push route', () => {
     expect(body.code).toBe('CLINIC_ID_REQUIRED');
     expect(body.error).toContain('clinic_id is required');
   });
-
   it('returns a clear response when no patient subscription exists', async () => {
     sendManualPushToPatient.mockResolvedValue({ sent: 0, gone: 0, failed: 0, skipped: 1 });
     const { POST } = await import('./route');
