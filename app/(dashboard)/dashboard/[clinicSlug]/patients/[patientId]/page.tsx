@@ -207,7 +207,12 @@ export default function PatientDetailPage() {
         }),
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.error || 'تعذر إرسال الإشعار');
+      if (!response.ok) {
+        if (response.status === 404 && body?.data?.skipped) throw new Error('لا يوجد اشتراك إشعارات لهذا المريض');
+        if (response.status === 403) throw new Error('ليس لديك صلاحية إرسال إشعار لهذا المريض');
+        if (response.status === 401) throw new Error('انتهت جلسة الدخول، أعد تسجيل الدخول');
+        throw new Error(body?.error || `فشل إرسال الإشعار (HTTP ${response.status})`);
+      }
       setManualPushMessage('تم إرسال الإشعار.');
     } catch (error) {
       setManualPushMessage(error instanceof Error ? error.message : 'تعذر إرسال الإشعار');

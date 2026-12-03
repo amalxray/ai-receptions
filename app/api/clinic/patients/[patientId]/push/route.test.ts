@@ -44,6 +44,19 @@ describe('manual patient web push route', () => {
     });
   });
 
+  it('accepts missing title and body and applies safe defaults', async () => {
+    const { POST } = await import('./route');
+    const response = await POST(new Request('http://localhost/api/clinic/patients/22222222-2222-2222-2222-222222222222/push', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ clinic_id: '11111111-1111-1111-1111-111111111111' }),
+    }), { params: { patientId: '22222222-2222-2222-2222-222222222222' } });
+    expect(response.status).toBe(200);
+    expect(sendManualPushToPatient).toHaveBeenCalledWith(expect.objectContaining({
+      payload: { title: 'تذكير من العيادة', body: 'لديك تحديث بخصوص موعدك', url: undefined },
+    }));
+  });
+
   it('returns a clear response when no patient subscription exists', async () => {
     sendManualPushToPatient.mockResolvedValue({ sent: 0, gone: 0, failed: 0, skipped: 1 });
     const { POST } = await import('./route');
