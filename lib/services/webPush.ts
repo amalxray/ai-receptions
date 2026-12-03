@@ -43,6 +43,7 @@ export async function recordWebPushDelivery(params: {
       appointment_id: params.appointmentId,
       error: error.message,
     }, 'warn');
+    throw error;
   }
 }
 
@@ -93,8 +94,6 @@ export async function sendReminderToPatient(patientId: string, appointment: { id
   for (const subscription of subscriptions) {
     try {
       await sendPushToSubscription(subscription, payload);
-      await recordWebPushDelivery({ clinicId: appointment.clinic_id, patientId, appointmentId: appointment.id, status: 'sent' });
-      sent += 1;
     } catch (error: any) {
       const gone = error?.statusCode === 404 || error?.statusCode === 410;
       if (gone) expired += 1;
@@ -106,7 +105,11 @@ export async function sendReminderToPatient(patientId: string, appointment: { id
         status: gone ? 'gone' : 'failed',
         error: error instanceof Error ? error.message : String(error),
       });
+      continue;
     }
+
+    await recordWebPushDelivery({ clinicId: appointment.clinic_id, patientId, appointmentId: appointment.id, status: 'sent' });
+    sent += 1;
   }
   return { sent, expired };
 }
