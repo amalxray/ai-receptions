@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { logEvent } from '@/lib/server/logging';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,10 +16,24 @@ const subscriptionSchema = z.object({
   user_agent: z.string().max(512).nullable().optional(),
 }).strict();
 
+function errorResponse(code: string, error: string, status: number) {
+  return NextResponse.json({ code, error }, { status });
+}
+
+function databaseError(context: string, clinicId: string, appointmentId: string, error: { message: string }) {
+  logEvent('web_push_subscribe_database_error', {
+    context,
+    clinic_id: clinicId,
+    appointment_id: appointmentId,
+    error: error.message,
+  }, 'error');
+  return errorResponse('SUBSCRIPTION_DB_ERROR', 'Unable to save push subscription', 500);
+}
+
 export async function POST(req: Request) {
   const parsed = subscriptionSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Invalid push subscription' }, { status: 400 });
+    return errorResponse('INVALID_PUSH_SUBSCRIPTION', 'Invalid push subscription', 400);
   }
 
   const { clinic_id, appointment_id, subscription, user_agent } = parsed.data;
@@ -28,7 +43,8 @@ export async function POST(req: Request) {
     .eq('id', clinic_id)
     .is('deleted_at', null)
     .maybeSingle();
-  if (clinicError || !clinic) return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });
+  if (clinicError) return databaseError('clinic_lookup', clinic_id, appointment_id, clinicError);
+  if (!clinic) return errorResponse('CLINIC_NOT_FOUND', 'Clinic not found', 404);
 
   const { data: appointment, error: appointmentError } = await supabaseAdmin
     .from('appointments')
@@ -37,18 +53,18 @@ export async function POST(req: Request) {
     .eq('clinic_id', clinic_id)
     .is('deleted_at', null)
     .maybeSingle();
-  if (appointmentError || !appointment?.patient_id) {
-    return NextResponse.json({ error: 'Appointment or patient not found' }, { status: 404 });
-  }
+  if (appointmentError) return databaseError('appointment_lookup', clinic_id, appointment_id, appointmentError);
+  if (!appointment) return errorResponse('APPOINTMENT_NOT_FOUND', 'Appointment not found', 404);
+  if (!appointment.patient_id) return errorResponse('PATIENT_NOT_LINKED', 'Appointment has no linked patient', 404);
 
   const { data: existing, error: existingError } = await supabaseAdmin
     .from('push_subscriptions')
     .select('patient_id')
     .eq('endpoint', subscription.endpoint)
     .maybeSingle();
-  if (existingError) return NextResponse.json({ error: 'Unable to inspect push subscription' }, { status: 500 });
+  if (existingError) return databaseError('endpoint_lookup', clinic_id, appointment_id, existingError);
   if (existing?.patient_id && existing.patient_id !== appointment.patient_id) {
-    return NextResponse.json({ error: 'Push subscription belongs to another patient' }, { status: 409 });
+    return errorResponse('ENDPOINT_OWNED_BY_OTHER_PATIENT', 'Push subscription belongs to another patient', 409);
   }
 
   const { data, error } = await supabaseAdmin
@@ -66,6 +82,6 @@ export async function POST(req: Request) {
     .select('id, is_active')
     .single();
 
-  if (error) return NextResponse.json({ error: 'Unable to save push subscription' }, { status: 500 });
+  if (error) return databaseError('subscription_upsert', clinic_id, appointment_id, error);
   return NextResponse.json({ data }, { status: 201 });
 }

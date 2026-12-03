@@ -14,6 +14,18 @@ function decodeBase64Url(value: string) {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
+function pushErrorMessage(code: string | undefined, fallback: string) {
+  switch (code) {
+    case 'CLINIC_NOT_FOUND': return 'العيادة غير موجودة أو غير متاحة.';
+    case 'APPOINTMENT_NOT_FOUND': return 'الموعد غير موجود أو انتهت صلاحيته.';
+    case 'PATIENT_NOT_LINKED': return 'لا يوجد مريض مرتبط بهذا الموعد.';
+    case 'ENDPOINT_OWNED_BY_OTHER_PATIENT': return 'هذا الجهاز مرتبط بمريض آخر — تواصل مع العيادة.';
+    case 'SUBSCRIPTION_DB_ERROR': return 'تعذر حفظ الاشتراك في قاعدة البيانات. حاول لاحقاً.';
+    case 'INVALID_PUSH_SUBSCRIPTION': return 'بيانات اشتراك الإشعارات غير صالحة.';
+    default: return fallback;
+  }
+}
+
 export default function EnablePushNotifications({ clinicId, appointmentId }: Props) {
   const declinedKey = `web_push_declined:${clinicId}:${appointmentId}`;
   const [standalone, setStandalone] = useState(false);
@@ -30,11 +42,11 @@ export default function EnablePushNotifications({ clinicId, appointmentId }: Pro
     const standaloneMode = isStandalone();
     setStandalone(standaloneMode);
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (!standaloneMode) {
-      setIosInstallHint(ios);
+    if (!standaloneMode && ios) {
+      setIosInstallHint(true);
       return;
     }
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
     setDeclined(window.localStorage.getItem(declinedKey) === '1');
     setAvailable(true);
     void navigator.serviceWorker.ready.then(async (registration) => {
@@ -44,7 +56,7 @@ export default function EnablePushNotifications({ clinicId, appointmentId }: Pro
   }, [declinedKey]);
 
   if (!mounted) return null;
-  if (!standalone) {
+  if (!standalone && iosInstallHint) {
     return iosInstallHint ? (
       <div className="mt-4 rounded-2xl border border-slate-700 bg-slate-900/70 p-4 text-right text-sm text-slate-300">
         أضف هذه الصفحة إلى الشاشة الرئيسية أولاً، ثم افتحها من التطبيق وفعّل تذكيرات الموعد.
@@ -78,7 +90,10 @@ export default function EnablePushNotifications({ clinicId, appointmentId }: Pro
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clinic_id: clinicId, appointment_id: appointmentId, subscription: subscription.toJSON(), user_agent: navigator.userAgent }),
       });
-      if (!response.ok) throw new Error('تعذر حفظ إعداد الإشعارات');
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null);
+        throw new Error(pushErrorMessage(errorBody?.code, 'تعذر حفظ إعداد الإشعارات'));
+      }
       setEnabled(true);
       setMessage('الإشعارات مفعّلة');
     } catch (error) {
