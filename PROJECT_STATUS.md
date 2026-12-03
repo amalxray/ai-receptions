@@ -44,10 +44,6 @@
 - مراجعة يدوية للعيادات المختلطة (التقدير السابق نحو 31 سجل؛ العدد الحالي يحتاج إعادة تحقق).
 - المرحلة 3: WhatsApp والمتابعة لم تبدأ.
 
-### تنبيهات أمنية:
-
-- أفاد المالك باحتمال مشاركة مفاتيح Foursquare وGeoapify وFoursquare Client Secret في محادثة. أعد تدوير بيانات الاعتماد المتأثرة من لوحات المزودين؛ لا تُدرج القيم السرية في التوثيق أو Git.
-
 ## 2026-11-24 — Marketing Agent (First Digital Employee) — Completed
 
 - Built `lib/services/marketing/marketing-agent.ts` to generate LinkedIn posts, sales emails, and blog articles through the existing AI provider registry.
