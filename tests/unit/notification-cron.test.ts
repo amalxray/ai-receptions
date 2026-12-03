@@ -8,6 +8,11 @@ const mockDispatcher = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/communications/dispatcher', () => mockDispatcher);
 
+const mockWebPushCron = vi.hoisted(() => ({
+  processWebPushReminders: vi.fn().mockResolvedValue({ clinics: 0, appointments: 0, skipped: 0 }),
+}));
+vi.mock('@/lib/services/webPushCron', () => mockWebPushCron);
+
 // Mock logging
 const mockLogging = vi.hoisted(() => ({ logEvent: vi.fn() }));
 vi.mock('@/lib/server/logging', () => mockLogging);

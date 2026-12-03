@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { processNotificationQueueWithDispatcher } from '@/lib/communications/dispatcher';
 import { logEvent } from '@/lib/server/logging';
+import { processWebPushReminders } from '@/lib/services/webPushCron';
 
 /**
  * Cron route handler that periodically processes the notification queue.
@@ -30,9 +31,12 @@ export async function GET(req: Request) {
     }
 
     const results = await processNotificationQueueWithDispatcher({ limit: 50 });
+    const webPush = await processWebPushReminders({ limit: 50 });
 
     logEvent('notification_queue_processed', {
       processed: results.length,
+      web_push_appointments: webPush.appointments,
+      web_push_skipped: webPush.skipped,
     });
 
     return NextResponse.json({ data: { processed: results.length } });
