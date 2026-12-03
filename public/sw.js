@@ -22,6 +22,40 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data?.text() || 'لديك تذكير جديد.' };
+  }
+
+  const title = typeof data.title === 'string' ? data.title : 'تذكير بالموعد';
+  const options = {
+    body: typeof data.body === 'string' ? data.body : 'لديك موعد قادم.',
+    icon: typeof data.icon === 'string' ? data.icon : '/icons/icon-192.png',
+    badge: typeof data.badge === 'string' ? data.badge : '/icons/icon-192.png',
+    tag: typeof data.tag === 'string' ? data.tag : 'appointment-reminder',
+    data: { url: typeof data.url === 'string' ? data.url : '/portal' },
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || '/portal';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      const existing = clients.find((client) => 'focus' in client);
+      if (existing) {
+        return existing.focus().then(() => existing.navigate(targetUrl));
+      }
+      return self.clients.openWindow(targetUrl);
+    })
+  );
+});
+
 /** Documents fall back to the precached shell when the network is unreachable. */
 async function offlineFallback(request) {
   const cached = await caches.match(request);

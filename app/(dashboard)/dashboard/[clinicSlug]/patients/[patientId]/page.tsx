@@ -168,6 +168,8 @@ export default function PatientDetailPage() {
   const [communications, setCommunications] = useState<PatientCommunication[]>([]);
   const [commsLoading, setCommsLoading] = useState(false);
   const [communicationsError, setCommunicationsError] = useState<string | null>(null);
+  const [manualPushLoading, setManualPushLoading] = useState(false);
+  const [manualPushMessage, setManualPushMessage] = useState<string | null>(null);
   /** Counters powering the N14 smart-profile activity cards (best effort). */
   const [overviewCounts, setOverviewCounts] = useState<SmartPatientStats>({
     visitsCount: 0,
@@ -186,6 +188,33 @@ export default function PatientDetailPage() {
     patient?.phone ??
     (typeof patient?.metadata?.phone === 'string' ? patient.metadata.phone : null);
   const reviewWhatsAppHref = buildWhatsAppHref(reviewPhone, REVIEW_REQUEST_MESSAGE);
+  const canSendManualPush = role === 'owner' || role === 'admin';
+
+  const sendManualPush = useCallback(async () => {
+    if (!clinicId || !patientId || !canSendManualPush) return;
+    setManualPushLoading(true);
+    setManualPushMessage(null);
+    try {
+      const headers = await authHeaders();
+      const response = await fetch(`/api/clinic/patients/${encodeURIComponent(patientId)}/push`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clinic_id: clinicId,
+          title: 'تذكير من العيادة',
+          body: 'لديك رسالة قصيرة من العيادة.',
+          url: '/portal',
+        }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.error || 'تعذر إرسال الإشعار');
+      setManualPushMessage('تم إرسال الإشعار.');
+    } catch (error) {
+      setManualPushMessage(error instanceof Error ? error.message : 'تعذر إرسال الإشعار');
+    } finally {
+      setManualPushLoading(false);
+    }
+  }, [authHeaders, canSendManualPush, clinicId, patientId]);
 
 
   useEffect(() => {
@@ -761,6 +790,16 @@ export default function PatientDetailPage() {
               {treatmentStatus === 'closed' ? `🔓 ${t('patientRecord.reopenAccount')}` : `🛑 ${t('patientRecord.closeTreatment')}`}
             </button>
           )}
+          {patient && clinicId && canSendManualPush && (
+            <button
+              type="button"
+              onClick={() => void sendManualPush()}
+              disabled={manualPushLoading}
+              className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              {manualPushLoading ? 'جارٍ الإرسال…' : 'إرسال إشعار'}
+            </button>
+          )}
           {patient && clinicId && !clinicLoading && activityType === 'clinic' && (
             <button
               type="button"
@@ -796,6 +835,11 @@ export default function PatientDetailPage() {
           )}
         </div>
       </div>
+      {manualPushMessage && (
+        <p className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-sm text-cyan-200" role="status">
+          {manualPushMessage}
+        </p>
+      )}
 
       {/* N26 — a skeleton instead of a text loading line: the patient row carries
           `metadata.sessions`, so this is exactly what the page is waiting for. */}

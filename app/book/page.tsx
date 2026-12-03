@@ -11,6 +11,7 @@ import ReviewPromptModal from '@/components/public/ReviewPromptModal';
 import BookingConfirmationCard from '@/components/public/BookingConfirmationCard';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
 import { useLocale, useTranslations } from 'next-intl';
+import EnablePushNotifications from '@/components/public/EnablePushNotifications';
 
 type Service = { id: string; name: string; description: string | null; duration_minutes: number; price: number | null };
 type Provider = { id: string; name: string; title: string | null };
@@ -59,7 +60,7 @@ function BookingForm() {
   const [patientInfo, setPatientInfo] = useState({ name: '', phone: '', email: '' });
   const [loading, setLoading] = useState<'services' | 'providers' | 'slots' | 'booking' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [bookingResult, setBookingResult] = useState<{ appointment_id: string; date: string; time: string; service: string; provider_id: string; patient_name: string; status: string; booking_token: string } | null>(null);
+  const [bookingResult, setBookingResult] = useState<{ appointment_id: string; patient_id: string; date: string; time: string; service: string; provider_id: string; patient_name: string; status: string; booking_token: string } | null>(null);
   const [lifecycleMessage, setLifecycleMessage] = useState<string | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [lifecycleLoading, setLifecycleLoading] = useState<'confirm' | 'cancel' | null>(null);
@@ -427,6 +428,7 @@ function BookingForm() {
       }
       setBookingResult({
         appointment_id: body.data.appointment_id,
+        patient_id: body.data.patient_id,
         date: body.data.date,
         time: body.data.time,
         service: body.data.service,
@@ -587,6 +589,7 @@ function BookingForm() {
                 clinicName={clinic.clinic.name}
                 clinicPhone={clinic.clinic.phone}
               />
+              <EnablePushNotifications clinicId={clinic.clinic.id} appointmentId={bookingResult.appointment_id} />
               <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/60 p-5 text-right">
                 <Row
                   label={t('status')}
