@@ -18,6 +18,34 @@ export type StoredPushSubscription = {
   auth: string;
 };
 
+export type WebPushDeliveryStatus = 'sent' | 'failed' | 'gone' | 'skipped';
+
+/** Delivery audit is intentionally patient-specific; clinic-wide push would leak appointment data. */
+export async function recordWebPushDelivery(params: {
+  clinicId: string;
+  patientId: string;
+  appointmentId: string;
+  status: WebPushDeliveryStatus;
+  error?: string | null;
+}): Promise<void> {
+  const { error } = await supabaseAdmin.from('web_push_delivery_log').insert({
+    clinic_id: params.clinicId,
+    patient_id: params.patientId,
+    appointment_id: params.appointmentId,
+    channel: 'web_push',
+    status: params.status,
+    error: params.error ?? null,
+  });
+  if (error) {
+    logEvent('web_push_delivery_log_failed', {
+      clinic_id: params.clinicId,
+      patient_id: params.patientId,
+      appointment_id: params.appointmentId,
+      error: error.message,
+    }, 'warn');
+  }
+}
+
 function configureWebPush() {
   const subject = process.env.VAPID_SUBJECT;
   const publicKey = process.env.VAPID_PUBLIC_KEY;
@@ -48,7 +76,10 @@ export async function sendReminderToPatient(patientId: string, appointment: { id
     .eq('patient_id', patientId)
     .eq('is_active', true);
   if (error) throw error;
-  if (!subscriptions?.length) return { sent: 0, expired: 0 };
+  if (!subscriptions?.length) {
+    await recordWebPushDelivery({ clinicId: appointment.clinic_id, patientId, appointmentId: appointment.id, status: 'skipped' });
+    return { sent: 0, expired: 0 };
+  }
 
   const date = appointment.scheduled_at ? new Date(appointment.scheduled_at).toLocaleString('ar', { dateStyle: 'medium', timeStyle: 'short' }) : 'قريباً';
   const payload: WebPushPayload = {
@@ -62,10 +93,19 @@ export async function sendReminderToPatient(patientId: string, appointment: { id
   for (const subscription of subscriptions) {
     try {
       await sendPushToSubscription(subscription, payload);
+      await recordWebPushDelivery({ clinicId: appointment.clinic_id, patientId, appointmentId: appointment.id, status: 'sent' });
       sent += 1;
     } catch (error: any) {
-      if (error?.statusCode === 404 || error?.statusCode === 410) expired += 1;
+      const gone = error?.statusCode === 404 || error?.statusCode === 410;
+      if (gone) expired += 1;
       else logEvent('web_push_send_failed', { patient_id: patientId, appointment_id: appointment.id, error: error instanceof Error ? error.message : String(error) }, 'warn');
+      await recordWebPushDelivery({
+        clinicId: appointment.clinic_id,
+        patientId,
+        appointmentId: appointment.id,
+        status: gone ? 'gone' : 'failed',
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
   return { sent, expired };
