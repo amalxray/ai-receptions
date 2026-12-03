@@ -196,18 +196,21 @@ export default function PatientDetailPage() {
     setManualPushMessage(null);
     try {
       const headers = await authHeaders();
+      const requestPayload = {
+        clinic_id: clinicId,
+        title: 'تذكير من العيادة',
+        body: 'لديك رسالة قصيرة من العيادة.',
+        // The API validates url as an absolute URL; relative /portal would be a 400.
+        url: new URL('/portal', window.location.origin).toString(),
+      };
       const response = await fetch(`/api/clinic/patients/${encodeURIComponent(patientId)}/push`, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clinic_id: clinicId,
-          title: 'تذكير من العيادة',
-          body: 'لديك رسالة قصيرة من العيادة.',
-          url: '/portal',
-        }),
+        body: JSON.stringify(requestPayload),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) {
+        console.error('web_push_manual_send_failed', { status: response.status, code: body?.code, error: body?.error });
         if (response.status === 404 && body?.data?.skipped) throw new Error('لا يوجد اشتراك إشعارات لهذا المريض');
         if (response.status === 403) throw new Error('ليس لديك صلاحية إرسال إشعار لهذا المريض');
         if (response.status === 401) throw new Error('انتهت جلسة الدخول، أعد تسجيل الدخول');
