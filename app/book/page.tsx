@@ -589,7 +589,7 @@ function BookingForm() {
                 clinicName={clinic.clinic.name}
                 clinicPhone={clinic.clinic.phone}
               />
-              <EnablePushNotifications clinicId={clinic.clinic.id} patientId={bookingResult.patient_id} />
+              <EnablePushNotifications clinicId={clinic.clinic.id} appointmentId={bookingResult.appointment_id} />
               <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/60 p-5 text-right">
                 <Row
                   label={t('status')}

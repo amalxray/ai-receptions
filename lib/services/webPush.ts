@@ -24,7 +24,7 @@ export type WebPushDeliveryStatus = 'sent' | 'failed' | 'gone' | 'skipped';
 export async function recordWebPushDelivery(params: {
   clinicId: string;
   patientId: string;
-  appointmentId: string;
+  appointmentId: string | null;
   status: WebPushDeliveryStatus;
   error?: string | null;
 }): Promise<void> {
@@ -109,4 +109,45 @@ export async function sendReminderToPatient(patientId: string, appointment: { id
     }
   }
   return { sent, expired };
+}
+
+export async function sendManualPushToPatient(params: {
+  clinicId: string;
+  patientId: string;
+  payload: WebPushPayload;
+}): Promise<{ sent: number; gone: number; failed: number; skipped: number }> {
+  const { data: subscriptions, error } = await supabaseAdmin
+    .from('push_subscriptions')
+    .select('id, endpoint, p256dh, auth')
+    .eq('clinic_id', params.clinicId)
+    .eq('patient_id', params.patientId)
+    .eq('is_active', true);
+  if (error) throw error;
+  if (!subscriptions?.length) {
+    await recordWebPushDelivery({ clinicId: params.clinicId, patientId: params.patientId, appointmentId: null, status: 'skipped' });
+    return { sent: 0, gone: 0, failed: 0, skipped: 1 };
+  }
+
+  let sent = 0;
+  let gone = 0;
+  let failed = 0;
+  for (const subscription of subscriptions) {
+    try {
+      await sendPushToSubscription(subscription, params.payload);
+      await recordWebPushDelivery({ clinicId: params.clinicId, patientId: params.patientId, appointmentId: null, status: 'sent' });
+      sent += 1;
+    } catch (error: any) {
+      const isGone = error?.statusCode === 404 || error?.statusCode === 410;
+      if (isGone) gone += 1;
+      else failed += 1;
+      await recordWebPushDelivery({
+        clinicId: params.clinicId,
+        patientId: params.patientId,
+        appointmentId: null,
+        status: isGone ? 'gone' : 'failed',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { sent, gone, failed, skipped: 0 };
 }
