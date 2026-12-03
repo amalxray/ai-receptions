@@ -57,6 +57,16 @@ describe('manual patient web push route', () => {
     }));
   });
 
+  it('returns a clear clinic_id error instead of Invalid notification request for an empty body', async () => {
+    const { POST } = await import('./route');
+    const response = await POST(new Request('http://localhost/api/clinic/patients/22222222-2222-2222-2222-222222222222/push', {
+      method: 'POST',
+    }), { params: { patientId: '22222222-2222-2222-2222-222222222222' } });
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.code).toBe('CLINIC_ID_REQUIRED');
+    expect(body.error).toContain('clinic_id is required');
+  });
   it('returns a clear response when no patient subscription exists', async () => {
     sendManualPushToPatient.mockResolvedValue({ sent: 0, gone: 0, failed: 0, skipped: 1 });
     const { POST } = await import('./route');

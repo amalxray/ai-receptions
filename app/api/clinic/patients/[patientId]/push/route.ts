@@ -22,8 +22,17 @@ const requestSchema = z.object({
 });
 
 export async function POST(req: Request, { params }: { params: { patientId: string } }) {
-  const parsed = requestSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid notification request', code: 'INVALID_NOTIFICATION_REQUEST' }, { status: 400 });
+  // Empty bodies are valid for the manual default notification; clinic_id is
+  // still required to preserve tenant-scoped authorization.
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = requestSchema.safeParse(rawBody ?? {});
+  if (!parsed.success) {
+    const rawRecord = rawBody && typeof rawBody === 'object' ? rawBody as Record<string, unknown> : {};
+    if (!rawRecord.clinic_id) {
+      return NextResponse.json({ error: 'clinic_id is required for tenant authorization', code: 'CLINIC_ID_REQUIRED' }, { status: 400 });
+    }
+    return NextResponse.json({ error: 'Invalid notification request', code: 'INVALID_NOTIFICATION_REQUEST' }, { status: 400 });
+  }
 
   const authorization = await authorizeClinicRequest(req, parsed.data.clinic_id);
   if (!authorization.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: authorization.status });
