@@ -12,6 +12,8 @@ export interface ClinicCommunicationSettings {
   smsEnabled: boolean;
   whatsappEnabled: boolean;
   telegramEnabled: boolean;
+  webPushEnabled?: boolean;
+  webPushReminderHoursBefore?: number;
   reminderChannels: ChannelType[];
   confirmationChannels: ChannelType[];
   cancellationChannels: ChannelType[];
@@ -30,6 +32,8 @@ const DEFAULT_SETTINGS: Omit<ClinicCommunicationSettings, 'clinicId'> = {
   smsEnabled: false,
   whatsappEnabled: false,
   telegramEnabled: false,
+  webPushEnabled: false,
+  webPushReminderHoursBefore: 24,
   reminderChannels: ['email'],
   confirmationChannels: ['email'],
   cancellationChannels: ['email'],
@@ -78,6 +82,8 @@ export async function getClinicCommunicationSettings(clinicId: string): Promise<
     smsEnabled: data.sms_enabled ?? false,
     whatsappEnabled: data.whatsapp_enabled ?? false,
     telegramEnabled: data.telegram_enabled ?? false,
+    webPushEnabled: data.web_push_enabled ?? false,
+    webPushReminderHoursBefore: data.web_push_reminder_hours_before ?? 24,
     reminderChannels: normalizeChannels(data.reminder_channels),
     confirmationChannels: normalizeChannels(data.confirmation_channels),
     cancellationChannels: normalizeChannels(data.cancellation_channels),
@@ -106,6 +112,10 @@ export function validateAndNormalizeSettings(
   const smsEnabled = typeof input.smsEnabled === 'boolean' ? input.smsEnabled : base.smsEnabled;
   const whatsappEnabled = typeof input.whatsappEnabled === 'boolean' ? input.whatsappEnabled : base.whatsappEnabled;
   const telegramEnabled = typeof input.telegramEnabled === 'boolean' ? input.telegramEnabled : base.telegramEnabled;
+  const webPushEnabled = typeof input.webPushEnabled === 'boolean' ? input.webPushEnabled : base.webPushEnabled;
+  const webPushReminderHoursBefore = typeof input.webPushReminderHoursBefore === 'number' && input.webPushReminderHoursBefore > 0
+    ? Math.min(Math.floor(input.webPushReminderHoursBefore), 168)
+    : base.webPushReminderHoursBefore;
 
   const reminderChannels = normalizeChannels(input.reminderChannels ?? base.reminderChannels);
   const confirmationChannels = normalizeChannels(input.confirmationChannels ?? base.confirmationChannels);
@@ -127,6 +137,8 @@ export function validateAndNormalizeSettings(
     smsEnabled,
     whatsappEnabled,
     telegramEnabled,
+    webPushEnabled,
+    webPushReminderHoursBefore,
     reminderChannels,
     confirmationChannels,
     cancellationChannels,
@@ -159,6 +171,8 @@ export async function saveClinicCommunicationSettings(settings: ClinicCommunicat
         sms_enabled: rest.smsEnabled,
         whatsapp_enabled: rest.whatsappEnabled,
         telegram_enabled: rest.telegramEnabled,
+        web_push_enabled: rest.webPushEnabled,
+        web_push_reminder_hours_before: rest.webPushReminderHoursBefore,
         reminder_channels: rest.reminderChannels,
         confirmation_channels: rest.confirmationChannels,
         cancellation_channels: rest.cancellationChannels,
@@ -186,6 +200,8 @@ export async function saveClinicCommunicationSettings(settings: ClinicCommunicat
     smsEnabled: data.sms_enabled,
     whatsappEnabled: data.whatsapp_enabled,
     telegramEnabled: data.telegram_enabled,
+    webPushEnabled: data.web_push_enabled ?? false,
+    webPushReminderHoursBefore: data.web_push_reminder_hours_before ?? 24,
     reminderChannels: normalizeChannels(data.reminder_channels),
     confirmationChannels: normalizeChannels(data.confirmation_channels),
     cancellationChannels: normalizeChannels(data.cancellation_channels),
