@@ -9,6 +9,7 @@ import VoiceButton from './VoiceButton';
 import VoiceToggle from './VoiceToggle';
 import ReviewPromptModal from '@/components/public/ReviewPromptModal';
 import BookingConfirmationCard from '@/components/public/BookingConfirmationCard';
+import EnablePushNotifications from '@/components/public/EnablePushNotifications';
 import BookingFollowUpCard from '@/components/public/BookingFollowUpCard';
 import { isBookingConfirmedReply, recoverBookingConfirmation } from '@/lib/chat/bookingConfirmationRecovery';
 import { useSpeechRecognition, useSpeechSynthesis, useTtsPreference, isRecognitionSupported, isSynthesisSupported } from '@/hooks/useVoice';
@@ -715,6 +716,12 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
                           clinicName={clinicDisplayName ?? message.bookingConfirmation.clinic_name}
                           clinicPhone={message.bookingConfirmation.clinic_phone}
                         />
+                        {clinicId && (
+                          <EnablePushNotifications
+                            clinicId={clinicId}
+                            appointmentId={message.bookingConfirmation.appointment_id}
+                          />
+                        )}
                         <BookingFollowUpCard
                           appointmentId={message.bookingConfirmation.appointment_id}
                           appointmentDate={message.bookingConfirmation.appointment_date}
