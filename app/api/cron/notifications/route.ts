@@ -20,14 +20,16 @@ import { processWebPushReminders } from '@/lib/services/webPushCron';
  */
 export async function GET(req: Request) {
   try {
-    // Optional: verify a cron secret if configured
     const cronSecret = process.env.CRON_SECRET;
-    if (cronSecret) {
-      const auth = req.headers.get('authorization') || '';
-      const token = auth.replace(/^Bearer\s+/i, '');
-      if (token !== cronSecret) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-      }
+    if (!cronSecret) {
+      logEvent('notification_cron_secret_missing', {}, 'error');
+      return NextResponse.json({ error: 'Cron secret is not configured' }, { status: 503 });
+    }
+
+    const auth = req.headers.get('authorization') || '';
+    const token = auth.replace(/^Bearer\s+/i, '');
+    if (token !== cronSecret) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const results = await processNotificationQueueWithDispatcher({ limit: 50 });
