@@ -7,16 +7,23 @@ import { sendManualPushToPatient } from '@/lib/services/webPush';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function optionalText(max: number, fallback: string) {
+  return z.preprocess(
+    (value) => typeof value !== 'string' || value.trim() === '' ? undefined : value,
+    z.string().trim().max(max).optional().default(fallback),
+  );
+}
+
 const requestSchema = z.object({
   clinic_id: z.string().uuid(),
-  title: z.string().trim().min(1).max(80),
-  body: z.string().trim().min(1).max(240),
+  title: optionalText(80, 'تذكير من العيادة'),
+  body: optionalText(240, 'لديك تحديث بخصوص موعدك'),
   url: z.string().url().max(2048).optional(),
 });
 
 export async function POST(req: Request, { params }: { params: { patientId: string } }) {
   const parsed = requestSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid notification request' }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid notification request', code: 'INVALID_NOTIFICATION_REQUEST' }, { status: 400 });
 
   const authorization = await authorizeClinicRequest(req, parsed.data.clinic_id);
   if (!authorization.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: authorization.status });
