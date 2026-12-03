@@ -20,6 +20,7 @@ export default function EnablePushNotifications({ clinicId, appointmentId }: Pro
   const [iosInstallHint, setIosInstallHint] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [available, setAvailable] = useState(false);
+  const [declined, setDeclined] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -34,7 +35,7 @@ export default function EnablePushNotifications({ clinicId, appointmentId }: Pro
       return;
     }
     if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
-    if (window.localStorage.getItem(declinedKey) === '1') return;
+    setDeclined(window.localStorage.getItem(declinedKey) === '1');
     setAvailable(true);
     void navigator.serviceWorker.ready.then(async (registration) => {
       const subscription = await registration.pushManager.getSubscription();
@@ -51,6 +52,16 @@ export default function EnablePushNotifications({ clinicId, appointmentId }: Pro
     ) : null;
   }
   if (!available) return null;
+  if (declined) {
+    return (
+      <div className="mt-4 rounded-2xl border border-slate-700 bg-slate-900/70 p-4 text-right">
+        <p className="text-xs text-slate-400">إشعارات التذكير متوقفة لهذا الجهاز.</p>
+        <button type="button" onClick={() => { window.localStorage.removeItem(declinedKey); setDeclined(false); setMessage(''); }} className="mt-2 text-xs text-slate-300 underline">
+          إعادة تفعيل الإشعارات
+        </button>
+      </div>
+    );
+  }
 
   const enable = async () => {
     setBusy(true);
@@ -71,6 +82,10 @@ export default function EnablePushNotifications({ clinicId, appointmentId }: Pro
       setEnabled(true);
       setMessage('الإشعارات مفعّلة');
     } catch (error) {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+        window.localStorage.setItem(declinedKey, '1');
+        setDeclined(true);
+      }
       if (error instanceof Error && error.message.includes('لم يتم السماح')) window.localStorage.setItem(declinedKey, '1');
       setMessage(error instanceof Error ? error.message : 'تعذر تفعيل الإشعارات');
     } finally {
@@ -80,9 +95,9 @@ export default function EnablePushNotifications({ clinicId, appointmentId }: Pro
 
   return (
     <div className="mt-4 rounded-2xl border border-cyan-400/30 bg-cyan-500/10 p-4 text-right">
-      <p className="text-sm font-semibold text-white">تذكيرات المواعيد</p>
+      <p className="text-sm font-semibold text-white">هل تريد تذكيراً بموعدك؟</p>
       <p className="mt-1 text-xs text-slate-300">{enabled ? 'الإشعارات مفعّلة لهذا الجهاز.' : 'فعّل إشعارات الموعد على هذا الجهاز.'}</p>
-      {!enabled && <button type="button" onClick={() => void enable()} disabled={busy} className="mt-3 rounded-full bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">{busy ? 'جارٍ التفعيل…' : 'تفعيل الإشعارات'}</button>}
+      {!enabled && <button type="button" onClick={() => void enable()} disabled={busy} className="mt-3 rounded-full bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">{busy ? 'جارٍ التفعيل…' : 'نعم، ذكّرني'}</button>}
       {message && <p role="status" className="mt-2 text-xs text-cyan-200">{message}</p>}
       {!enabled && window.localStorage.getItem(declinedKey) === '1' && <button type="button" onClick={() => { window.localStorage.removeItem(declinedKey); setMessage(''); }} className="mt-2 text-xs text-slate-400 underline">إعادة تفعيل الإشعارات</button>}
     </div>
