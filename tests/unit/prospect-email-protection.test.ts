@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
     id: string;
     clinic_name: string;
     doctor_name: string | null;
+    notes: string | null;
     email: string;
     city: string;
     status: string;
@@ -64,6 +65,7 @@ describe('prospect email protection helpers', () => {
       id: 'prospect-id',
       clinic_name: 'عيادة النور',
       doctor_name: 'د. نور',
+      notes: 'مهتمة بتحسين متابعة المرضى',
       email: 'clinic@example.test',
       city: 'نابلس',
       status: 'new',
@@ -127,5 +129,29 @@ describe('prospect email protection helpers', () => {
     expect(result.body).toContain('info@dentairec.com');
     expect(result.body).toContain(PLATFORM_LINKS_ARABIC_BLOCK);
     expect(result.body.split(PLATFORM_LINKS.showcaseImaging)).toHaveLength(2);
+  });
+
+  it('rejects sending a batch email when the prospect is no longer new', async () => {
+    state.prospect = { ...state.prospect!, status: 'contacted' };
+
+    await expect(sendProspectEmail(
+      'prospect-id',
+      { generateDraft: true },
+      { type: 'initial', requiredStatus: 'new' },
+    )).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('uses the doctor name and stored note in a generated prospect email preview', async () => {
+    const result = await sendProspectEmail(
+      'prospect-id',
+      { generateDraft: true, preview: true },
+      { type: 'initial', requiredStatus: 'new' },
+    );
+
+    if (!('body' in result)) throw new Error('Expected a prospect email preview body');
+    expect(result.body).toContain('إلى د. نور وفريق عيادة النور المحترمين،');
+    expect(result.body).toContain('يسرّنا التعرف إلى احتياجات عيادتكم وتقديم عرض يناسبها.');
+    expect(result.body).not.toContain('مهتمة بتحسين متابعة المرضى');
+    expect(result.body).toContain('/unsubscribe/unsubscribe-token');
   });
 });

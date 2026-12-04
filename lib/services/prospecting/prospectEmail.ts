@@ -1,6 +1,6 @@
 import {
   buildProspectSalesEmail,
-  generateSalesEmail,
+  generateProspectOutreachEmail,
 } from '@/lib/services/marketing/marketing-agent';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getEmailProvider } from '@/lib/communications/email/provider';
@@ -13,6 +13,7 @@ type ProspectRecord = {
   id: string;
   clinic_name: string;
   doctor_name: string | null;
+  notes: string | null;
   email: string | null;
   city: string;
   status: string;
@@ -114,16 +115,19 @@ export async function claimEmailSlot(
   return data.id;
 }
 
-async function loadProspect(id: string): Promise<ProspectRecord> {
+async function loadProspect(id: string, requiredStatus?: 'new'): Promise<ProspectRecord> {
   const { data, error } = await supabaseAdmin
     .from('prospects')
-    .select('id, clinic_name, doctor_name, email, city, status, metadata, unsubscribe_token, unsubscribed_at')
+    .select('id, clinic_name, doctor_name, notes, email, city, status, metadata, unsubscribe_token, unsubscribed_at')
     .eq('id', id)
     .maybeSingle();
   if (error) throw new ProspectEmailError(500, `تعذر تحميل العيادة: ${error.message}`);
   if (!data) throw new ProspectEmailError(404, 'العيادة المحتملة غير موجودة.');
 
   const prospect = data as ProspectRecord;
+  if (requiredStatus && prospect.status !== requiredStatus) {
+    throw new ProspectEmailError(409, 'تم تخطي السجل لأنه لم يعد بحالة جديدة.');
+  }
   if (!prospect.email?.trim()) throw new ProspectEmailError(400, 'لا يوجد بريد إلكتروني لهذه العيادة.');
   if (!(await canSendEmail(prospect))) {
     throw new ProspectEmailError(409, 'تم إلغاء الاشتراك لهذا البريد الإلكتروني، ولن يتم إرسال رسائل إليه.');
@@ -137,23 +141,30 @@ async function loadProspect(id: string): Promise<ProspectRecord> {
 export async function sendProspectEmail(
   id: string,
   input: ProspectEmailInput,
-  options: { useDefaultBody?: boolean; type?: ProspectEmailType } = {},
+  options: { useDefaultBody?: boolean; type?: ProspectEmailType; requiredStatus?: 'new' } = {},
 ) {
-  const prospect = await loadProspect(id);
+  const prospect = await loadProspect(id, options.requiredStatus);
   const subject = input.subject?.trim() || defaultSubject(prospect.clinic_name);
   let body = input.body?.trim() || '';
 
   if (!body && input.generateDraft) {
-    body = await generateSalesEmail(
+    body = generateProspectOutreachEmail(
       prospect.clinic_name,
-      prospect.doctor_name?.trim() || 'فريق العيادة',
-      `العيادة تقع في مدينة ${prospect.city}. اكتب مسودة افتتاحية مخصصة للتواصل الأول.`,
+      prospect.doctor_name?.trim() || '',
+      prospect.notes?.trim() || `عيادتكم في مدينة ${prospect.city}`,
     );
   }
   if (!body && options.useDefaultBody) body = defaultBody(prospect);
   if (!body) throw new ProspectEmailError(400, 'أدخل نص الرسالة أو فعّل توليد المسودة بالذكاء الاصطناعي.');
 
-  if (input.preview) return { id: prospect.id, email: prospect.email, subject, body, preview: true };
+  const unsubscribeUrl = new URL(
+    `/unsubscribe/${encodeURIComponent(prospect.unsubscribe_token)}`,
+    getAppBaseUrl(),
+  ).toString();
+  const unsubscribeLine = `لإلغاء الاشتراك: ${unsubscribeUrl}`;
+  const finalBody = body.includes(unsubscribeUrl) ? body : `${body.trim()}\n\n${unsubscribeLine}`;
+
+  if (input.preview) return { id: prospect.id, email: prospect.email, subject, body: finalBody, preview: true };
 
   const provider = getEmailProvider();
   if (provider.name !== 'resend') {
@@ -165,12 +176,6 @@ export async function sendProspectEmail(
     throw new ProspectEmailError(429, `تم الوصول إلى الحد اليومي للإرسال (${DAILY_EMAIL_LIMIT}).`);
   }
 
-  const unsubscribeUrl = new URL(
-    `/unsubscribe/${encodeURIComponent(prospect.unsubscribe_token)}`,
-    getAppBaseUrl(),
-  ).toString();
-  const unsubscribeLine = `لإلغاء الاشتراك: ${unsubscribeUrl}`;
-  const finalBody = body.includes(unsubscribeUrl) ? body : `${body.trim()}\n\n${unsubscribeLine}`;
   const emailType = options.type ?? 'manual';
   const emailId = await claimEmailSlot(prospect.id, emailType, { subject, body: finalBody });
   if (!emailId) {
