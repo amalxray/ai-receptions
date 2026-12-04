@@ -6,11 +6,11 @@ import Link from 'next/link';
 import DashboardSection from '@/components/dashboard/DashboardSection';
 import { useClinicContext } from '@/lib/useClinicContext';
 
-type MarketingAction = 'linkedin' | 'sales_email' | 'blog_article';
+type MarketingAction = 'linkedin' | 'clinic_promo_email' | 'blog_article';
 
-const TABS: Array<{ action: MarketingAction; labelKey: 'linkedin' | 'salesEmail' | 'blogArticle' }> = [
+const TABS: Array<{ action: MarketingAction; labelKey: 'linkedin' | 'clinicPromoEmail' | 'blogArticle' }> = [
   { action: 'linkedin', labelKey: 'linkedin' },
-  { action: 'sales_email', labelKey: 'salesEmail' },
+  { action: 'clinic_promo_email', labelKey: 'clinicPromoEmail' },
   { action: 'blog_article', labelKey: 'blogArticle' },
 ];
 
@@ -67,7 +67,8 @@ export default function MarketingAgentPage() {
   const [audience, setAudience] = useState(() => t('marketingPage.dentists'));
   const [clinicName, setClinicName] = useState('');
   const [doctorName, setDoctorName] = useState('');
-  const [note, setNote] = useState('');
+  const [serviceName, setServiceName] = useState('');
+  const [offerDetails, setOfferDetails] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
@@ -84,8 +85,8 @@ export default function MarketingAgentPage() {
 
     const fields = activeTab === 'linkedin'
       ? { topic, audience }
-      : activeTab === 'sales_email'
-        ? { clinicName, doctorName, note }
+      : activeTab === 'clinic_promo_email'
+        ? { clinicName, doctorName, serviceName, offerDetails }
         : { topic };
 
     setLoading(true);
@@ -133,16 +134,22 @@ export default function MarketingAgentPage() {
         />
       </>
     );
-  } else if (activeTab === 'sales_email') {
+  } else if (activeTab === 'clinic_promo_email') {
     fields = (
       <>
         <Field id="marketing-clinic" label={t('marketingPage.clinicName')} value={clinicName} onChange={setClinicName} />
         <Field id="marketing-doctor" label={t('marketingPage.doctorName')} value={doctorName} onChange={setDoctorName} />
         <Field
-          id="marketing-note"
-          label={t('marketingPage.followUpContext')}
-          value={note}
-          onChange={setNote}
+          id="marketing-service"
+          label={t('marketingPage.serviceName')}
+          value={serviceName}
+          onChange={setServiceName}
+        />
+        <Field
+          id="marketing-offer"
+          label={t('marketingPage.offerDetails')}
+          value={offerDetails}
+          onChange={setOfferDetails}
           multiline
         />
       </>

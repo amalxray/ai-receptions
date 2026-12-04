@@ -580,6 +580,7 @@
   "marketingPage": {
     "linkedin": "LinkedIn post",
     "salesEmail": "Sales email",
+    "clinicPromoEmail": "Clinic promotional email",
     "blogArticle": "Blog article",
     "sessionExpired": "Your session expired. Sign in again.",
     "permissionDenied": "You do not have permission to use marketing tools for this clinic.",
@@ -594,6 +595,8 @@
     "dentists": "Dentists",
     "clinicName": "Clinic name",
     "doctorName": "Provider name",
+    "serviceName": "Service name",
+    "offerDetails": "Offer details",
     "followUpContext": "Note or follow-up context",
     "articleTopic": "Article topic",
     "articlePlaceholder": "Example: Improving the patient experience in dental clinics",

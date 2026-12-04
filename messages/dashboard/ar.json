@@ -580,6 +580,7 @@
   "marketingPage": {
     "linkedin": "بوست لينكدإن",
     "salesEmail": "إيميل مبيعات",
+    "clinicPromoEmail": "إيميل ترويجي للعيادة",
     "blogArticle": "مقال مدونة",
     "sessionExpired": "انتهت جلسة الدخول. سجّل الدخول مجددًا.",
     "permissionDenied": "ليس لديك صلاحية استخدام أدوات التسويق لهذه العيادة.",
@@ -594,6 +595,8 @@
     "dentists": "أطباء الأسنان",
     "clinicName": "اسم العيادة",
     "doctorName": "اسم الطبيب",
+    "serviceName": "اسم الخدمة",
+    "offerDetails": "تفاصيل العرض",
     "followUpContext": "ملاحظة أو سياق المتابعة",
     "articleTopic": "موضوع المقال",
     "articlePlaceholder": "مثال: تحسين تجربة المريض في عيادات الأسنان",

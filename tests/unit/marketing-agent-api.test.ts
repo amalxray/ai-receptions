@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   authorizeClinicRequest: vi.fn(),
   generateLinkedInPost: vi.fn(),
+  generateClinicPromoEmail: vi.fn(),
   generateSalesEmail: vi.fn(),
   generateBlogArticle: vi.fn(),
   logEvent: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('@/lib/services/clinicAuthorization', () => ({
 
 vi.mock('@/lib/services/marketing/marketing-agent', () => ({
   generateLinkedInPost: mocks.generateLinkedInPost,
+  generateClinicPromoEmail: mocks.generateClinicPromoEmail,
   generateSalesEmail: mocks.generateSalesEmail,
   generateBlogArticle: mocks.generateBlogArticle,
 }));
@@ -46,6 +48,7 @@ describe('POST /api/agents/marketing', () => {
     vi.clearAllMocks();
     mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, role: 'owner' });
     mocks.generateLinkedInPost.mockResolvedValue('LinkedIn draft');
+    mocks.generateClinicPromoEmail.mockResolvedValue('Clinic promo email draft');
     mocks.generateSalesEmail.mockResolvedValue('Sales email draft');
     mocks.generateBlogArticle.mockResolvedValue('Blog article draft');
   });
@@ -93,6 +96,40 @@ describe('POST /api/agents/marketing', () => {
       'Dr Noor',
       'Follow up after the demo',
     );
+  });
+
+  it('generates a clinic promotional email from its required fields', async () => {
+    const response = await POST(request({
+      action: 'clinic_promo_email',
+      clinic_id: 'clinic-1',
+      clinicName: 'Al Noor Clinic',
+      doctorName: 'Dr Noor',
+      serviceName: 'Teeth cleaning',
+      offerDetails: 'Free consultation with the service',
+    }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ data: { content: 'Clinic promo email draft' } });
+    expect(mocks.generateClinicPromoEmail).toHaveBeenCalledWith(
+      'Al Noor Clinic',
+      'Dr Noor',
+      'Teeth cleaning',
+      'Free consultation with the service',
+    );
+    expect(mocks.generateSalesEmail).not.toHaveBeenCalled();
+  });
+
+  it('rejects clinic promo email requests missing offer details', async () => {
+    const response = await POST(request({
+      action: 'clinic_promo_email',
+      clinic_id: 'clinic-1',
+      clinicName: 'Al Noor Clinic',
+      doctorName: 'Dr Noor',
+      serviceName: 'Teeth cleaning',
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.generateClinicPromoEmail).not.toHaveBeenCalled();
   });
 
   it('generates a blog article for the submitted topic', async () => {

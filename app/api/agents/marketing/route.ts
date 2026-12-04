@@ -6,6 +6,7 @@ import {
 } from '@/lib/services/clinicAuthorization';
 import {
   generateBlogArticle,
+  generateClinicPromoEmail,
   generateLinkedInPost,
   generateSalesEmail,
 } from '@/lib/services/marketing/marketing-agent';
@@ -63,6 +64,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'SALES_EMAIL_FIELDS_REQUIRED' }, { status: 400 });
     }
     generate = () => generateSalesEmail(clinicName, doctorName, note);
+  } else if (action === 'clinic_promo_email') {
+    const clinicName = body.clinicName;
+    const doctorName = body.doctorName;
+    const serviceName = body.serviceName;
+    const offerDetails = body.offerDetails;
+    if (
+      !isText(clinicName)
+      || !isText(doctorName)
+      || !isText(serviceName)
+      || !isText(offerDetails)
+    ) {
+      return NextResponse.json({ error: 'CLINIC_PROMO_EMAIL_FIELDS_REQUIRED' }, { status: 400 });
+    }
+    generate = () => generateClinicPromoEmail(clinicName, doctorName, serviceName, offerDetails);
   } else if (action === 'blog_article') {
     const topic = body.topic;
     if (!isText(topic)) {
