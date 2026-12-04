@@ -34,7 +34,11 @@ type Props = {
   deleteProspectPermanently: (formData: FormData) => Promise<void>;
 };
 
-type BatchResult = { sent: number; failed: number };
+type BatchResult = {
+  sent: number;
+  failed: number;
+  results?: Array<{ id: string; ok: boolean; error?: string }>;
+};
 type BulkDeleteResult = { deleted?: unknown; emails_deleted?: unknown; error?: unknown };
 type EmailDraft = { subject: string; body: string };
 
@@ -180,6 +184,8 @@ export default function ProspectEmailTable({
   const [bulkDeleteBusy, setBulkDeleteBusy] = useState(false);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [batchPreview, setBatchPreview] = useState<EmailDraft | null>(null);
+  const [batchPreviewBusy, setBatchPreviewBusy] = useState(false);
   const [regenerateInstructions, setRegenerateInstructions] = useState('');
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [busy, setBusy] = useState<'single' | 'ai' | 'batch' | null>(null);
@@ -374,6 +380,10 @@ export default function ProspectEmailTable({
 
   async function sendBatch(ids: string[]) {
     if (ids.length === 0 || busy) return;
+    if (!window.confirm(`سيتم محاولة إرسال ${ids.length} إيميل؛ سيرسل الخادم فقط السجلات التي لا تزال بحالة «جديد». هل أنت متأكد؟`)) {
+      return;
+    }
+
     setBusy('batch');
     setError(null);
     setNotice(null);
@@ -387,11 +397,37 @@ export default function ProspectEmailTable({
       if (!response.ok) throw new Error(payload.error || 'فشل الإرسال الجماعي.');
       setSelectedIds([]);
       setNotice(`تم إرسال ${payload.sent ?? 0}، وفشل ${payload.failed ?? 0}.`);
+      const firstFailure = payload.results?.find((result) => !result.ok)?.error;
+      if (firstFailure) setError(`تعذّر إرسال بعض الرسائل: ${firstFailure}`);
       router.refresh();
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : 'فشل الإرسال الجماعي.');
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function previewBatch() {
+    const firstNewId = newProspectIds[0];
+    if (!firstNewId || busy || batchPreviewBusy) return;
+
+    setBatchPreviewBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/admin/prospects/${firstNewId}/send-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ generateDraft: true, preview: true }),
+      });
+      const payload = await response.json().catch(() => ({})) as { draft?: unknown; error?: string };
+      if (!response.ok) throw new Error(payload.error || 'تعذّرت معاينة البريد.');
+      if (!isEmailDraft(payload.draft)) throw new Error('استجابة المعاينة غير صالحة.');
+      setBatchPreview(payload.draft);
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : 'تعذّرت معاينة البريد.');
+    } finally {
+      setBatchPreviewBusy(false);
     }
   }
 
@@ -497,6 +533,10 @@ export default function ProspectEmailTable({
         <button type="button" onClick={() => void sendBatch(newProspectIds.slice(0, 50))} disabled={busy !== null || bulkDeleteBusy || newProspectIds.length === 0} className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 px-4 py-2.5 text-sm font-semibold text-amber-200 hover:bg-amber-400/10 disabled:opacity-50">
           <Send className="h-4 w-4" />
           إرسال لكل الجدد ({Math.min(newProspectIds.length, 50)})
+        </button>
+        <button type="button" onClick={() => void previewBatch()} disabled={busy !== null || bulkDeleteBusy || batchPreviewBusy || newProspectIds.length === 0} className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 px-4 py-2.5 text-sm font-semibold text-cyan-200 hover:bg-cyan-400/10 disabled:opacity-50">
+          {batchPreviewBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+          معاينة أول إيميل
         </button>
         {notice && <span role="status" className="text-sm text-emerald-300">{notice}</span>}
         {error && !bulkDeleteOpen && <span role="alert" className="text-sm text-red-300">{error}</span>}
@@ -669,6 +709,21 @@ export default function ProspectEmailTable({
                 {bulkDeleteBusy && <Loader2 className="h-4 w-4 animate-spin" />}
                 حذف نهائي
               </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {batchPreview && (
+        <div className="fixed inset-0 z-[105] grid place-items-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm">
+          <button type="button" aria-label="إغلاق معاينة البريد" onClick={() => setBatchPreview(null)} className="absolute inset-0 cursor-default" />
+          <section role="dialog" aria-modal="true" aria-labelledby="prospect-batch-preview-title" className="relative z-10 w-full max-w-2xl rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+            <h2 id="prospect-batch-preview-title" className="text-lg font-bold text-white">معاينة أول إيميل في الدفعة</h2>
+            <p className="mt-2 text-sm text-slate-400">هذه معاينة فقط؛ لن يتم إرسال أي رسالة.</p>
+            <p className="mt-4 text-sm font-semibold text-slate-200">{batchPreview.subject}</p>
+            <pre className="mt-3 max-h-[60vh] overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-700 bg-slate-950 p-4 text-sm leading-7 text-slate-200">{batchPreview.body}</pre>
+            <div className="mt-5 flex justify-end">
+              <button type="button" onClick={() => setBatchPreview(null)} className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-300 hover:bg-slate-800">إغلاق</button>
             </div>
           </section>
         </div>

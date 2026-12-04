@@ -14,6 +14,7 @@ import {
   buildImagingCenterEmail,
   generateBlogArticle,
   generateClinicPromoEmail,
+  generateProspectOutreachEmail,
   generateFollowUpEmail1,
   generateFollowUpEmail2,
   generateLinkedInPost,
@@ -102,6 +103,19 @@ describe('marketing agent', () => {
     expect(email.split(PLATFORM_LINKS.showcaseImaging)).toHaveLength(2);
     expect(email).not.toMatch(/\[[^\]]+\]/);
     expect(generateWithFailover).not.toHaveBeenCalled();
+  });
+
+  it('personalizes prospect outreach with the doctor and clinic note', () => {
+    const email = generateProspectOutreachEmail(
+      'عيادة النور',
+      'د. سارة',
+      'مهتمة بتحسين متابعة المرضى',
+    );
+
+    expect(email).toContain('إلى د. سارة وفريق عيادة النور المحترمين،');
+    expect(email).toContain('يسرّنا التعرف إلى احتياجات عيادتكم وتقديم عرض يناسبها.');
+    expect(email).not.toContain('مهتمة بتحسين متابعة المرضى');
+    expect(email).toContain(PLATFORM_LINKS_ARABIC_BLOCK);
   });
 
   it('keeps all five platform links in the shared links block and WhatsApp template', () => {

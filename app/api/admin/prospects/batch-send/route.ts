@@ -6,9 +6,10 @@ import {
   sendProspectEmail,
 } from '@/lib/services/prospecting/prospectEmail';
 
+export const maxDuration = 120;
+
 const requestSchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(50),
-  generateDraft: z.boolean().optional().default(false),
 });
 
 function delay(milliseconds: number) {
@@ -36,8 +37,8 @@ export async function POST(req: Request) {
     try {
       await sendProspectEmail(
         id,
-        { generateDraft: parsed.data.generateDraft },
-        { useDefaultBody: true, type: 'initial' },
+        { generateDraft: true },
+        { type: 'initial', requiredStatus: 'new' },
       );
       results.push({ id, ok: true });
     } catch (error) {

@@ -123,6 +123,29 @@ export async function generateSalesEmail(
   return buildProspectSalesEmail(name);
 }
 
+/** Creates a prospect outreach email personalized with the contact and clinic note. */
+export function generateProspectOutreachEmail(
+  clinicName: string,
+  doctorName: string,
+  note: string,
+): string {
+  const name = requireText(clinicName, 'clinicName');
+  const clinicLabel = name.replace(/^عيادة\s+/, '');
+  const doctor = doctorName.trim();
+  const contextNote = note.trim().replace(/\s+/g, ' ').slice(0, 300);
+  const email = buildProspectSalesEmail(name);
+  const greeting = doctor
+    ? `إلى ${doctor} وفريق عيادة ${clinicLabel} المحترمين،`
+    : `السادة/ فريق عيادة ${clinicLabel} المحترمين،`;
+  const personalizedIntro = contextNote
+    ? '\n\nيسرّنا التعرف إلى احتياجات عيادتكم وتقديم عرض يناسبها.\n\nنود أن نعرّفكم بمنصة Dentairec المتكاملة'
+    : '\n\nنود أن نعرّفكم بمنصة Dentairec المتكاملة';
+
+  return email
+    .replace(`السادة/ فريق عيادة ${clinicLabel} المحترمين،`, greeting)
+    .replace('\n\nنود أن نعرّفكم بمنصة Dentairec المتكاملة', personalizedIntro);
+}
+
 /** Creates an Arabic promotional email for a clinic service and offer. */
 export async function generateClinicPromoEmail(
   clinicName: string,
