@@ -3,6 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   insertResult: { data: { id: 'email-record-id' }, error: null as null | { code?: string; message: string } },
   duplicateResult: { data: null as null | { id: string }, error: null as null | { message: string } },
+  priorEmail: null as null | {
+    prospect_id: string;
+    type: string;
+    status: string;
+    created_at: string;
+  },
+  pendingEmail: null as null | { prospect_id: string; type: string },
+  staleQueueUpdate: {
+    values: null as null | { status: string; error: string },
+    filters: [] as Array<[string, string]>,
+  },
   prospect: null as null | {
     id: string;
     clinic_name: string;
@@ -22,10 +33,68 @@ vi.mock('@/lib/supabase/admin', () => ({
     from: (table: string) => {
       let prospectLookup = false;
       if (table === 'prospect_emails') {
-        const query = {
-          insert: vi.fn(() => query),
+        type CleanupQuery = {
+          eq: (column: string, value: string) => CleanupQuery;
+          lt: (column: string, value: string) => CleanupQuery;
+          select: (columns: string) => CleanupQuery;
+          maybeSingle: () => Promise<{ data: { id: string } | null; error: null }>;
+        };
+        const cleanupQuery: CleanupQuery = {
+          eq: vi.fn((column: string, value: string) => {
+            state.staleQueueUpdate.filters.push([column, value]);
+            return cleanupQuery;
+          }),
+          lt: vi.fn((column: string, value: string) => {
+            state.staleQueueUpdate.filters.push([column, value]);
+            return cleanupQuery;
+          }),
+          select: vi.fn(() => cleanupQuery),
+          maybeSingle: vi.fn(async () => {
+            const filters = Object.fromEntries(state.staleQueueUpdate.filters);
+            const prior = state.priorEmail;
+            if (
+              prior
+              && prior.prospect_id === filters.prospect_id
+              && prior.type === filters.type
+              && prior.status === filters.status
+              && prior.created_at < String(filters.created_at)
+            ) {
+              prior.status = 'failed';
+              return { data: { id: 'stale-email-id' }, error: null };
+            }
+            return { data: null, error: null };
+          }),
+        };
+        type EmailInsertQuery = {
+          insert: (values: { prospect_id: string; type: string }) => EmailInsertQuery;
+          update: (values: { status: string; error: string }) => CleanupQuery;
+          select: (columns: string) => EmailInsertQuery;
+          single: () => Promise<typeof state.insertResult>;
+        };
+        const query: EmailInsertQuery = {
+          insert: vi.fn((values: { prospect_id: string; type: string }) => {
+            state.pendingEmail = values;
+            return query;
+          }),
+          update: vi.fn((values: { status: string; error: string }) => {
+            state.staleQueueUpdate.values = values;
+            state.staleQueueUpdate.filters = [];
+            return cleanupQuery;
+          }),
           select: vi.fn(() => query),
-          single: vi.fn(async () => state.insertResult),
+          single: vi.fn(async () => {
+            const prior = state.priorEmail;
+            if (
+              prior
+              && state.pendingEmail
+              && prior.prospect_id === state.pendingEmail.prospect_id
+              && prior.type === state.pendingEmail.type
+              && prior.status !== 'failed'
+            ) {
+              return { data: null, error: { code: '23505', message: 'duplicate' } };
+            }
+            return state.insertResult;
+          }),
         };
         return query;
       }
@@ -61,6 +130,9 @@ describe('prospect email protection helpers', () => {
   beforeEach(() => {
     state.insertResult = { data: { id: 'email-record-id' }, error: null };
     state.duplicateResult = { data: null, error: null };
+    state.priorEmail = null;
+    state.pendingEmail = null;
+    state.staleQueueUpdate = { values: null, filters: [] };
     state.prospect = {
       id: 'prospect-id',
       clinic_name: 'عيادة النور',
@@ -83,8 +155,59 @@ describe('prospect email protection helpers', () => {
   });
 
   it('returns null when the email slot already exists', async () => {
-    state.insertResult = { data: null, error: { code: '23505', message: 'duplicate' } };
+    state.priorEmail = {
+      prospect_id: 'prospect-id',
+      type: 'initial',
+      status: 'sent',
+      created_at: new Date().toISOString(),
+    };
     await expect(claimEmailSlot('prospect-id', 'initial')).resolves.toBeNull();
+  });
+
+  it('allows retry after a previous failed email reservation', async () => {
+    state.priorEmail = {
+      prospect_id: 'prospect-id',
+      type: 'initial',
+      status: 'failed',
+      created_at: new Date().toISOString(),
+    };
+
+    await expect(claimEmailSlot('prospect-id', 'initial')).resolves.toBe('email-record-id');
+  });
+
+  it('reclaims a queued email reservation only after it is older than one hour', async () => {
+    state.priorEmail = {
+      prospect_id: 'prospect-id',
+      type: 'initial',
+      status: 'queued',
+      created_at: new Date(Date.now() - 61 * 60 * 1000).toISOString(),
+    };
+
+    await expect(claimEmailSlot('prospect-id', 'initial')).resolves.toBe('email-record-id');
+
+    expect(state.priorEmail.status).toBe('failed');
+    expect(state.staleQueueUpdate.values).toMatchObject({ status: 'failed' });
+    expect(state.staleQueueUpdate.filters).toEqual(expect.arrayContaining([
+      ['prospect_id', 'prospect-id'],
+      ['type', 'initial'],
+      ['status', 'queued'],
+    ]));
+    const cutoff = state.staleQueueUpdate.filters.find(([column]) => column === 'created_at')?.[1];
+    expect(cutoff).toBeDefined();
+    expect(Date.parse(cutoff!)).toBeGreaterThan(Date.now() - 61 * 60 * 1000);
+    expect(Date.parse(cutoff!)).toBeLessThanOrEqual(Date.now() - 60 * 60 * 1000);
+  });
+
+  it('keeps a recently queued email reservation from being sent twice', async () => {
+    state.priorEmail = {
+      prospect_id: 'prospect-id',
+      type: 'initial',
+      status: 'queued',
+      created_at: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+    };
+
+    await expect(claimEmailSlot('prospect-id', 'initial')).resolves.toBeNull();
+    expect(state.priorEmail.status).toBe('queued');
   });
 
   it('surfaces database failures while claiming a slot', async () => {
