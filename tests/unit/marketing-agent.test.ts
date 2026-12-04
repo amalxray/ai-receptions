@@ -13,6 +13,7 @@ import { generateWithFailover } from '@/lib/ai/resilience';
 import {
   buildImagingCenterEmail,
   generateBlogArticle,
+  generateClinicPromoEmail,
   generateFollowUpEmail1,
   generateFollowUpEmail2,
   generateLinkedInPost,
@@ -41,6 +42,51 @@ describe('marketing agent', () => {
     }));
     expect(vi.mocked(generateWithFailover).mock.calls[0][0].prompt)
       .toContain('أطباء الأسنان');
+  });
+
+  it('uses the supplied clinic context instead of platform context for clinic LinkedIn content', async () => {
+    const clinicContext = {
+      clinic: { name: 'Al Noor Clinic', location: 'Nablus' },
+      services: [{
+        name: 'Teeth cleaning',
+        description: 'Professional dental cleaning',
+        publicPricing: { pricingType: 'fixed', price: 50, minimum: null, maximum: null },
+      }],
+      knowledge: ['Appointments are available during clinic hours.'],
+    };
+
+    await generateLinkedInPost('Dental hygiene', 'Local patients', clinicContext);
+
+    const prompt = vi.mocked(generateWithFailover).mock.calls[0][0].prompt;
+    expect(prompt).toContain('Al Noor Clinic');
+    expect(prompt).toContain('Professional dental cleaning');
+    expect(prompt).toContain('Appointments are available during clinic hours.');
+    expect(prompt).not.toContain('30–38%');
+  });
+
+  it('includes clinic knowledge in clinic promotional emails', async () => {
+    const clinicContext = {
+      clinic: { name: 'Al Noor Clinic', location: 'Nablus' },
+      services: [{
+        name: 'Teeth cleaning',
+        description: 'Professional dental cleaning',
+        publicPricing: { pricingType: 'fixed', price: 50, minimum: null, maximum: null },
+      }],
+      knowledge: ['The clinic offers evening appointments.'],
+    };
+
+    await generateClinicPromoEmail(
+      'Al Noor Clinic',
+      'Dr Noor',
+      'Teeth cleaning',
+      'Free consultation',
+      clinicContext,
+    );
+
+    const prompt = vi.mocked(generateWithFailover).mock.calls[0][0].prompt;
+    expect(prompt).toContain('Al Noor Clinic');
+    expect(prompt).toContain('The clinic offers evening appointments.');
+    expect(prompt).toContain('Teeth cleaning');
   });
 
   it('returns the complete clinic-management sales email without placeholders', async () => {

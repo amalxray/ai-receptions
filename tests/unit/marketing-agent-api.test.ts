@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   authorizeClinicRequest: vi.fn(),
+  getClinicMarketingContext: vi.fn(),
   generateLinkedInPost: vi.fn(),
   generateClinicPromoEmail: vi.fn(),
   generateSalesEmail: vi.fn(),
@@ -27,6 +28,10 @@ vi.mock('@/lib/services/marketing/marketing-agent', () => ({
   generateBlogArticle: mocks.generateBlogArticle,
 }));
 
+vi.mock('@/lib/services/marketing/clinicContext', () => ({
+  getClinicMarketingContext: mocks.getClinicMarketingContext,
+}));
+
 vi.mock('@/lib/server/logging', () => ({ logEvent: mocks.logEvent }));
 vi.mock('@/lib/subscription/entitlements', () => ({
   withEntitlement: mocks.withEntitlement,
@@ -44,9 +49,16 @@ function request(body: unknown): Request {
 }
 
 describe('POST /api/agents/marketing', () => {
+  const clinicContext = {
+    clinic: { name: 'Al Noor Clinic', location: 'Nablus' },
+    services: [],
+    knowledge: ['Clinic-owned service information'],
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, role: 'owner' });
+    mocks.getClinicMarketingContext.mockResolvedValue(clinicContext);
     mocks.generateLinkedInPost.mockResolvedValue('LinkedIn draft');
     mocks.generateClinicPromoEmail.mockResolvedValue('Clinic promo email draft');
     mocks.generateSalesEmail.mockResolvedValue('Sales email draft');
@@ -73,11 +85,20 @@ describe('POST /api/agents/marketing', () => {
       clinic_id: 'clinic-1',
       topic: 'Patient experience',
       audience: 'Dentists',
+      clinicContext: { clinic: { name: 'Untrusted clinic' } },
     }));
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ data: { content: 'LinkedIn draft' } });
-    expect(mocks.generateLinkedInPost).toHaveBeenCalledWith('Patient experience', 'Dentists');
+    expect(mocks.getClinicMarketingContext).toHaveBeenCalledWith(
+      'clinic-1',
+      'Patient experience\nDentists',
+    );
+    expect(mocks.generateLinkedInPost).toHaveBeenCalledWith(
+      'Patient experience',
+      'Dentists',
+      clinicContext,
+    );
     expect(mocks.withEntitlement).toHaveBeenCalledWith('clinic-1', 'agent_runs', expect.any(Function));
   });
 
@@ -96,6 +117,7 @@ describe('POST /api/agents/marketing', () => {
       'Dr Noor',
       'Follow up after the demo',
     );
+    expect(mocks.getClinicMarketingContext).not.toHaveBeenCalled();
   });
 
   it('generates a clinic promotional email from its required fields', async () => {
@@ -115,6 +137,11 @@ describe('POST /api/agents/marketing', () => {
       'Dr Noor',
       'Teeth cleaning',
       'Free consultation with the service',
+      clinicContext,
+    );
+    expect(mocks.getClinicMarketingContext).toHaveBeenCalledWith(
+      'clinic-1',
+      'Teeth cleaning\nFree consultation with the service',
     );
     expect(mocks.generateSalesEmail).not.toHaveBeenCalled();
   });
@@ -141,7 +168,8 @@ describe('POST /api/agents/marketing', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ data: { content: 'Blog article draft' } });
-    expect(mocks.generateBlogArticle).toHaveBeenCalledWith('Patient experience');
+    expect(mocks.getClinicMarketingContext).toHaveBeenCalledWith('clinic-1', 'Patient experience');
+    expect(mocks.generateBlogArticle).toHaveBeenCalledWith('Patient experience', clinicContext);
   });
 
   it('rejects invalid generation input', async () => {
