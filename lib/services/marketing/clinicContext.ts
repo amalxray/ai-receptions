@@ -19,9 +19,9 @@ export interface ClinicMarketingContext {
     description: string | null;
     publicPricing?: {
       pricingType: string | null;
-      price: number | null;
-      minimum: number | null;
-      maximum: number | null;
+      price: string | null;
+      minimum: string | null;
+      maximum: string | null;
     };
   }>;
   knowledge: string[];
@@ -40,6 +40,11 @@ function numberValue(value: unknown): number | null {
     if (Number.isFinite(parsed)) return parsed;
   }
   return null;
+}
+
+function shekelAmount(value: unknown): string | null {
+  const amount = numberValue(value);
+  return amount === null ? null : `${amount} ₪`;
 }
 
 function uniqueKnowledge(snippets: Array<string | null | undefined>): string[] {
@@ -117,9 +122,9 @@ export async function getClinicMarketingContext(
     const publicPricing = service.price_visible_to_patients === true
       ? {
           pricingType: text(service.pricing_type, 60),
-          price: numberValue(service.price),
-          minimum: numberValue(service.price_min),
-          maximum: numberValue(service.price_max),
+          price: shekelAmount(service.price),
+          minimum: shekelAmount(service.price_min),
+          maximum: shekelAmount(service.price_max),
         }
       : undefined;
 

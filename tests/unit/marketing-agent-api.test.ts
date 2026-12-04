@@ -176,6 +176,7 @@ describe('POST /api/agents/marketing', () => {
       'Dr Noor',
       'Teeth cleaning',
       'Free consultation with the service',
+      clinicContext,
     );
     expect(mocks.generateSalesEmail).not.toHaveBeenCalled();
   });
