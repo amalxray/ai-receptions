@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Archive, Loader2, Mail, MessageCircle, Send, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, Loader2, Mail, MessageCircle, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { DEFAULT_WHATSAPP_MESSAGE } from '@/lib/communications/whatsappTemplates';
 import {
@@ -30,6 +30,7 @@ type Props = {
   newProspectIds: string[];
   statusLabels: Record<string, string>;
   archiveProspect: (formData: FormData) => Promise<void>;
+  activateProspect: (formData: FormData) => Promise<void>;
   deleteProspectPermanently: (formData: FormData) => Promise<void>;
 };
 
@@ -164,6 +165,7 @@ export default function ProspectEmailTable({
   newProspectIds,
   statusLabels,
   archiveProspect,
+  activateProspect,
   deleteProspectPermanently,
 }: Props) {
   const router = useRouter();
@@ -584,7 +586,26 @@ export default function ProspectEmailTable({
                           <Mail aria-hidden="true" className="h-4 w-4" />
                         </button>
                       )}
-                      {prospect.status !== 'archived' && (
+                      {prospect.status === 'archived' ? (
+                        <form
+                          action={activateProspect}
+                          onSubmit={(event) => {
+                            if (!window.confirm('هل تريد إعادة تنشيط هذه العيادة وإضافتها إلى قائمة النشط؟')) {
+                              event.preventDefault();
+                            }
+                          }}
+                        >
+                          <input type="hidden" name="id" value={prospect.id} />
+                          <button
+                            type="submit"
+                            title="تنشيط"
+                            aria-label={`تنشيط ${prospect.clinic_name}`}
+                            className="inline-flex items-center justify-center rounded-lg border border-emerald-500/30 p-1.5 text-emerald-300 hover:bg-emerald-500/10"
+                          >
+                            <RotateCcw aria-hidden="true" className="h-4 w-4" />
+                          </button>
+                        </form>
+                      ) : (
                         <form
                           action={archiveProspect}
                           onSubmit={(event) => {
