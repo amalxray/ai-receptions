@@ -29,7 +29,7 @@ describe('prospect batch-send API', () => {
     mocks.sendProspectEmail.mockResolvedValue({});
   });
 
-  it('uses the 120-second route duration and generates a new-only personalized email', async () => {
+  it('uses the 120-second route duration and allows only new or contacted prospects', async () => {
     const id = 'a4e328d6-0d21-4756-b369-8dc86bb85ef7';
     const response = await POST(new Request('http://localhost/api/admin/prospects/batch-send', {
       method: 'POST',
@@ -42,7 +42,7 @@ describe('prospect batch-send API', () => {
     expect(mocks.sendProspectEmail).toHaveBeenCalledWith(
       id,
       { generateDraft: true },
-      { type: 'initial', requiredStatus: 'new' },
+      { type: 'initial', allowedStatuses: ['new', 'contacted'] },
     );
   });
 });

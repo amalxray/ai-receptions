@@ -38,7 +38,7 @@ export async function POST(req: Request) {
       await sendProspectEmail(
         id,
         { generateDraft: true },
-        { type: 'initial', requiredStatus: 'new' },
+        { type: 'initial', allowedStatuses: ['new', 'contacted'] },
       );
       results.push({ id, ok: true });
     } catch (error) {
