@@ -7,6 +7,7 @@ import { getEmailProvider } from '@/lib/communications/email/provider';
 import { getAppBaseUrl } from '@/lib/communications/links';
 
 export const DAILY_EMAIL_LIMIT = 50;
+const STALE_QUEUED_EMAIL_MS = 60 * 60 * 1000;
 export type ProspectEmailType = 'initial' | 'follow_up_1' | 'follow_up_2' | 'manual';
 
 type ProspectRecord = {
@@ -97,6 +98,23 @@ export async function claimEmailSlot(
   type: ProspectEmailType,
   content: { subject: string; body: string } = { subject: '(pending)', body: '' },
 ): Promise<string | null> {
+  const staleBefore = new Date(Date.now() - STALE_QUEUED_EMAIL_MS).toISOString();
+  const { error: staleReservationError } = await supabaseAdmin
+    .from('prospect_emails')
+    .update({
+      status: 'failed',
+      error: 'حُرّر الحجز تلقائياً بعد بقائه في قائمة الانتظار لأكثر من ساعة.',
+    })
+    .eq('prospect_id', prospectId)
+    .eq('type', type)
+    .eq('status', 'queued')
+    .lt('created_at', staleBefore)
+    .select('id')
+    .maybeSingle();
+  if (staleReservationError) {
+    throw new ProspectEmailError(500, `تعذّر تحرير حجز البريد العالق: ${staleReservationError.message}`);
+  }
+
   const { data, error } = await supabaseAdmin
     .from('prospect_emails')
     .insert({
