@@ -115,7 +115,12 @@ export async function claimEmailSlot(
   return data.id;
 }
 
-async function loadProspect(id: string, requiredStatus?: 'new'): Promise<ProspectRecord> {
+type BatchSendableStatus = 'new' | 'contacted';
+
+async function loadProspect(
+  id: string,
+  allowedStatuses?: readonly BatchSendableStatus[],
+): Promise<ProspectRecord> {
   const { data, error } = await supabaseAdmin
     .from('prospects')
     .select('id, clinic_name, doctor_name, notes, email, city, status, metadata, unsubscribe_token, unsubscribed_at')
@@ -125,8 +130,8 @@ async function loadProspect(id: string, requiredStatus?: 'new'): Promise<Prospec
   if (!data) throw new ProspectEmailError(404, 'العيادة المحتملة غير موجودة.');
 
   const prospect = data as ProspectRecord;
-  if (requiredStatus && prospect.status !== requiredStatus) {
-    throw new ProspectEmailError(409, 'تم تخطي السجل لأنه لم يعد بحالة جديدة.');
+  if (allowedStatuses && !allowedStatuses.some((status) => status === prospect.status)) {
+    throw new ProspectEmailError(409, 'تم تخطي السجل لأن حالته الحالية لا تسمح بالإرسال الأولي.');
   }
   if (!prospect.email?.trim()) throw new ProspectEmailError(400, 'لا يوجد بريد إلكتروني لهذه العيادة.');
   if (!(await canSendEmail(prospect))) {
@@ -141,9 +146,13 @@ async function loadProspect(id: string, requiredStatus?: 'new'): Promise<Prospec
 export async function sendProspectEmail(
   id: string,
   input: ProspectEmailInput,
-  options: { useDefaultBody?: boolean; type?: ProspectEmailType; requiredStatus?: 'new' } = {},
+  options: {
+    useDefaultBody?: boolean;
+    type?: ProspectEmailType;
+    allowedStatuses?: readonly BatchSendableStatus[];
+  } = {},
 ) {
-  const prospect = await loadProspect(id, options.requiredStatus);
+  const prospect = await loadProspect(id, options.allowedStatuses);
   const subject = input.subject?.trim() || defaultSubject(prospect.clinic_name);
   let body = input.body?.trim() || '';
 

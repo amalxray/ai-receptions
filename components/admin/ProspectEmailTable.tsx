@@ -408,13 +408,20 @@ export default function ProspectEmailTable({
   }
 
   async function previewBatch() {
-    const firstNewId = newProspectIds[0];
-    if (!firstNewId || busy || batchPreviewBusy) return;
+    if (busy || batchPreviewBusy) return;
+    const firstNewProspectWithEmail = newProspectIds
+      .map((id) => prospects.find((prospect) => prospect.id === id))
+      .find((prospect) => Boolean(prospect?.email?.trim()));
+    if (!firstNewProspectWithEmail) {
+      setNotice(null);
+      setError('لا توجد عيادات مؤهلة للمعاينة (تحتاج إلى بريد إلكتروني)');
+      return;
+    }
 
     setBatchPreviewBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/prospects/${firstNewId}/send-email`, {
+      const response = await fetch(`/api/admin/prospects/${firstNewProspectWithEmail.id}/send-email`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

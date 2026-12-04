@@ -131,21 +131,31 @@ describe('prospect email protection helpers', () => {
     expect(result.body.split(PLATFORM_LINKS.showcaseImaging)).toHaveLength(2);
   });
 
-  it('rejects sending a batch email when the prospect is no longer new', async () => {
-    state.prospect = { ...state.prospect!, status: 'contacted' };
+  it('rejects batch email when the prospect is in a status outside the allowed set', async () => {
+    state.prospect = { ...state.prospect!, status: 'archived' };
 
     await expect(sendProspectEmail(
       'prospect-id',
       { generateDraft: true },
-      { type: 'initial', requiredStatus: 'new' },
+      { type: 'initial', allowedStatuses: ['new', 'contacted'] },
     )).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('allows initial email preview for a contacted prospect when the UI was stale', async () => {
+    state.prospect = { ...state.prospect!, status: 'contacted' };
+
+    await expect(sendProspectEmail(
+      'prospect-id',
+      { generateDraft: true, preview: true },
+      { type: 'initial', allowedStatuses: ['new', 'contacted'] },
+    )).resolves.toMatchObject({ preview: true });
   });
 
   it('uses the doctor name and stored note in a generated prospect email preview', async () => {
     const result = await sendProspectEmail(
       'prospect-id',
       { generateDraft: true, preview: true },
-      { type: 'initial', requiredStatus: 'new' },
+      { type: 'initial', allowedStatuses: ['new', 'contacted'] },
     );
 
     if (!('body' in result)) throw new Error('Expected a prospect email preview body');
