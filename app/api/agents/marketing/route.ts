@@ -10,6 +10,7 @@ import {
   generateLinkedInPost,
   generateSalesEmail,
 } from '@/lib/services/marketing/marketing-agent';
+import { getClinicMarketingContext } from '@/lib/services/marketing/clinicContext';
 import { logEvent } from '@/lib/server/logging';
 import { entitlementErrorResponse, withEntitlement } from '@/lib/subscription/entitlements';
 
@@ -55,7 +56,10 @@ export async function POST(req: Request) {
     if (!isText(topic) || !isText(audience)) {
       return NextResponse.json({ error: 'TOPIC_AND_AUDIENCE_REQUIRED' }, { status: 400 });
     }
-    generate = () => generateLinkedInPost(topic, audience);
+    generate = async () => {
+      const clinicContext = await getClinicMarketingContext(clinicId, `${topic}\n${audience}`);
+      return generateLinkedInPost(topic, audience, clinicContext);
+    };
   } else if (action === 'sales_email') {
     const clinicName = body.clinicName;
     const doctorName = body.doctorName;
@@ -77,13 +81,28 @@ export async function POST(req: Request) {
     ) {
       return NextResponse.json({ error: 'CLINIC_PROMO_EMAIL_FIELDS_REQUIRED' }, { status: 400 });
     }
-    generate = () => generateClinicPromoEmail(clinicName, doctorName, serviceName, offerDetails);
+    generate = async () => {
+      const clinicContext = await getClinicMarketingContext(
+        clinicId,
+        `${serviceName}\n${offerDetails}`,
+      );
+      return generateClinicPromoEmail(
+        clinicName,
+        doctorName,
+        serviceName,
+        offerDetails,
+        clinicContext,
+      );
+    };
   } else if (action === 'blog_article') {
     const topic = body.topic;
     if (!isText(topic)) {
       return NextResponse.json({ error: 'TOPIC_REQUIRED' }, { status: 400 });
     }
-    generate = () => generateBlogArticle(topic);
+    generate = async () => {
+      const clinicContext = await getClinicMarketingContext(clinicId, topic);
+      return generateBlogArticle(topic, clinicContext);
+    };
   } else {
     return NextResponse.json({ error: 'UNSUPPORTED_ACTION' }, { status: 400 });
   }
