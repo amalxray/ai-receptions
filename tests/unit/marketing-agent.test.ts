@@ -61,6 +61,7 @@ describe('marketing agent', () => {
     expect(prompt).toContain('Al Noor Clinic');
     expect(prompt).toContain('Professional dental cleaning');
     expect(prompt).toContain('Appointments are available during clinic hours.');
+    expect(prompt).toContain('جميع الأسعار الواردة في سياق العيادة بالشيكل (₪)');
     expect(prompt).not.toContain('30–38%');
   });
 
