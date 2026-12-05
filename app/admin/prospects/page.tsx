@@ -219,7 +219,7 @@ export default async function AdminProspectsPage({
     supabaseAdmin.from('prospects').select('id', { count: 'exact', head: true }),
     supabaseAdmin.from('prospects').select('id', { count: 'exact', head: true }).in('status', ACTIVE_STATUSES),
     supabaseAdmin.from('prospects').select('id', { count: 'exact', head: true }).eq('status', 'archived'),
-    supabaseAdmin.from('prospects').select('id').eq('status', 'new').order('created_at', { ascending: false }).limit(50),
+    supabaseAdmin.from('prospects').select('id').eq('status', 'new').not('email', 'is', null).neq('email', '').order('created_at', { ascending: false }).limit(50),
     countDailyEmailSends(),
     getPendingFollowUps(),
   ]);
