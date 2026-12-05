@@ -30,6 +30,7 @@ type ProspectEmail = {
   type: string;
   status: string;
   sent_at: string | null;
+  created_at: string | null;
 };
 
 export type FollowUpProspect = Pick<
@@ -46,6 +47,7 @@ export type PendingFollowUps = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const STALE_QUEUED_EMAIL_MS = 60 * 60 * 1000;
 const ACTIVE_PROSPECT_STATUSES = new Set(['new', 'contacted']);
 const SENT_EMAIL_STATUSES = new Set(['sent', 'delivered', 'opened', 'clicked']);
 const PERMANENT_EMAIL_FAILURES = new Set(['bounced', 'complained']);
@@ -61,6 +63,20 @@ function validTimestamp(value: string | null): number | null {
   if (!value) return null;
   const timestamp = new Date(value).getTime();
   return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+function hasActiveFollowUpReservation(
+  records: ProspectEmail[],
+  type: FollowUpEmailType,
+  nowMs: number,
+): boolean {
+  const staleBefore = nowMs - STALE_QUEUED_EMAIL_MS;
+  return records.some((record) => {
+    if (record.type !== type || record.status === 'failed') return false;
+    if (record.status !== 'queued') return true;
+    const createdAt = validTimestamp(record.created_at);
+    return createdAt === null || createdAt >= staleBefore;
+  });
 }
 
 function isSkipped(metadata: unknown, stage: FollowUpStage): boolean {
@@ -81,7 +97,7 @@ export async function getPendingFollowUps(now = new Date()): Promise<PendingFoll
         .not('email', 'is', null),
       supabaseAdmin
         .from('prospect_emails')
-        .select('prospect_id, type, status, sent_at')
+        .select('prospect_id, type, status, sent_at, created_at')
         .in('type', PENDING_EMAIL_TYPES),
     ]);
 
@@ -135,12 +151,8 @@ export async function getPendingFollowUps(now = new Date()): Promise<PendingFoll
       record.type === 'follow_up_1' && SENT_EMAIL_STATUSES.has(record.status),
     );
     const followUp1SentAt = sentFollowUp1 ? validTimestamp(sentFollowUp1.sent_at) : null;
-    const hasActiveFollowUp1 = records.some((record) =>
-      record.type === 'follow_up_1' && record.status !== 'failed',
-    );
-    const hasActiveFollowUp2 = records.some((record) =>
-      record.type === 'follow_up_2' && record.status !== 'failed',
-    );
+    const hasActiveFollowUp1 = hasActiveFollowUpReservation(records, 'follow_up_1', nowMs);
+    const hasActiveFollowUp2 = hasActiveFollowUpReservation(records, 'follow_up_2', nowMs);
 
     if (
       nowMs >= initialSentAt + 3 * DAY_MS &&
