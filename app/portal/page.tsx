@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getSupabasePortalBrowserClient } from '@/lib/supabase/portalBrowser';
 
 type Identity = { clinic_id: string; patient_id: string; email: string };
 type Appt = {
@@ -66,11 +65,6 @@ export default function PortalPage() {
       <p style={{ color: '#555', fontSize: 14 }}>
         مواعيدي — <span dir="ltr">{identity?.email}</span>
       </p>
-      <nav style={{ display: 'grid', gap: 6, margin: '12px 0', fontSize: 14 }}>
-        <a href="/portal/invoices">فواتيري</a>
-        <a href="/portal/balance">رصيدي وكشف الحساب</a>
-        <a href="/portal/payments">مدفوعاتي</a>
-      </nav>
       <section style={{ marginTop: 16 }}>
         {appointments.length === 0 ? (
           <p style={{ color: '#666' }}>لا توجد مواعيد مسجلة.</p>

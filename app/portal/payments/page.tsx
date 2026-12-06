@@ -34,11 +34,6 @@ export default function PortalPaymentsPage() {
   return (
     <main dir="rtl" style={{ maxWidth: 640, margin: '40px auto', padding: 24 }}>
       <h1 style={{ fontSize: 20 }}>مدفوعاتي</h1>
-      <nav style={{ margin: '12px 0', fontSize: 14, display: 'grid', gap: 4 }}>
-        <a href="/portal">مواعيدي</a>
-        <a href="/portal/invoices">فواتيري</a>
-        <a href="/portal/balance">رصيدي وكشف الحساب</a>
-      </nav>
       {payments.length === 0 ? (
         <p style={{ color: '#666' }}>لا توجد مدفوعات مسجلة.</p>
       ) : (
