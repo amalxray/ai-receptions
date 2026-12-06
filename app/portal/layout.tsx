@@ -14,7 +14,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     <div dir="rtl">
       <header className="border-b border-slate-800 bg-slate-950 text-slate-100">
         <nav
-          aria-label="التنقل في بوابة المريض"
+          aria-label="التنقل في بوابة المراجع"
           className="mx-auto flex max-w-5xl gap-2 overflow-x-auto px-4 py-3"
         >
           {portalLinks.map((link) => (

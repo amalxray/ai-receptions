@@ -76,8 +76,8 @@ function decodeBase64Url(value: string): ArrayBuffer {
 async function responseError(response: Response, fallback: string): Promise<Error> {
   const body = await response.json().catch(() => null) as { code?: string } | null;
   const messages: Record<string, string> = {
-    ENDPOINT_OWNED_BY_OTHER_PATIENT: 'هذا الجهاز مرتبط بحساب مريض آخر. أوقف اشتراكه أولاً ثم أعد المحاولة.',
-    PATIENT_NOT_LINKED: 'لا يوجد مريض مرتبط بالموعد القادم.',
+    ENDPOINT_OWNED_BY_OTHER_PATIENT: 'هذا الجهاز مرتبط بحساب مراجع آخر. أوقف اشتراكه أولاً ثم أعد المحاولة.',
+    PATIENT_NOT_LINKED: 'لا يوجد حساب مراجع مرتبط بالموعد القادم.',
     APPOINTMENT_NOT_FOUND: 'تعذر العثور على الموعد القادم.',
     INVALID_PUSH_SUBSCRIPTION: 'بيانات اشتراك Push غير صالحة.',
     SUBSCRIPTION_DB_ERROR: 'تعذر حفظ اشتراك Push. حاول لاحقاً.',
@@ -249,7 +249,7 @@ export default function PortalSettingsPage() {
     const identityResponse = await fetch('/api/portal/identity', { credentials: 'include' });
     if (!identityResponse.ok) throw new Error('سجّل الدخول إلى البوابة لتفعيل Push.');
     const identityBody = await identityResponse.json() as { identity?: PortalIdentity };
-    if (!identityBody.identity?.clinic_id) throw new Error('لا يوجد حساب مريض مرتبط بهذه الجلسة.');
+    if (!identityBody.identity?.clinic_id) throw new Error('لا يوجد حساب مراجع مرتبط بهذه الجلسة.');
 
     const appointmentsResponse = await fetch('/api/portal/appointments', { credentials: 'include' });
     if (!appointmentsResponse.ok) throw new Error('تعذر تحميل مواعيدك لتفعيل Push.');
@@ -373,7 +373,7 @@ export default function PortalSettingsPage() {
             <BellRing aria-hidden="true" size={26} />
           </div>
           <div>
-            <p className="text-sm font-semibold text-cyan-200">بوابة المريض</p>
+            <p className="text-sm font-semibold text-cyan-200">بوابة المراجع</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">تفضيلات الإشعارات</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">
               اختر كيف ومتى تصلك تذكيرات العيادة. يمكنك تغيير هذه الخيارات في أي وقت.
@@ -393,7 +393,7 @@ export default function PortalSettingsPage() {
               <div>
                 <h2 className="font-semibold text-white">تعذر تحميل التفضيلات</h2>
                 <p className="mt-1 text-sm leading-6 text-slate-300">
-                  {error ?? 'يرجى تسجيل الدخول إلى بوابة المريض ثم المحاولة مجدداً.'}
+                  {error ?? 'يرجى تسجيل الدخول إلى بوابة المراجع ثم المحاولة مجدداً.'}
                 </p>
                 <button
                   type="button"
@@ -630,7 +630,7 @@ export default function PortalSettingsPage() {
 
         <p className="mt-6 flex items-start gap-2 px-1 text-xs leading-5 text-slate-500">
           <ShieldCheck aria-hidden="true" className="mt-0.5 shrink-0" size={15} />
-          تُحفظ تفضيلاتك لحساب المريض، بينما يبقى اشتراك Push خاصاً بهذا الجهاز والمتصفح.
+          تُحفظ تفضيلاتك لحساب المراجع، بينما يبقى اشتراك Push خاصاً بهذا الجهاز والمتصفح.
         </p>
       </div>
     </main>

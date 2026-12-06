@@ -168,7 +168,7 @@ export default function PortalPage() {
   return (
     <main dir="rtl" style={{ maxWidth: 720, margin: '40px auto', padding: 24 }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <h1 style={{ fontSize: 20 }}>بوابة المريض</h1>
+        <h1 style={{ fontSize: 20 }}>بوابة المراجع</h1>
         <button
           onClick={async () => {
             await fetch('/api/portal/auth/signout', { method: 'POST' });
