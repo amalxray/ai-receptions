@@ -10,7 +10,7 @@ const availabilitySchema = z.object({
   provider_id: z.string().uuid(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD'),
   service_id: z.string().uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(20).optional().default(20),
+  limit: z.coerce.number().int().min(1).max(200).optional().default(200),
 });
 
 export async function GET(req: Request) {
