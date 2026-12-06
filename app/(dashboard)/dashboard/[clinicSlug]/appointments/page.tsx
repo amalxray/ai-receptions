@@ -11,19 +11,26 @@ import StatusPill from '@/components/dashboard/StatusPill';
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog';
 import WaitlistManager from '@/components/dashboard/clinic/WaitlistManager';
 import { useSubscriptionExpired } from '@/components/dashboard/SubscriptionBanner';
+import { calculateNoShowRisk, type NoShowPatientHistoryItem } from '@/lib/services/noShowPredictor';
+import { supabase } from '@/lib/supabase';
 import { useClinicContext } from '@/lib/useClinicContext';
 import { getWeekDays, localIsoDate, mondayIndex, type WeekDay } from '@/lib/calendar/weeks';
 
 type Appointment = {
   id: number;
+  patient_id?: string | null;
   patient_name: string;
   service: string;
   appointment_date: string;
   appointment_time: string;
+  scheduled_at?: string | null;
+  created_at?: string | null;
   status: string;
   provider_id?: string | null;
   provider_name?: string | null;
 };
+
+type PatientHistoryRecord = NoShowPatientHistoryItem & { patient_id: string };
 
 type ViewMode = 'week' | 'day';
 
@@ -40,6 +47,20 @@ function formatAppointmentTime(value: string, locale: string): string {
   const [hour, minute] = value.slice(0, 5).split(':').map(Number);
   if (!Number.isFinite(hour) || !Number.isFinite(minute)) return value;
   return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+}
+
+function getAppointmentInstant(appointment: Appointment): number | null {
+  if (appointment.scheduled_at) {
+    const scheduledAt = Date.parse(appointment.scheduled_at);
+    if (!Number.isNaN(scheduledAt)) return scheduledAt;
+  }
+
+  const time = appointment.appointment_time.slice(0, 5);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(appointment.appointment_date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    return null;
+  }
+  const scheduledAt = Date.parse(`${appointment.appointment_date}T${time}:00`);
+  return Number.isNaN(scheduledAt) ? null : scheduledAt;
 }
 
 // Accent palette for each weekday card (medical + calm + modern).
@@ -74,6 +95,9 @@ export default function AppointmentsPage() {
   const { clinicId, authHeaders, loading: clinicLoading, error: clinicError } = useClinicContext();
   const subscriptionExpired = useSubscriptionExpired() === true;
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [patientHistory, setPatientHistory] = useState<PatientHistoryRecord[]>([]);
+  const [patientHistoryReady, setPatientHistoryReady] = useState(false);
+  const [patientHistoryError, setPatientHistoryError] = useState<string | null>(null);
   const [patients, setPatients] = useState<{ id: string; name: string }[]>([]);
   const [patientsLoading, setPatientsLoading] = useState(false);
   const [patientsError, setPatientsError] = useState<string | null>(null);
@@ -168,6 +192,59 @@ export default function AppointmentsPage() {
   }, [clinicLoading, clinicId]);
 
   useEffect(() => {
+    let cancelled = false;
+    const patientIds = Array.from(new Set(
+      appointments.map((appointment) => appointment.patient_id).filter((id): id is string => Boolean(id)),
+    ));
+
+    setPatientHistory([]);
+    setPatientHistoryError(null);
+    setPatientHistoryReady(false);
+    if (!clinicId || patientIds.length === 0) {
+      setPatientHistoryReady(true);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    async function loadPatientHistory() {
+      const history: PatientHistoryRecord[] = [];
+      const pageSize = 1000;
+      try {
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error: historyQueryError } = await supabase
+            .from('appointments')
+            .select('patient_id, status, appointment_date, scheduled_at')
+            .eq('clinic_id', clinicId)
+            .in('patient_id', patientIds)
+            .in('status', ['no_show', 'cancelled', 'canceled'])
+            .lte('appointment_date', localIsoDate(new Date()))
+            .is('deleted_at', null)
+            .order('appointment_date', { ascending: false })
+            .range(offset, offset + pageSize - 1);
+          if (historyQueryError) throw historyQueryError;
+
+          const page = (data ?? []) as PatientHistoryRecord[];
+          history.push(...page);
+          if (page.length < pageSize || cancelled) break;
+        }
+        if (!cancelled) setPatientHistory(history);
+      } catch {
+        if (!cancelled) {
+          setPatientHistoryError('تعذر تحميل سجل المواعيد السابق؛ أُخفيت شارات المخاطر لتجنب عرض تقدير غير موثوق.');
+        }
+      } finally {
+        if (!cancelled) setPatientHistoryReady(true);
+      }
+    }
+
+    void loadPatientHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [appointments, clinicId]);
+
+  useEffect(() => {
     if (!isFormOpen || clinicLoading || !clinicId) return;
     void loadPatients(clinicId);
     void loadServices(clinicId);
@@ -221,6 +298,38 @@ export default function AppointmentsPage() {
     () => days.map((day) => ({ ...day, items: appointments.filter((item) => item.appointment_date === day.isoDate) })),
     [days, appointments],
   );
+
+  const noShowRiskByAppointmentId = useMemo(() => {
+    const risks = new Map<string, ReturnType<typeof calculateNoShowRisk>>();
+    if (!patientHistoryReady || patientHistoryError) return risks;
+
+    const historyByPatientId = new Map<string, NoShowPatientHistoryItem[]>();
+    for (const historyItem of patientHistory) {
+      const items = historyByPatientId.get(historyItem.patient_id) ?? [];
+      items.push(historyItem);
+      historyByPatientId.set(historyItem.patient_id, items);
+    }
+
+    const now = Date.now();
+    for (const appointment of appointments) {
+      const status = appointment.status.toLowerCase();
+      const scheduledAt = getAppointmentInstant(appointment);
+      if (
+        !appointment.patient_id
+        || scheduledAt === null
+        || scheduledAt <= now
+        || ['cancelled', 'canceled', 'completed', 'no_show'].includes(status)
+      ) {
+        continue;
+      }
+
+      risks.set(String(appointment.id), calculateNoShowRisk(
+        appointment,
+        historyByPatientId.get(appointment.patient_id) ?? [],
+      ));
+    }
+    return risks;
+  }, [appointments, patientHistory, patientHistoryError, patientHistoryReady]);
 
   const effectiveDayIndex = selectedDayIndex === -1 ? currentWeekdayIndex : selectedDayIndex;
   const headers = view === 'week' ? columns : [columns[effectiveDayIndex]];
@@ -727,6 +836,14 @@ export default function AppointmentsPage() {
             {dropFeedback.message}
           </div>
         )}
+        {patientHistoryError && (
+          <div className="mb-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" role="status">
+            {patientHistoryError}
+          </div>
+        )}
+        {!patientHistoryReady && appointments.some((appointment) => appointment.patient_id) && (
+          <p className="mb-4 text-xs text-slate-400" role="status">جارٍ تحميل سجل المواعيد لحساب مخاطر عدم الحضور…</p>
+        )}
 
         {loading ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -772,6 +889,12 @@ export default function AppointmentsPage() {
                     </div>
                   ) : (
                     column.items.map((appointment) => {
+                      const noShowRisk = noShowRiskByAppointmentId.get(String(appointment.id));
+                      const riskBadgeClass = noShowRisk?.level === 'high'
+                        ? 'border-red-500/40 bg-red-500/10 text-red-300'
+                        : noShowRisk?.level === 'medium'
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                          : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300';
                       // Horizontal wide card — status accent (confirmed=green,
                       // pending=amber, cancelled=red, completed=cyan, no_show=slate).
                       const accentBorder =
@@ -795,6 +918,20 @@ export default function AppointmentsPage() {
                             <CalendarDays size={12} />
                             <span>{column.isoDate}</span>
                             <StatusPill tone={statusToneMap[appointment.status] ?? 'neutral'}>{appointmentStatus(appointment.status)}</StatusPill>
+                            {noShowRisk && (
+                              <details className="relative">
+                                <summary
+                                  className={`list-none cursor-pointer rounded-full border px-2 py-1 text-[10px] font-semibold ${riskBadgeClass}`}
+                                  title={noShowRisk.reasons.join('، ') || 'لا توجد عوامل مخاطرة مسجلة'}
+                                  aria-label={`مخاطر عدم الحضور: ${noShowRisk.level === 'high' ? 'مرتفع' : noShowRisk.level === 'medium' ? 'متوسط' : 'منخفض'}`}
+                                >
+                                  {noShowRisk.level === 'high' ? '🔴 مرتفع' : noShowRisk.level === 'medium' ? '🟡 متوسط' : '🟢 منخفض'}
+                                </summary>
+                                <div className="absolute right-0 top-full z-30 mt-1 w-64 rounded-xl border border-slate-700 bg-slate-950 p-3 text-xs leading-5 text-slate-200 shadow-xl">
+                                  {noShowRisk.reasons.length > 0 ? noShowRisk.reasons.join('، ') : 'لا توجد عوامل مخاطرة مسجلة'}
+                                </div>
+                              </details>
+                            )}
                             {!isTouchDevice && <span className="hidden items-center gap-1 text-slate-500 sm:flex"><GripVertical size={11} />{t('appointmentsPage.dragToReschedule')}</span>}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
