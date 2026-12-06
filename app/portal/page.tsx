@@ -181,6 +181,10 @@ export default function PortalPage() {
   const previous = appointments.filter((appointment) => !isUpcoming(appointment))
     .sort((a, b) => appointmentKey(b).localeCompare(appointmentKey(a)));
   const terminalStatuses = new Set(['cancelled', 'completed', 'no_show']);
+  const clinicIdForBooking = identity?.clinic_id.trim();
+  const bookingHref = clinicIdForBooking
+    ? `/book?clinic_id=${encodeURIComponent(clinicIdForBooking)}`
+    : null;
 
   return (
     <main dir="rtl" style={{ maxWidth: 720, margin: '40px auto', padding: 24 }}>
@@ -199,13 +203,18 @@ export default function PortalPage() {
       <p style={{ color: '#555', fontSize: 14 }}>
         مواعيدي — <span dir="ltr">{identity?.email}</span>
       </p>
-      {identity && (
+      {bookingHref && (
         <a
-          href={`/book?clinic_id=${encodeURIComponent(identity.clinic_id)}`}
+          href={bookingHref}
           style={{ display: 'inline-block', margin: '8px 0 16px', padding: '9px 14px', borderRadius: 8, background: '#155eef', color: '#fff', textDecoration: 'none' }}
         >
           حجز موعد جديد
         </a>
+      )}
+      {identity && !bookingHref && (
+        <p role="alert" style={{ color: '#b42318', fontSize: 14 }}>
+          تعذر تحديد العيادة للحجز. تواصل مع العيادة.
+        </p>
       )}
       {(pageError || actionMessage) && (
         <p role="status" style={{ color: pageError ? '#b42318' : '#344054', fontSize: 14 }}>
