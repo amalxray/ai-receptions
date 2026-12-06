@@ -193,6 +193,16 @@ export async function middleware(request: NextRequest) {
   }
   const authed = Boolean(userId);
 
+  const isPortalPath = pathname === '/portal' || pathname.startsWith('/portal/');
+  const isPortalAuthPath =
+    pathname === '/portal/login' || pathname.startsWith('/portal/auth/');
+  if (isPortalPath && !isPortalAuthPath && !authed) {
+    return preserveResponseCookies(
+      response,
+      NextResponse.redirect(new URL('/portal/login?error=session_expired', request.url))
+    );
+  }
+
   // Clinic dashboard routes carry their tenant in `/dashboard/{slug}/...`.
   // Keep the legacy flat-module redirects and tenant picker outside this check.
   const dashboardSegments = pathname.split('/').filter(Boolean);
