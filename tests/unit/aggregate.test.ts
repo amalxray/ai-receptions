@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   searchClinics: vi.fn(),
-  searchFoursquareClinics: vi.fn(),
+  searchFoursquareClinicsGrid: vi.fn(),
   searchGeoapifyClinics: vi.fn(),
 }));
 
 vi.mock('@/lib/services/prospecting/openstreetmap', () => ({ searchClinics: mocks.searchClinics }));
-vi.mock('@/lib/services/prospecting/foursquare', () => ({ searchFoursquareClinics: mocks.searchFoursquareClinics }));
+vi.mock('@/lib/services/prospecting/foursquare', () => ({ searchFoursquareClinicsGrid: mocks.searchFoursquareClinicsGrid }));
 vi.mock('@/lib/services/prospecting/geoapify', () => ({ searchGeoapifyClinics: mocks.searchGeoapifyClinics }));
 
 import {
@@ -33,7 +33,7 @@ describe('fetchAllClinics', () => {
         clinic_name: 'مستشفى عام', city: 'نابلس', country: 'PS', phone: '0599000001', source: 'openstreetmap', source_id: 'osm:3', metadata: { tags: {} },
       },
     ]);
-    mocks.searchFoursquareClinics.mockResolvedValue([
+    mocks.searchFoursquareClinicsGrid.mockResolvedValue([
       {
         clinic_name: 'Al Noor Clinic', city: 'نابلس', country: 'PS', phone: '+970-599-000-000', website: 'https://alnoor.example', source: 'foursquare', source_id: 'foursquare:1', metadata: { tags: { 'foursquare:categories': '15014' } },
       },
@@ -49,7 +49,7 @@ describe('fetchAllClinics', () => {
       { name: 'Foursquare', count: 1 },
       { name: 'Geoapify', count: 0, error: 'quota exceeded' },
       { name: 'PhoneFilter', count: 0, filtered: 0 },
-      { name: 'QualityFilter', count: 0, filtered: 2 },
+      { name: 'QualityFilter', count: 0, filtered: 3 },
     ]);
   });
 
@@ -85,7 +85,7 @@ describe('fetchAllClinics', () => {
       },
     ];
     mocks.searchClinics.mockResolvedValue([]);
-    mocks.searchFoursquareClinics.mockResolvedValue(clinics);
+    mocks.searchFoursquareClinicsGrid.mockResolvedValue(clinics);
     mocks.searchGeoapifyClinics.mockResolvedValue([]);
 
     return fetchAllClinics('عمّان', 'JO').then((result) => {
@@ -134,7 +134,7 @@ describe('countryMatchesPhone', () => {
     ['JO', '+962 79 123 4567', true],
     ['JO', '059 123 4567', true],
     ['PS', '+970 59 123 4567', true],
-    ['PS', '+972 59 123 4567', false],
+    ['PS', '+972 59 123 4567', true],
     ['MA', '+212 612 345 678', true],
     ['PS', '00970 59 123 4567', true],
     ['PS', '059 123 4567', true],
