@@ -46,6 +46,22 @@ export default function PortalInvoicesPage() {
               <div style={{ fontSize: 14, color: '#555' }}>
                 الحالة: {inv.status} · الإجمالي: {inv.total} · المدفوع: {inv.paid} · المتبقي: {inv.balance}
               </div>
+              {inv.balance > 0 && inv.status !== 'voided' && (
+                <a
+                  href={`/portal/invoices/${inv.invoice_id}`}
+                  style={{
+                    display: 'inline-block',
+                    marginTop: 8,
+                    borderRadius: 6,
+                    background: '#0f766e',
+                    color: '#fff',
+                    padding: '8px 14px',
+                    textDecoration: 'none',
+                  }}
+                >
+                  ادفع الآن
+                </a>
+              )}
             </li>
           ))}
         </ul>
