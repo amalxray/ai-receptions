@@ -10,12 +10,14 @@ import { formatArabicDate, monthKey, startOfDay, toISODate } from '@/lib/booking
 import ReviewPromptModal from '@/components/public/ReviewPromptModal';
 import BookingConfirmationCard from '@/components/public/BookingConfirmationCard';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
+import { getSupabasePortalBrowserClient } from '@/lib/supabase/portalBrowser';
 import { useLocale, useTranslations } from 'next-intl';
 import EnablePushNotifications from '@/components/public/EnablePushNotifications';
 
 type Service = { id: string; name: string; description: string | null; duration_minutes: number; price: number | null };
 type Provider = { id: string; name: string; title: string | null };
 type BookingStep = 'service' | 'provider' | 'date' | 'time' | 'patient' | 'confirm' | 'success';
+type PortalIdentity = { clinic_id: string; patient_id: string; email: string };
 
 /**
  * #39 — keep the booking selection in the URL (?step&service&provider&date&time)
@@ -58,9 +60,13 @@ function BookingForm() {
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [patientInfo, setPatientInfo] = useState({ name: '', phone: '', email: '' });
+  const [portalIdentity, setPortalIdentity] = useState<PortalIdentity | null>(null);
+  const [portalIdentityLoading, setPortalIdentityLoading] = useState(false);
+  const [portalIdentityError, setPortalIdentityError] = useState<string | null>(null);
+  const [portalProfileNotice, setPortalProfileNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState<'services' | 'providers' | 'slots' | 'booking' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [bookingResult, setBookingResult] = useState<{ appointment_id: string; patient_id: string; date: string; time: string; service: string; provider_id: string; patient_name: string; status: string; booking_token: string } | null>(null);
+  const [bookingResult, setBookingResult] = useState<{ appointment_id: string; patient_id: string; date: string; time: string; service: string; provider_id: string; patient_name: string; status: string; booking_token: string; portal_linked: boolean } | null>(null);
   const [lifecycleMessage, setLifecycleMessage] = useState<string | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [lifecycleLoading, setLifecycleLoading] = useState<'confirm' | 'cancel' | null>(null);
@@ -110,6 +116,71 @@ function BookingForm() {
   }, [clinicIdParam, slugParam]);
 
   const clinicId = clinic.status === 'ready' ? clinic.clinic.id : null;
+  const portalBookingIdentity = portalIdentity?.clinic_id === clinicId ? portalIdentity : null;
+
+  useEffect(() => {
+    if (!clinicId) return;
+
+    let cancelled = false;
+    setPortalIdentityLoading(true);
+    setPortalIdentityError(null);
+    setPortalProfileNotice(null);
+
+    void (async () => {
+      try {
+        const response = await fetch('/api/portal/identity', { credentials: 'include' });
+        if (response.status === 401) {
+          if (!cancelled) setPortalIdentity(null);
+          return;
+        }
+        if (!response.ok) throw new Error('PORTAL_IDENTITY_LOOKUP_FAILED');
+
+        const body = (await response.json()) as { linked?: boolean; identity?: PortalIdentity };
+        const identity = body.identity;
+        if (!body.linked || !identity || identity.clinic_id !== clinicId) {
+          if (!cancelled) setPortalIdentity(null);
+          return;
+        }
+
+        let accountName = '';
+        let accountEmail = identity.email;
+        try {
+          const { data, error: authError } = await getSupabasePortalBrowserClient().auth.getUser();
+          if (authError || !data.user) {
+            if (!cancelled) setPortalProfileNotice('تعذر تحميل الاسم من الحساب؛ يمكنك إدخاله يدوياً.');
+          } else {
+            const metadata = data.user.user_metadata ?? {};
+            const name = [metadata.full_name, metadata.name, metadata.display_name]
+              .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+            accountName = name?.trim() ?? '';
+            accountEmail = identity.email || data.user.email || '';
+          }
+        } catch {
+          if (!cancelled) setPortalProfileNotice('تعذر تحميل الاسم من الحساب؛ يمكنك إدخاله يدوياً.');
+        }
+
+        if (!cancelled) {
+          setPortalIdentity(identity);
+          setPatientInfo((current) => ({
+            ...current,
+            name: current.name || accountName,
+            email: current.email || accountEmail,
+          }));
+        }
+      } catch {
+        if (!cancelled) {
+          setPortalIdentity(null);
+          setPortalIdentityError('تعذر التحقق من ربط حساب البوابة؛ سيُستكمل الحجز كحجز عام.');
+        }
+      } finally {
+        if (!cancelled) setPortalIdentityLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clinicId]);
 
   // Handle secure deep links from email (action=confirm|cancel&appointment_id&token=...)
   useEffect(() => {
@@ -381,12 +452,16 @@ function BookingForm() {
 
   const validatePatient = () => {
     if (!patientInfo.name.trim()) return t('nameRequired');
-    if (patientInfo.phone.trim().length < 7) return t('validPhoneRequired');
+    if (!portalBookingIdentity && patientInfo.phone.trim().length < 7) return t('validPhoneRequired');
     if (patientInfo.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patientInfo.email)) return t('validEmailRequired');
     return null;
   };
 
   const submitBooking = async () => {
+    if (portalIdentityLoading) {
+      setError('جارٍ التحقق من حساب البوابة. حاول مرة أخرى بعد لحظات.');
+      return;
+    }
     const validationError = validatePatient();
     if (validationError) {
       setError(validationError);
@@ -396,20 +471,29 @@ function BookingForm() {
     setError(null);
     const submittedPatientName = patientInfo.name.trim();
     try {
-      const res = await fetch('/api/booking', {
+      const portalLinked = Boolean(portalBookingIdentity);
+      const res = await fetch(portalLinked ? '/api/portal/appointments' : '/api/booking', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clinic_id: clinicId,
-          provider_id: selectedProvider!.id,
-          service: selectedService!.name,
-          service_id: selectedService!.id,
-          date: selectedDate,
-          time: formatTimeApi(selectedSlot),
-          patient_name: submittedPatientName,
-          phone: patientInfo.phone.trim(),
-          email: patientInfo.email.trim() || undefined,
-        }),
+        body: JSON.stringify(portalLinked
+          ? {
+              provider_id: selectedProvider!.id,
+              service_id: selectedService!.id,
+              date: selectedDate,
+              time: formatTimeApi(selectedSlot),
+            }
+          : {
+              clinic_id: clinicId,
+              provider_id: selectedProvider!.id,
+              service: selectedService!.name,
+              service_id: selectedService!.id,
+              date: selectedDate,
+              time: formatTimeApi(selectedSlot),
+              patient_name: submittedPatientName,
+              phone: patientInfo.phone.trim(),
+              email: patientInfo.email.trim() || undefined,
+            }),
       });
       const body = await res.json();
       if (!res.ok) {
@@ -428,14 +512,15 @@ function BookingForm() {
       }
       setBookingResult({
         appointment_id: body.data.appointment_id,
-        patient_id: body.data.patient_id,
+        patient_id: portalBookingIdentity?.patient_id ?? body.data.patient_id,
         date: body.data.date,
         time: body.data.time,
         service: body.data.service,
         provider_id: body.data.provider_id,
         patient_name: submittedPatientName,
-        status: 'tentative',
-        booking_token: body.data.booking_token,
+        status: body.data.status ?? 'tentative',
+        booking_token: body.data.booking_token ?? '',
+        portal_linked: portalLinked,
       });
       setStep('success');
       setShowReviewModal(false);
@@ -602,6 +687,14 @@ function BookingForm() {
                         : bookingResult.status}
                 />
               </div>
+              {bookingResult.portal_linked && (
+                <Link
+                  href="/portal"
+                  className="mt-4 inline-flex rounded-full bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
+                >
+                  عرض الموعد في بوابة المراجع
+                </Link>
+              )}
 
               {lifecycleMessage && (
                 <div role="status" className="mt-4 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
@@ -615,11 +708,13 @@ function BookingForm() {
               )}
 
               <div className="mt-6 flex flex-col gap-3">
-                <GoogleSignInButton
-                  label={t('googleSignIn')}
-                  clinicId={clinic.clinic.id}
-                  appointmentId={bookingResult.appointment_id}
-                />
+                {!bookingResult.portal_linked && (
+                  <GoogleSignInButton
+                    label={t('googleSignIn')}
+                    clinicId={clinic.clinic.id}
+                    appointmentId={bookingResult.appointment_id}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => setShowReviewModal(true)}
@@ -629,7 +724,7 @@ function BookingForm() {
                 </button>
               </div>
 
-              {bookingResult.status === 'tentative' && (
+              {!bookingResult.portal_linked && bookingResult.status === 'tentative' && (
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                   <button
                     onClick={handleConfirmBooking}
@@ -648,7 +743,7 @@ function BookingForm() {
                 </div>
               )}
 
-              {bookingResult.status === 'confirmed' && (
+              {!bookingResult.portal_linked && bookingResult.status === 'confirmed' && (
                 <button
                   onClick={handleCancelBooking}
                   disabled={lifecycleLoading !== null}
@@ -850,6 +945,15 @@ function BookingForm() {
                 <section aria-labelledby="patient-heading">
                   <h2 id="patient-heading" className="text-xl font-semibold text-white">{t('yourDetails')}</h2>
                   <div className="mt-4 space-y-4">
+                    {portalIdentityLoading && (
+                      <p role="status" className="text-sm text-slate-400">جارٍ التحقق من حساب بوابة المراجع…</p>
+                    )}
+                    {portalIdentityError && (
+                      <p role="status" className="text-sm text-amber-300">{portalIdentityError}</p>
+                    )}
+                    {portalProfileNotice && (
+                      <p role="status" className="text-sm text-amber-300">{portalProfileNotice}</p>
+                    )}
                     <div>
                       <label htmlFor="patient-name" className="block text-sm font-medium text-slate-300">{t('fullName')}</label>
                       <input
@@ -876,7 +980,7 @@ function BookingForm() {
                         inputMode="tel"
                         dir="ltr"
                         className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-right text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
-                        required
+                        required={!portalBookingIdentity}
                       />
                     </div>
                     <div>
@@ -896,9 +1000,10 @@ function BookingForm() {
                   </div>
                   <button
                     onClick={() => { setError(null); setStep('confirm'); }}
+                    disabled={portalIdentityLoading}
                     className="mt-6 w-full rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
                   >
-                    {t('continueConfirm')}
+                    {portalIdentityLoading ? 'جارٍ التحقق…' : t('continueConfirm')}
                   </button>
                 </section>
               )}
