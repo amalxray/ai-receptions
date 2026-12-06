@@ -78,11 +78,12 @@ export async function buildAnalyticsReport(period: DateRange): Promise<Analytics
     getUsageKpis(period, previous),
     loadSupplementalKpis(period, previous),
   ]);
+  const { errors: usageErrors, ...usageMetrics } = usage;
 
   const sections: KpiSection[] = [
     { key: 'platform', label: 'Platform', kpis: [...Object.values(platform), ...supplemental] },
     { key: 'prospecting', label: 'Prospecting', kpis: Object.values(prospecting) },
-    { key: 'usage', label: 'Usage', kpis: Object.values(usage) },
+    { key: 'usage', label: 'Usage', kpis: Object.values(usageMetrics) },
   ];
 
   return {
@@ -90,5 +91,6 @@ export async function buildAnalyticsReport(period: DateRange): Promise<Analytics
     period,
     previousPeriod: previous,
     sections,
+    ...(usageErrors.length > 0 ? { warnings: usageErrors } : {}),
   };
 }

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { BarChart3, ChevronLeft, Clock3 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { logEvent } from '@/lib/server/logging';
 import { buildAnalyticsReport } from '@/lib/services/analytics/reportBuilder';
 import type { AnalyticsReport, KPI, Period } from '@/lib/services/analytics/types';
 
@@ -28,6 +29,13 @@ const KPI_LABELS: Record<string, string> = {
   appointments: 'الحجوزات',
   appointment_completion_rate: 'معدل إكمال الحجوزات',
   conversations: 'المحادثات',
+};
+
+const USAGE_ERROR_LABELS: Record<string, string> = {
+  patients: 'المرضى',
+  appointments: 'المواعيد',
+  conversations: 'المحادثات',
+  'ai usage': 'استهلاك الذكاء الاصطناعي',
 };
 
 function makePeriod(days: RangeDays): Period {
@@ -110,10 +118,25 @@ export default async function AdminAnalyticsPage({
 }) {
   const range = parseRange(searchParams?.range);
   const period = makePeriod(range);
-  const [report, supplemental] = await Promise.all([
-    buildAnalyticsReport(period),
-    loadSupplementalMetrics(period),
-  ]);
+  let report: AnalyticsReport;
+  let supplemental: SupplementalMetrics;
+  try {
+    [report, supplemental] = await Promise.all([
+      buildAnalyticsReport(period),
+      loadSupplementalMetrics(period),
+    ]);
+  } catch (error) {
+    logEvent('admin_analytics_load_failed', {
+      error: error instanceof Error ? error.message : String(error),
+    }, 'error');
+    return (
+      <div className="space-y-4 rounded-2xl border border-red-500/30 bg-red-500/10 p-6 text-right text-slate-200" dir="rtl" role="alert">
+        <h1 className="text-xl font-bold text-white">تعذر تحميل التحليلات</h1>
+        <p className="text-sm leading-6 text-slate-300">حدث خطأ أثناء قراءة بيانات التقرير. أعد تحميل الصفحة، وإذا استمر الخطأ فراجع سجل الخادم.</p>
+        <Link href="/admin" className="inline-flex text-sm font-semibold text-amber-300 hover:text-amber-200">العودة إلى لوحة المالك</Link>
+      </div>
+    );
+  }
 
   const activeClinics = findKpi(report, 'active_clinics');
   const newClinics = findKpi(report, 'new_clinics');
@@ -154,6 +177,11 @@ export default async function AdminAnalyticsPage({
       <Section title="الاستخدام">
         <KpiCard kpi={patients} /><KpiCard kpi={appointments} /><KpiCard kpi={completion} /><KpiCard kpi={conversations} />
       </Section>
+      {report.warnings && report.warnings.length > 0 && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm leading-6 text-amber-100" role="status">
+          تعذر تحميل بعض المؤشرات: {report.warnings.map((source) => USAGE_ERROR_LABELS[source] ?? source).join('، ')}. عُرضت بقية المؤشرات، والقيم المتأثرة تظهر كغير متاحة.
+        </div>
+      )}
       <Section title="التسويق">
         <KpiCard kpi={sent} title="البريد المرسل" /><KpiCard kpi={opened} title="البريد المفتوح" /><KpiCard kpi={replyRate} title="معدل الرد" /><KpiCard kpi={conversion} title="تحويل الاشتراك" />
       </Section>
