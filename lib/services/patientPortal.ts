@@ -2,6 +2,9 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import { writeAuditLog } from '@/lib/services/auditService';
+import { getClinicHours } from '@/lib/services/clinicHours';
+import { isClinicAppointmentInFuture } from '@/lib/services/appointmentEligibility';
+import { cancelAppointmentReminders } from '@/lib/services/reminderEngine';
 
 /**
  * PP-1 — Patient Portal identity + authorization (D-PP1).
@@ -168,6 +171,102 @@ export async function listOwnAppointments(identity: PatientIdentity): Promise<un
     throw new Error(error.message);
   }
   return (data ?? []) as unknown[];
+}
+
+/** Cancel a future appointment using the authenticated patient identity. */
+export async function cancelOwnAppointment(
+  identity: PatientIdentity,
+  appointmentId: string
+): Promise<{ id: string; status: string; appointment_date: string; scheduled_at: string }> {
+  const { data: appointment, error: loadError } = await supabaseAdmin
+    .from('appointments')
+    .select('id, status, appointment_date, scheduled_at, google_event_id')
+    .eq('id', appointmentId)
+    .eq('clinic_id', identity.clinic_id)
+    .eq('patient_id', identity.patient_id)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (loadError) {
+    logEvent('portal_appointment_cancel_lookup_failed', {
+      clinic_id: identity.clinic_id,
+      appointment_id: appointmentId,
+      error: loadError.message,
+    }, 'error');
+    throw new PatientPortalError('PORTAL_APPOINTMENT_QUERY_FAILED', 500);
+  }
+  if (!appointment) throw new PatientPortalError('APPOINTMENT_NOT_FOUND', 404);
+  if (appointment.status !== 'tentative' && appointment.status !== 'confirmed') {
+    throw new PatientPortalError('APPOINTMENT_CANNOT_CANCEL', 409);
+  }
+
+  const { timezone } = await getClinicHours(identity.clinic_id);
+  if (
+    !isClinicAppointmentInFuture({
+      appointmentDate: appointment.appointment_date,
+      scheduledAt: appointment.scheduled_at,
+      timezone,
+    })
+  ) {
+    throw new PatientPortalError('APPOINTMENT_NOT_FUTURE', 409);
+  }
+
+  const { data: updated, error: updateError } = await supabaseAdmin
+    .from('appointments')
+    .update({ status: 'cancelled' })
+    .eq('id', appointmentId)
+    .eq('clinic_id', identity.clinic_id)
+    .eq('patient_id', identity.patient_id)
+    .eq('status', appointment.status)
+    .eq('appointment_date', appointment.appointment_date)
+    .eq('scheduled_at', appointment.scheduled_at)
+    .is('deleted_at', null)
+    .select('id, status, appointment_date, scheduled_at')
+    .maybeSingle();
+
+  if (updateError) {
+    logEvent('portal_appointment_cancel_update_failed', {
+      clinic_id: identity.clinic_id,
+      appointment_id: appointmentId,
+      error: updateError.message,
+    }, 'error');
+    throw new PatientPortalError('APPOINTMENT_CANCEL_FAILED', 500);
+  }
+  if (!updated) throw new PatientPortalError('APPOINTMENT_CHANGED', 409);
+
+  try {
+    await cancelAppointmentReminders({
+      clinicId: identity.clinic_id,
+      appointmentId,
+      client: supabaseAdmin,
+    });
+  } catch (error) {
+    logEvent('portal_appointment_cancel_reminders_failed', {
+      clinic_id: identity.clinic_id,
+      appointment_id: appointmentId,
+      error: error instanceof Error ? error.message : String(error),
+    }, 'error');
+  }
+
+  if (appointment.google_event_id) {
+    try {
+      const { deleteGoogleCalendarEvent } = await import('@/lib/services/googleCalendarBooking');
+      await deleteGoogleCalendarEvent(identity.clinic_id, appointment.google_event_id);
+      await supabaseAdmin
+        .from('appointments')
+        .update({ google_event_id: null, needs_google_sync: false, google_sync_blocked_at: null })
+        .eq('clinic_id', identity.clinic_id)
+        .eq('id', appointmentId);
+    } catch (error) {
+      logEvent('portal_appointment_cancel_calendar_failed', {
+        clinic_id: identity.clinic_id,
+        appointment_id: appointmentId,
+        error: error instanceof Error ? error.message : String(error),
+      }, 'warn');
+    }
+  }
+
+  return updated;
 }
 
 // ─── PP-2 — Portal financial reads (read-only, identity-scoped) ──────────────
