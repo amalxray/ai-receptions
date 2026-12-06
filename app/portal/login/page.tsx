@@ -60,7 +60,7 @@ export default function PortalLoginPage() {
           <div className="mb-4 flex size-16 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-200 shadow-lg shadow-cyan-950/20">
             <Mail aria-hidden="true" size={28} />
           </div>
-          <p className="text-sm font-semibold text-cyan-200">بوابة المريض</p>
+          <p className="text-sm font-semibold text-cyan-200">بوابة المراجع</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">أهلاً بك مجدداً</h1>
           <p className="mt-3 max-w-sm text-sm leading-6 text-slate-300 sm:text-base">
             سجّل الدخول لمتابعة مواعيدك وتفضيلاتك الطبية.
