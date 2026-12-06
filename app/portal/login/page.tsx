@@ -16,9 +16,11 @@ export default function PortalLoginPage() {
     setError(null);
     try {
       const supabase = getSupabasePortalBrowserClient();
+      const emailRedirectTo = new URL('/portal/auth/callback', window.location.origin);
+      emailRedirectTo.searchParams.set('next', '/portal');
       const { error: otpError } = await supabase.auth.signInWithOtp({
         email: email.trim().toLowerCase(),
-        options: { emailRedirectTo: `${window.location.origin}/portal/auth/callback` },
+        options: { emailRedirectTo: emailRedirectTo.toString() },
       });
       if (otpError) throw otpError;
       setSent(true);
