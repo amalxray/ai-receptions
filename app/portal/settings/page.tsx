@@ -1,15 +1,37 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  Bell,
+  BellRing,
+  Check,
+  CheckCircle2,
+  Clock3,
+  Info,
+  Loader2,
+  Mail,
+  MessageCircle,
+  MessageSquareText,
+  Send,
+  ShieldCheck,
+  Smartphone,
+} from 'lucide-react';
 
 const channels = [
-  { value: 'email', label: 'البريد الإلكتروني' },
-  { value: 'sms', label: 'الرسائل النصية' },
-  { value: 'whatsapp', label: 'واتساب' },
-  { value: 'telegram', label: 'تيليجرام' },
+  { value: 'email', label: 'البريد الإلكتروني', description: 'رسائل إلى بريدك المسجل', Icon: Mail },
+  { value: 'sms', label: 'الرسائل النصية', description: 'تنبيهات عبر SMS', Icon: MessageSquareText },
+  { value: 'whatsapp', label: 'واتساب', description: 'رسائل واتساب من العيادة', Icon: MessageCircle },
+  { value: 'telegram', label: 'تيليجرام', description: 'رسائل إلى حساب تيليجرام', Icon: Send },
 ] as const;
 
 type Channel = (typeof channels)[number]['value'];
+type ToggleSwitchProps = {
+  checked: boolean;
+  label: string;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+};
 type Preferences = {
   opt_out: boolean;
   channels: Channel[];
@@ -63,9 +85,33 @@ async function responseError(response: Response, fallback: string): Promise<Erro
   return new Error((body?.code && messages[body.code]) || fallback);
 }
 
+function ToggleSwitch({ checked, label, disabled = false, onChange }: ToggleSwitchProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? 'bg-cyan-400' : 'bg-slate-700'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute top-1 size-5 rounded-full bg-white shadow transition-all ${
+          checked ? 'right-1' : 'right-6'
+        }`}
+      />
+    </button>
+  );
+}
+
 export default function PortalSettingsPage() {
   const [preferences, setPreferences] = useState<Preferences>(defaultPreferences);
   const [loading, setLoading] = useState(true);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -94,6 +140,7 @@ export default function PortalSettingsPage() {
           dnd_start: stored?.dnd_start ?? null,
           dnd_end: stored?.dnd_end ?? null,
         });
+        setPreferencesLoaded(true);
       } catch (loadError) {
         if (!cancelled) setError(loadError instanceof Error ? loadError.message : 'تعذر تحميل التفضيلات.');
       } finally {
@@ -318,110 +365,274 @@ export default function PortalSettingsPage() {
   }
 
   return (
-    <main dir="rtl" style={{ maxWidth: 640, margin: '40px auto', padding: 24 }}>
-      <h1 style={{ fontSize: 20 }}>تفضيلات الإشعارات</h1>
-      {loading ? (
-        <p role="status" style={{ marginTop: 16 }}>جارٍ تحميل التفضيلات…</p>
-      ) : (
-        <form onSubmit={savePreferences} style={{ display: 'grid', gap: 16, marginTop: 16 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="checkbox"
-              checked={preferences.opt_out}
-              onChange={(event) => {
-                setPreferences((current) => ({ ...current, opt_out: event.target.checked }));
-                setSaved(false);
-                setError(null);
-              }}
-            />
-            إيقاف رسائل التذكير والمتابعة
-          </label>
-
-          <fieldset style={{ display: 'grid', gap: 8 }}>
-            <legend style={{ marginBottom: 8 }}>قنوات الرسائل المفضلة</legend>
-            {channels.map((channel) => (
-              <label key={channel.value} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={preferences.channels.includes(channel.value)}
-                  onChange={() => toggleChannel(channel.value)}
-                />
-                {channel.label}
-              </label>
-            ))}
-            <p style={{ color: '#666', fontSize: 13, margin: 0 }}>
-              اختر قناة واحدة على الأقل، أو فعّل إيقاف رسائل التذكير والمتابعة.
+    <main dir="rtl" className="relative min-h-[calc(100vh-3.5rem)] px-4 py-8 sm:px-6 sm:py-12">
+      <div aria-hidden="true" className="pointer-events-none absolute right-0 top-0 -z-10 h-72 w-72 rounded-full bg-cyan-400/[0.06] blur-3xl" />
+      <div className="mx-auto max-w-3xl">
+        <header className="mb-8 flex items-start gap-4 sm:mb-10">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-200 sm:size-14">
+            <BellRing aria-hidden="true" size={26} />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-cyan-200">بوابة المريض</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">تفضيلات الإشعارات</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">
+              اختر كيف ومتى تصلك تذكيرات العيادة. يمكنك تغيير هذه الخيارات في أي وقت.
             </p>
-          </fieldset>
+          </div>
+        </header>
 
-          <fieldset style={{ display: 'grid', gap: 8 }}>
-            <legend style={{ marginBottom: 8 }}>وقت عدم الإزعاج (اختياري)</legend>
-            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              يبدأ
-              <input
-                type="time"
-                value={preferences.dnd_start ?? ''}
-                onChange={(event) => {
-                  setPreferences((current) => ({ ...current, dnd_start: event.target.value || null }));
-                  setSaved(false);
-                  setError(null);
-                }}
-              />
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              ينتهي
-              <input
-                type="time"
-                value={preferences.dnd_end ?? ''}
-                onChange={(event) => {
-                  setPreferences((current) => ({ ...current, dnd_end: event.target.value || null }));
-                  setSaved(false);
-                  setError(null);
-                }}
-              />
-            </label>
-          </fieldset>
+        {loading ? (
+          <section role="status" className="flex min-h-40 items-center justify-center gap-3 rounded-3xl border border-white/10 bg-slate-900/70 text-sm text-slate-300">
+            <Loader2 aria-hidden="true" className="animate-spin text-cyan-200" size={20} />
+            جارٍ تحميل تفضيلاتك…
+          </section>
+        ) : !preferencesLoaded ? (
+          <section role="alert" className="rounded-3xl border border-rose-300/20 bg-rose-400/[0.06] p-5 sm:p-7">
+            <div className="flex items-start gap-3">
+              <AlertCircle aria-hidden="true" className="mt-0.5 shrink-0 text-rose-200" size={21} />
+              <div>
+                <h2 className="font-semibold text-white">تعذر تحميل التفضيلات</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-300">
+                  {error ?? 'يرجى تسجيل الدخول إلى بوابة المريض ثم المحاولة مجدداً.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="mt-4 inline-flex min-h-10 items-center justify-center rounded-xl border border-white/10 px-4 text-sm font-semibold text-slate-100 transition hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+                >
+                  إعادة المحاولة
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <form onSubmit={savePreferences} className="space-y-5">
+            <section aria-labelledby="reminders-title" className="rounded-3xl border border-white/10 bg-slate-900/75 p-5 shadow-xl shadow-slate-950/20 sm:p-7">
+              <div className="flex items-start justify-between gap-5">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-200">
+                    <Bell aria-hidden="true" size={20} />
+                  </div>
+                  <div>
+                    <h2 id="reminders-title" className="font-bold text-white">تذكيرات العيادة والمتابعة</h2>
+                    <p className="mt-1 text-sm leading-6 text-slate-300">
+                      أوقف رسائل المتابعة التي ترسلها العيادة، أو اتركها مفعّلة.
+                    </p>
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={!preferences.opt_out}
+                  label="استقبال تذكيرات العيادة والمتابعة"
+                  onChange={(checked) => {
+                    setPreferences((current) => ({ ...current, opt_out: !checked }));
+                    setSaved(false);
+                    setError(null);
+                  }}
+                />
+              </div>
+              <div className="mt-5 flex items-start gap-2 rounded-2xl bg-white/[0.035] p-3 text-xs leading-5 text-slate-400">
+                <Info aria-hidden="true" className="mt-0.5 shrink-0 text-cyan-200" size={16} />
+                <p>هذا الخيار يخص رسائل المتابعة. إدارة إشعارات Push لهذا الجهاز موجودة في البطاقة أدناه.</p>
+              </div>
+            </section>
 
-          <p style={{ color: '#666', fontSize: 13 }}>
-            تطبق القنوات وفترة عدم الإزعاج على رسائل المتابعة التي ترسلها العيادة. إعداد Push مستقل ويُحفظ لهذا الجهاز.
-          </p>
-          {error && <p role="alert" style={{ color: '#b42318' }}>{error}</p>}
-          {saved && <p role="status" style={{ color: '#067647' }}>تم حفظ التفضيلات.</p>}
-          <button type="submit" disabled={saving} style={{ padding: 10, borderRadius: 8, cursor: 'pointer' }}>
-            {saving ? 'جارٍ الحفظ…' : 'حفظ التفضيلات'}
-          </button>
-        </form>
-      )}
+            <section aria-labelledby="channels-title" className="rounded-3xl border border-white/10 bg-slate-900/75 p-5 shadow-xl shadow-slate-950/20 sm:p-7">
+              <div className="mb-5 flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-400/10 text-violet-200">
+                  <MessageCircle aria-hidden="true" size={20} />
+                </div>
+                <div>
+                  <h2 id="channels-title" className="font-bold text-white">قنوات التواصل المفضلة</h2>
+                  <p className="mt-1 text-sm leading-6 text-slate-300">
+                    اختر قناة واحدة على الأقل لتصلك عبرها رسائل المتابعة.
+                  </p>
+                </div>
+              </div>
+              <fieldset>
+                <legend className="sr-only">قنوات التواصل</legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {channels.map(({ value, label, description, Icon }) => {
+                    const selected = preferences.channels.includes(value);
+                    return (
+                      <label
+                        key={value}
+                        className={`group flex min-h-20 cursor-pointer items-center gap-3 rounded-2xl border p-4 transition focus-within:ring-2 focus-within:ring-cyan-300/70 ${
+                          selected
+                            ? 'border-cyan-300/40 bg-cyan-300/[0.07]'
+                            : 'border-white/10 bg-slate-950/30 hover:border-white/20 hover:bg-white/[0.03]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="peer sr-only"
+                          checked={selected}
+                          onChange={() => toggleChannel(value)}
+                        />
+                        <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${selected ? 'bg-cyan-300/10 text-cyan-200' : 'bg-white/5 text-slate-400'}`}>
+                          <Icon aria-hidden="true" size={19} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-slate-100">{label}</span>
+                          <span className="mt-1 block text-xs text-slate-400">{description}</span>
+                        </span>
+                        <span className={`flex size-5 shrink-0 items-center justify-center rounded-md border ${
+                          selected ? 'border-cyan-300 bg-cyan-300 text-slate-950' : 'border-slate-600 bg-slate-950'
+                        }`}>
+                          {selected && <Check aria-hidden="true" size={14} strokeWidth={3} />}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <p className="mt-4 text-xs leading-5 text-slate-400">
+                يجب إبقاء قناة واحدة مختارة على الأقل. استخدم مفتاح تذكيرات العيادة لإيقاف رسائل المتابعة.
+              </p>
+            </section>
 
-      <section aria-labelledby="push-preferences-title" style={{ display: 'grid', gap: 10, marginTop: 28, padding: 16, border: '1px solid #e2e2e2', borderRadius: 10 }}>
-        <h2 id="push-preferences-title" style={{ fontSize: 17, margin: 0 }}>إشعارات Push</h2>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <input
-            type="checkbox"
-            checked={pushEnabled}
-            disabled={pushLoading || pushBusy || !pushSupported}
-            onChange={(event) => togglePush(event.target.checked)}
-          />
-          تفعيل الإشعارات على هذا الجهاز
-        </label>
-        {pushLoading && <p role="status" style={{ color: '#666', fontSize: 13, margin: 0 }}>جارٍ التحقق من دعم Push…</p>}
-        {!pushLoading && !pushSupported && (
-          <p style={{ color: '#666', fontSize: 13, margin: 0 }}>
-            Push غير مدعوم في هذا المتصفح أو يتطلب اتصالاً آمناً (HTTPS).
-          </p>
+            <section aria-labelledby="dnd-title" className="rounded-3xl border border-white/10 bg-slate-900/75 p-5 shadow-xl shadow-slate-950/20 sm:p-7">
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-amber-200">
+                  <Clock3 aria-hidden="true" size={20} />
+                </div>
+                <div>
+                  <h2 id="dnd-title" className="font-bold text-white">وقت عدم الإزعاج</h2>
+                  <p className="mt-1 text-sm leading-6 text-slate-300">
+                    لن نرسل رسائل المتابعة خلال الفترة التي تحددها هنا.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="grid gap-2 text-sm font-medium text-slate-200">
+                  يبدأ عند
+                  <input
+                    type="time"
+                    dir="ltr"
+                    value={preferences.dnd_start ?? ''}
+                    onChange={(event) => {
+                      setPreferences((current) => ({ ...current, dnd_start: event.target.value || null }));
+                      setSaved(false);
+                      setError(null);
+                    }}
+                    className="min-h-12 w-full rounded-xl border border-white/10 bg-slate-950/60 px-4 text-left text-white outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/15 [color-scheme:dark]"
+                  />
+                </label>
+                <label className="grid gap-2 text-sm font-medium text-slate-200">
+                  ينتهي عند
+                  <input
+                    type="time"
+                    dir="ltr"
+                    value={preferences.dnd_end ?? ''}
+                    onChange={(event) => {
+                      setPreferences((current) => ({ ...current, dnd_end: event.target.value || null }));
+                      setSaved(false);
+                      setError(null);
+                    }}
+                    className="min-h-12 w-full rounded-xl border border-white/10 bg-slate-950/60 px-4 text-left text-white outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/15 [color-scheme:dark]"
+                  />
+                </label>
+              </div>
+              <div className="mt-4 flex items-start gap-2 rounded-2xl bg-white/[0.035] p-3 text-xs leading-5 text-slate-400">
+                <Info aria-hidden="true" className="mt-0.5 shrink-0 text-amber-200" size={16} />
+                <p>أدخل وقت البداية والنهاية معاً. يمكنك اختيار فترة ليلية مثل 22:00 إلى 07:00.</p>
+              </div>
+            </section>
+
+            <div className="flex flex-col gap-3 rounded-3xl border border-white/10 bg-slate-900/75 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+              <div aria-live="polite">
+                {error && (
+                  <p role="alert" className="flex items-center gap-2 text-sm text-rose-200">
+                    <AlertCircle aria-hidden="true" size={17} />
+                    {error}
+                  </p>
+                )}
+                {saved && !error && (
+                  <p role="status" className="flex items-center gap-2 text-sm text-emerald-200">
+                    <CheckCircle2 aria-hidden="true" size={17} />
+                    تم حفظ تفضيلاتك بنجاح.
+                  </p>
+                )}
+                {!error && !saved && <p className="text-xs text-slate-400">لن تُحفظ التغييرات حتى تضغط حفظ.</p>}
+              </div>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-cyan-300 to-emerald-300 px-5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/20 transition hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                {saving ? <Loader2 aria-hidden="true" className="animate-spin" size={18} /> : <Check aria-hidden="true" size={18} />}
+                {saving ? 'جارٍ الحفظ…' : 'حفظ التفضيلات'}
+              </button>
+            </div>
+          </form>
         )}
-        {pushPermission === 'denied' && (
-          <p style={{ color: '#9a6700', fontSize: 13, margin: 0 }}>
-            الإشعارات محظورة من إعدادات المتصفح. اسمح بها من إعدادات الموقع أولاً.
-          </p>
-        )}
-        {pushBusy && <p role="status" style={{ color: '#666', fontSize: 13, margin: 0 }}>جارٍ تحديث إعداد Push…</p>}
-        {pushError && <p role="alert" style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{pushError}</p>}
-        {pushMessage && <p role="status" style={{ color: '#067647', fontSize: 13, margin: 0 }}>{pushMessage}</p>}
-        <p style={{ color: '#666', fontSize: 13, margin: 0 }}>
-          يتطلب التفعيل إذناً من المتصفح ووجود موعد قادم لربط الاشتراك بحسابك.
+
+        <section aria-labelledby="push-preferences-title" className="mt-5 rounded-3xl border border-cyan-300/15 bg-slate-900/75 p-5 shadow-xl shadow-slate-950/20 sm:p-7">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-cyan-300/10 text-cyan-200">
+                <Smartphone aria-hidden="true" size={20} />
+              </div>
+              <div>
+                <h2 id="push-preferences-title" className="font-bold text-white">إشعارات Push على هذا الجهاز</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-300">
+                  تنبيهات مباشرة على جهازك عند اقتراب موعدك.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-950/30 px-4 py-3 sm:min-w-48">
+              <span className="text-sm font-semibold text-slate-200">{pushEnabled ? 'مفعّلة' : 'متوقفة'}</span>
+              <ToggleSwitch
+                checked={pushEnabled}
+                label="إشعارات Push على هذا الجهاز"
+                disabled={pushLoading || pushBusy || !pushSupported}
+                onChange={togglePush}
+              />
+            </div>
+          </div>
+
+          <div className="mt-5 border-t border-white/10 pt-4">
+            {pushLoading && (
+              <p role="status" className="flex items-center gap-2 text-sm text-slate-400">
+                <Loader2 aria-hidden="true" className="animate-spin" size={16} />
+                جارٍ التحقق من دعم Push…
+              </p>
+            )}
+            {!pushLoading && !pushSupported && (
+              <p className="flex items-start gap-2 text-sm leading-6 text-slate-400">
+                <Info aria-hidden="true" className="mt-1 shrink-0" size={16} />
+                Push غير مدعوم في هذا المتصفح أو يتطلب اتصالاً آمناً (HTTPS).
+              </p>
+            )}
+            {pushPermission === 'denied' && (
+              <p className="mt-3 flex items-start gap-2 text-sm leading-6 text-amber-200">
+                <AlertCircle aria-hidden="true" className="mt-1 shrink-0" size={16} />
+                الإشعارات محظورة من إعدادات المتصفح. اسمح بها من إعدادات الموقع أولاً.
+              </p>
+            )}
+            {pushBusy && (
+              <p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-400">
+                <Loader2 aria-hidden="true" className="animate-spin" size={16} />
+                جارٍ تحديث إعداد Push…
+              </p>
+            )}
+            {pushError && <p role="alert" className="mt-3 text-sm text-rose-200">{pushError}</p>}
+            {pushMessage && (
+              <p role="status" className="mt-3 flex items-center gap-2 text-sm text-emerald-200">
+                <CheckCircle2 aria-hidden="true" size={16} />
+                {pushMessage}
+              </p>
+            )}
+            <p className="mt-3 text-xs leading-5 text-slate-400">
+              يتطلب التفعيل إذناً من المتصفح ووجود موعد قادم لربط الاشتراك بحسابك. إعداد Push مستقل عن قنوات الرسائل أعلاه.
+            </p>
+          </div>
+        </section>
+
+        <p className="mt-6 flex items-start gap-2 px-1 text-xs leading-5 text-slate-500">
+          <ShieldCheck aria-hidden="true" className="mt-0.5 shrink-0" size={15} />
+          تُحفظ تفضيلاتك لحساب المريض، بينما يبقى اشتراك Push خاصاً بهذا الجهاز والمتصفح.
         </p>
-      </section>
+      </div>
     </main>
   );
 }
