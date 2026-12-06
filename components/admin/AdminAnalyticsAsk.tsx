@@ -5,12 +5,17 @@ import { FormEvent, useState } from 'react';
 export default function AdminAnalyticsAsk() {
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState<string | null>(null);
+  const [reportMeta, setReportMeta] = useState<{
+    sources: string[];
+    period: { from: string; to: string };
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAnswer(null);
+    setReportMeta(null);
     setError(null);
     setSubmitting(true);
 
@@ -31,6 +36,10 @@ export default function AdminAnalyticsAsk() {
         return;
       }
       setAnswer(body.data.answer);
+      setReportMeta({
+        sources: body.data.sources ?? [],
+        period: body.data.period,
+      });
     } catch {
       setError('تعذّر الاتصال بالخدمة. حاول مرة أخرى.');
     } finally {
@@ -85,6 +94,16 @@ export default function AdminAnalyticsAsk() {
         <div aria-live="polite" className="mt-4 rounded-xl border border-slate-700 bg-slate-950/70 p-4">
           <h3 className="text-sm font-semibold text-amber-300">الإجابة</h3>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-200">{answer}</p>
+          {reportMeta && (
+            <div className="mt-4 border-t border-slate-800 pt-3 text-xs leading-6 text-slate-500">
+              <p>الأرقام محسوبة برمجياً من قاعدة البيانات؛ دور النموذج هو التفسير والتوصية فقط.</p>
+              <p>
+                المصادر: {reportMeta.sources.join('، ')} · الفترة:{' '}
+                {new Date(reportMeta.period.from).toLocaleDateString('ar-EG')} –{' '}
+                {new Date(reportMeta.period.to).toLocaleDateString('ar-EG')}
+              </p>
+            </div>
+          )}
         </div>
       )}
     </section>
