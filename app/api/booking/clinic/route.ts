@@ -25,7 +25,9 @@ export async function GET(req: Request) {
     const { clinic_id, slug } = parsed.data;
 
     // Resolve the clinic. Never falls back to a fake/default clinic.
-    const clinic = await resolvePublicClinic({ id: clinic_id, slug });
+    const clinic = clinic_id
+      ? await resolvePublicClinic({ id: clinic_id })
+      : await resolvePublicClinic({ slug });
 
     if (!clinic) {
       return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });

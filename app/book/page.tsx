@@ -43,8 +43,9 @@ function BookingForm() {
   const locale = useLocale();
   const t = useTranslations('booking');
   const searchParams = useSearchParams();
-  const clinicIdParam = searchParams.get('clinic_id') || undefined;
-  const slugParam = searchParams.get('slug') || undefined;
+  const clinicIdParam = searchParams.get('clinic_id')?.trim() || undefined;
+  const requestedSlug = searchParams.get('slug')?.trim() || undefined;
+  const slugParam = clinicIdParam ? undefined : requestedSlug;
   const actionParam = searchParams.get('action') || undefined;
   const appointmentIdParam = searchParams.get('appointment_id') || undefined;
   const tokenParam = searchParams.get('token') || undefined;
@@ -87,8 +88,11 @@ function BookingForm() {
     let cancelled = false;
     setClinic({ status: 'loading', clinic: null });
     const params = new URLSearchParams();
-    if (clinicIdParam) params.set('clinic_id', clinicIdParam);
-    if (slugParam) params.set('slug', slugParam);
+    if (clinicIdParam) {
+      params.set('clinic_id', clinicIdParam);
+    } else if (slugParam) {
+      params.set('slug', slugParam);
+    }
     const qs = params.toString();
 
     if (!qs) {
