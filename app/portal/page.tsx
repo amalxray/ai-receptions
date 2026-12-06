@@ -89,9 +89,10 @@ export default function PortalPage() {
           if (!cancelled) setState('unlinked');
           return;
         }
-        const data = await fetchAppointments();
         if (cancelled) return;
         setIdentity(ident);
+        const data = await fetchAppointments();
+        if (cancelled) return;
         setAppointments(data.appointments ?? []);
         setClinicNow(data.clinicNow ?? null);
         setState('ready');
@@ -198,12 +199,14 @@ export default function PortalPage() {
       <p style={{ color: '#555', fontSize: 14 }}>
         مواعيدي — <span dir="ltr">{identity?.email}</span>
       </p>
-      <a
-        href={`/book?clinic_id=${encodeURIComponent(identity?.clinic_id ?? '')}`}
-        style={{ display: 'inline-block', margin: '8px 0 16px', padding: '9px 14px', borderRadius: 8, background: '#155eef', color: '#fff', textDecoration: 'none' }}
-      >
-        حجز موعد جديد
-      </a>
+      {identity && (
+        <a
+          href={`/book?clinic_id=${encodeURIComponent(identity.clinic_id)}`}
+          style={{ display: 'inline-block', margin: '8px 0 16px', padding: '9px 14px', borderRadius: 8, background: '#155eef', color: '#fff', textDecoration: 'none' }}
+        >
+          حجز موعد جديد
+        </a>
+      )}
       {(pageError || actionMessage) && (
         <p role="status" style={{ color: pageError ? '#b42318' : '#344054', fontSize: 14 }}>
           {pageError || actionMessage}
