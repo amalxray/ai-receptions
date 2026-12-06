@@ -60,7 +60,7 @@ export default function PortalPage() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [appointments, setAppointments] = useState<Appt[]>([]);
   const [clinicNow, setClinicNow] = useState<ClinicNow | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'denied'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'unlinked' | 'error'>('loading');
   const [pageError, setPageError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -73,13 +73,20 @@ export default function PortalPage() {
     (async () => {
       try {
         const res = await fetch('/api/portal/identity', { credentials: 'include' });
-        if (!res.ok) {
-          if (!cancelled) setState('denied');
+        if (res.status === 401) {
+          if (!cancelled) window.location.replace('/portal/login?error=session_expired');
           return;
         }
-        const { identity: ident } = (await res.json()) as { identity?: Identity };
+        if (!res.ok) {
+          if (!cancelled) {
+            setPageError('تعذر التحقق من حسابك. حاول تسجيل الدخول مجدداً أو تواصل مع العيادة.');
+            setState('error');
+          }
+          return;
+        }
+        const { identity: ident } = (await res.json()) as { identity?: Identity; linked?: boolean };
         if (!ident) {
-          if (!cancelled) setState('denied');
+          if (!cancelled) setState('unlinked');
           return;
         }
         const data = await fetchAppointments();
@@ -149,10 +156,19 @@ export default function PortalPage() {
   }
 
   if (state === 'loading') return <main dir="rtl" style={{ padding: 40 }}>جارٍ التحميل…</main>;
-  if (state === 'denied') {
+  if (state === 'unlinked') {
     return (
       <main dir="rtl" style={{ maxWidth: 480, margin: '80px auto', padding: 24 }}>
-        <p>الجلسة غير صالحة أو منتهية.</p>
+        <h1 style={{ fontSize: 20 }}>بوابة المراجع</h1>
+        <p>تم تسجيل الدخول، لكن لا يوجد ملف مراجع مرتبط بهذا الحساب.</p>
+        <p>تواصل مع العيادة لربط بريدك الإلكتروني بملفك.</p>
+      </main>
+    );
+  }
+  if (state === 'error') {
+    return (
+      <main dir="rtl" style={{ maxWidth: 480, margin: '80px auto', padding: 24 }}>
+        <p role="alert">{pageError}</p>
         <a href="/portal/login">العودة لتسجيل الدخول</a>
       </main>
     );
