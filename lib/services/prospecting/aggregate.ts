@@ -125,6 +125,14 @@ export function countryMatchesPhone(country: string, phone: string | null): bool
       ? phoneDigits.slice(2)
       : phoneDigits;
 
+  // Palestinian mobile numbers are commonly published with +972/972 even
+  // though libphonenumber-js identifies Palestine's canonical calling code as
+  // +970. Preserve these numbers instead of treating the shared prefix as a
+  // country mismatch.
+  if (internationalDigits.startsWith('972') || (!isInternational && phoneDigits.startsWith('972'))) {
+    return true;
+  }
+
   if (ARAB_COUNTRIES.has(countryCode)
     && ((isInternational && internationalDigits.startsWith('1'))
       || (!isInternational && phoneDigits.length === 11 && phoneDigits.startsWith('1')))) {
