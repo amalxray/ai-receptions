@@ -28,6 +28,7 @@ export type AnalyticsReport = {
   period: Period;
   previousPeriod: Period;
   sections: KpiSection[];
+  warnings?: string[];
 };
 
 export function percentageChange(current: number | null, previous: number | null): number | null {
