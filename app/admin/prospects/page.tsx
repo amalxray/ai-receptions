@@ -54,6 +54,8 @@ const ACTIVE_STATUSES = ['new', 'contacted', 'replied', 'meeting', 'converted'];
 const STATUS_FILTERS = [
   { value: 'all', label: 'كل الحالات' },
   { value: 'active', label: 'نشط' },
+  { value: 'new', label: 'جديد' },
+  { value: 'contacted', label: 'تم التواصل' },
   { value: 'archived', label: 'مؤرشف' },
   { value: 'rejected', label: 'مرفوض' },
 ];
@@ -204,7 +206,9 @@ export default async function AdminProspectsPage({
     .order('created_at', { ascending: false })
     .limit(200);
   if (status === 'active') prospectsQuery = prospectsQuery.in('status', ACTIVE_STATUSES);
-  else if (status === 'archived' || status === 'rejected') prospectsQuery = prospectsQuery.eq('status', status);
+  else if (status === 'new' || status === 'contacted' || status === 'archived' || status === 'rejected') {
+    prospectsQuery = prospectsQuery.eq('status', status);
+  }
 
   const [
     { data, error },
