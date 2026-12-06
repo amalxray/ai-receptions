@@ -32,11 +32,6 @@ export default function PortalInvoicesPage() {
   return (
     <main dir="rtl" style={{ maxWidth: 640, margin: '40px auto', padding: 24 }}>
       <h1 style={{ fontSize: 20 }}>فواتيري</h1>
-      <nav style={{ margin: '12px 0', fontSize: 14, display: 'grid', gap: 4 }}>
-        <a href="/portal">مواعيدي</a>
-        <a href="/portal/balance">رصيدي وكشف الحساب</a>
-        <a href="/portal/payments">مدفوعاتي</a>
-      </nav>
       {invoices === null ? (
         <p>جارٍ التحميل…</p>
       ) : invoices.length === 0 ? (

@@ -16,7 +16,7 @@ import { tenantSlugFromHostname } from '@/lib/vercel/domains';
  *
  *   https://amal-x-ray-center.dentairec.com/manifest.json
  *     → name "Amal X-Ray Center", short_name "Amal X-Ray", the clinic's
- *       theme_color on a `start_url` of "/" (same ORIGIN → its own app).
+ *       theme_color on a `start_url` of "/portal".
  *   https://www.dentairec.com/manifest.json            → platform manifest.
  *   https://www.dentairec.com/manifest.json?slug={s}   → the legacy `/c/{slug}`
  *     page brands itself this way (it renders a tenant on the apex origin).
@@ -52,12 +52,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     return manifestResponse(platformPwaManifest());
   }
 
-  // A tenant host owns its origin: "/" is rewritten by the middleware to the
-  // tenant space, so the installed app opens on the clinic's own page. The apex
-  // compatibility page cannot install a tenant origin — it starts on its own
-  // path, which then canonicalises to the subdomain.
+  // Keep the installed clinic app's identity stable while opening the patient
+  // portal on either the tenant origin or the legacy apex origin.
   const onTenantHost = tenantSlugFromHostname(host) !== null;
-  const legacyStart = `/c/${encodeURIComponent(brand.slug)}`;
+  const legacyId = `/c/${encodeURIComponent(brand.slug)}`;
 
   return manifestResponse(
     buildPwaManifest({
@@ -67,8 +65,8 @@ export async function GET(request: Request): Promise<NextResponse> {
       description: brand.description,
       theme: brand.theme,
       activityType: brand.activityType,
-      startUrl: onTenantHost ? '/' : legacyStart,
-      appId: onTenantHost ? '/' : legacyStart,
+      startUrl: '/portal',
+      appId: onTenantHost ? '/' : legacyId,
     })
   );
 }
