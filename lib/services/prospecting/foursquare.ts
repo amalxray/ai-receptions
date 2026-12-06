@@ -1,7 +1,17 @@
+import { geocodeCity } from './openstreetmap';
 import type { ProspectClinic } from './types';
 
 const FOURSQUARE_URL = 'https://places-api.foursquare.com/places/search';
 const REQUEST_TIMEOUT_MS = 30_000;
+const GRID_ROWS = 2;
+const GRID_COLUMNS = 3;
+const GRID_HALF_LATITUDE = 0.045;
+const GRID_HALF_LONGITUDE = 0.06;
+
+export type FoursquareBounds = {
+  ne: { lat: number; lon: number };
+  sw: { lat: number; lon: number };
+};
 
 type FoursquareLocation = {
   formatted_address?: string;
@@ -29,17 +39,24 @@ function stringValue(value: unknown): string | undefined {
 export async function searchFoursquareClinics(
   city: string,
   country: string,
+  bounds?: FoursquareBounds,
 ): Promise<ProspectClinic[]> {
   const apiKey = process.env.FOURSQUARE_API_KEY?.trim();
   if (!apiKey) throw new Error('FOURSQUARE_API_KEY is not configured.');
 
-  const url = new URL(FOURSQUARE_URL);
-  url.search = new URLSearchParams({
-    near: `${city.trim()}, ${country.trim()}`,
+  const params = new URLSearchParams({
     categories: '15014,15015',
     limit: '50',
     fields: 'fsq_place_id,name,location,tel,website,email,latitude,longitude,categories',
-  }).toString();
+  });
+  if (bounds) {
+    params.set('ne', `${bounds.ne.lat},${bounds.ne.lon}`);
+    params.set('sw', `${bounds.sw.lat},${bounds.sw.lon}`);
+  } else {
+    params.set('near', `${city.trim()}, ${country.trim()}`);
+  }
+  const url = new URL(FOURSQUARE_URL);
+  url.search = params.toString();
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -109,4 +126,30 @@ export async function searchFoursquareClinics(
       },
     }];
   });
+}
+
+/** Foursquare has a 50-result limit but no offset/after cursor. Use six cells. */
+export async function searchFoursquareClinicsGrid(city: string, country: string): Promise<ProspectClinic[]> {
+  const location = await geocodeCity(city, country);
+  if (!location) throw new Error(`City not found: ${city}, ${country}`);
+
+  const minLat = location.lat - GRID_HALF_LATITUDE;
+  const maxLat = location.lat + GRID_HALF_LATITUDE;
+  const minLon = location.lon - GRID_HALF_LONGITUDE;
+  const maxLon = location.lon + GRID_HALF_LONGITUDE;
+  const latStep = (maxLat - minLat) / GRID_ROWS;
+  const lonStep = (maxLon - minLon) / GRID_COLUMNS;
+  const cells: FoursquareBounds[] = [];
+
+  for (let row = 0; row < GRID_ROWS; row += 1) {
+    for (let column = 0; column < GRID_COLUMNS; column += 1) {
+      cells.push({
+        sw: { lat: minLat + row * latStep, lon: minLon + column * lonStep },
+        ne: { lat: minLat + (row + 1) * latStep, lon: minLon + (column + 1) * lonStep },
+      });
+    }
+  }
+
+  const results = await Promise.all(cells.map((bounds) => searchFoursquareClinics(city, country, bounds)));
+  return results.flat();
 }
