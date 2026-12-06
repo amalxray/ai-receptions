@@ -1,5 +1,5 @@
 import { searchClinics } from './openstreetmap';
-import { searchFoursquareClinics } from './foursquare';
+import { searchFoursquareClinicsGrid } from './foursquare';
 import { searchGeoapifyClinics } from './geoapify';
 import { getCountries, getCountryCallingCode, isSupportedCountry } from 'libphonenumber-js';
 import type { ProspectClinic } from './types';
@@ -86,9 +86,18 @@ function normalizeName(value: string) {
 }
 
 function dedupeKey(clinic: ProspectClinic) {
-  return normalizePhone(clinic.phone)
-    ?? websiteDomain(clinic.website)
-    ?? `${normalizeName(clinic.clinic_name)}:${normalizeName(clinic.city)}`;
+  return clinic.source_id
+    || normalizePhone(clinic.phone)
+    || websiteDomain(clinic.website)
+    || `${normalizeName(clinic.clinic_name)}:${normalizeName(clinic.city)}`;
+}
+
+function ensureProvenance(clinic: ProspectClinic): ProspectClinic {
+  return {
+    ...clinic,
+    source: clinic.source,
+    source_id: clinic.source_id || `${clinic.source}:${normalizeName(clinic.clinic_name)}:${normalizeName(clinic.city)}`,
+  };
 }
 
 function richnessScore(clinic: ProspectClinic) {
@@ -151,7 +160,7 @@ export async function fetchAllClinics(city: string, country: string): Promise<{
 }> {
   const jobs = [
     { name: 'Nominatim', run: () => searchClinics(city, country) as Promise<ProspectClinic[]> },
-    { name: 'Foursquare', run: () => searchFoursquareClinics(city, country) },
+    { name: 'Foursquare', run: () => searchFoursquareClinicsGrid(city, country) },
     { name: 'Geoapify', run: () => searchGeoapifyClinics(city, country) },
   ];
   const settled = await Promise.allSettled(jobs.map((job) => job.run()));
@@ -165,7 +174,8 @@ export async function fetchAllClinics(city: string, country: string): Promise<{
       return;
     }
     sources.push({ name: source.name, count: result.value.length });
-    for (const clinic of result.value) {
+    for (const rawClinic of result.value) {
+      const clinic = ensureProvenance(rawClinic);
       const key = dedupeKey(clinic);
       const existing = byKey.get(key);
       if (!existing || richnessScore(clinic) > richnessScore(existing)) byKey.set(key, clinic);

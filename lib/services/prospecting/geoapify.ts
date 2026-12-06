@@ -3,6 +3,8 @@ import type { ProspectClinic } from './types';
 
 const GEOAPIFY_URL = 'https://api.geoapify.com/v2/places';
 const REQUEST_TIMEOUT_MS = 30_000;
+const PAGE_SIZE = 500;
+const MAX_PAGES = 4;
 
 type GeoapifyProperties = {
   place_id?: string;
@@ -37,12 +39,13 @@ function primitiveTags(properties: GeoapifyProperties): Record<string, string> {
   );
 }
 
-async function requestPlaces(filter: string, apiKey: string): Promise<GeoapifyFeature[]> {
+async function requestPlaces(filter: string, apiKey: string, offset: number): Promise<GeoapifyFeature[]> {
   const url = new URL(GEOAPIFY_URL);
   url.search = new URLSearchParams({
     categories: 'healthcare.dentist,healthcare.clinic_or_praxis',
     filter,
-    limit: '50',
+    limit: String(PAGE_SIZE),
+    offset: String(offset),
     apiKey,
   }).toString();
   const controller = new AbortController();
@@ -67,6 +70,16 @@ async function requestPlaces(filter: string, apiKey: string): Promise<GeoapifyFe
   return (payload as { features: GeoapifyFeature[] }).features;
 }
 
+async function requestPlacesPages(filter: string, apiKey: string): Promise<GeoapifyFeature[]> {
+  const features: GeoapifyFeature[] = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const current = await requestPlaces(filter, apiKey, page * PAGE_SIZE);
+    features.push(...current);
+    if (current.length < PAGE_SIZE) break;
+  }
+  return features;
+}
+
 export async function searchGeoapifyClinics(
   city: string,
   country: string,
@@ -76,14 +89,14 @@ export async function searchGeoapifyClinics(
 
   let features: GeoapifyFeature[];
   try {
-    features = await requestPlaces(`place:${city.trim()},${country.trim()}`, apiKey);
+    features = await requestPlacesPages(`place:${city.trim()},${country.trim()}`, apiKey);
   } catch (placeError) {
     const location = await geocodeCity(city, country);
     if (!location) {
       throw new Error(`Geoapify place filter failed: ${placeError instanceof Error ? placeError.message : 'Unknown error'}`);
     }
     try {
-      features = await requestPlaces(`circle:${location.lon},${location.lat},15000`, apiKey);
+      features = await requestPlacesPages(`circle:${location.lon},${location.lat},15000`, apiKey);
     } catch (circleError) {
       throw new Error(`Geoapify place and circle filters failed: ${circleError instanceof Error ? circleError.message : 'Unknown error'}`);
     }
