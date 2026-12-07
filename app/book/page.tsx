@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { format12h } from '@/lib/time/format';
 import { DatePicker } from '@/components/booking/DatePicker';
+import TimeWheelPicker from '@/components/booking/TimeWheelPicker';
 import { formatArabicDate, monthKey, startOfDay, toISODate } from '@/lib/booking/calendar';
 import ReviewPromptModal from '@/components/public/ReviewPromptModal';
 import BookingConfirmationCard from '@/components/public/BookingConfirmationCard';
@@ -392,6 +393,7 @@ function BookingForm() {
   const selectService = (service: Service) => {
     setSelectedService(service);
     setSelectedProvider(null);
+    setSlots([]);
     setSelectedSlot('');
     setStep('provider');
     syncBookingUrl({ service: service.id, provider: null, date: null, time: null, step: 'provider' });
@@ -399,6 +401,7 @@ function BookingForm() {
 
   const selectProvider = (provider: Provider) => {
     setSelectedProvider(provider);
+    setSlots([]);
     setSelectedSlot('');
     // Fresh provider → its closures/weekly pattern are unknown again (fail-open).
     setClosedDays([]);
@@ -417,6 +420,7 @@ function BookingForm() {
     // are ignored.
     if (!date) return;
     setSelectedDate(date);
+    setSlots([]);
     setSelectedSlot('');
     setStep('time');
     syncBookingUrl({ date, time: null, step: 'time' });
@@ -928,18 +932,11 @@ function BookingForm() {
                   ) : slots.length === 0 ? (
                     <Empty text={t('noSlots')} />
                   ) : (
-                    <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 md:grid-cols-4">
-                      {slots.map((slot) => (
-                        <button
-                          key={slot}
-                          type="button"
-                          onClick={() => selectSlot(slot)}
-                          className="min-h-[48px] touch-manipulation select-none rounded-2xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-center transition hover:border-cyan-500/70 hover:bg-slate-900 active:border-cyan-400/70 active:bg-cyan-500/10"
-                        >
-                          {formatTime(slot)}
-                        </button>
-                      ))}
-                    </div>
+                    <TimeWheelPicker
+                      slots={slots}
+                      value={selectedSlot || null}
+                      onChange={selectSlot}
+                    />
                   )}
                 </section>
               )}
