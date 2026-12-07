@@ -3,6 +3,8 @@ import type { ProspectClinic } from './types';
 
 const FOURSQUARE_URL = 'https://places-api.foursquare.com/places/search';
 const REQUEST_TIMEOUT_MS = 30_000;
+export const FOURSQUARE_DENTAL_CATEGORY_ID = '4bf58dd8d48988d178941735';
+const FOURSQUARE_DENTAL_CATEGORY_NAME = /dentist|dental|dentaire|orthodont|endodont|periodont/i;
 const GRID_ROWS = 2;
 const GRID_COLUMNS = 3;
 const GRID_HALF_LATITUDE = 0.045;
@@ -32,6 +34,14 @@ type FoursquarePlace = {
   email?: string;
 };
 
+export function isDentalFoursquareCategory(category: {
+  fsq_category_id?: string;
+  name?: string;
+}): boolean {
+  return category.fsq_category_id === FOURSQUARE_DENTAL_CATEGORY_ID
+    || FOURSQUARE_DENTAL_CATEGORY_NAME.test(category.name ?? '');
+}
+
 function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
@@ -45,7 +55,7 @@ export async function searchFoursquareClinics(
   if (!apiKey) throw new Error('FOURSQUARE_API_KEY is not configured.');
 
   const params = new URLSearchParams({
-    categories: '15014,15015',
+    fsq_category_ids: FOURSQUARE_DENTAL_CATEGORY_ID,
     limit: '50',
     fields: 'fsq_place_id,name,location,tel,website,email,latitude,longitude,categories',
   });
@@ -77,6 +87,10 @@ export async function searchFoursquareClinics(
     clearTimeout(timeout);
   }
 
+  if (response.headers.get('x-ratelimit-remaining') === '0') {
+    throw new Error('Foursquare rate limit reached (x-ratelimit-remaining: 0).');
+  }
+
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
     throw new Error(`Foursquare request failed with HTTP ${response.status}: ${detail.slice(0, 240)}`);
@@ -87,7 +101,15 @@ export async function searchFoursquareClinics(
     throw new Error('Foursquare returned an invalid results payload.');
   }
 
-  return ((payload as { results: FoursquarePlace[] }).results).flatMap((place) => {
+  const results = (payload as { results: FoursquarePlace[] }).results;
+  const dentalPlaces = results.filter((place) =>
+    (place.categories ?? []).some(isDentalFoursquareCategory),
+  );
+  if (results.length > 0 && dentalPlaces.length === 0) {
+    throw new Error('Foursquare returned results, but none had a verified dental category.');
+  }
+
+  return dentalPlaces.flatMap((place) => {
     const id = stringValue(place.fsq_place_id);
     const name = stringValue(place.name);
     if (!id || !name) return [];
@@ -150,6 +172,9 @@ export async function searchFoursquareClinicsGrid(city: string, country: string)
     }
   }
 
-  const results = await Promise.all(cells.map((bounds) => searchFoursquareClinics(city, country, bounds)));
-  return results.flat();
+  const results: ProspectClinic[] = [];
+  for (const bounds of cells) {
+    results.push(...await searchFoursquareClinics(city, country, bounds));
+  }
+  return results;
 }
