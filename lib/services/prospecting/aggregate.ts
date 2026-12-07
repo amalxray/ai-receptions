@@ -2,7 +2,11 @@ import { searchClinics } from './openstreetmap';
 import { FOURSQUARE_DENTAL_CATEGORY_ID, searchFoursquareClinicsGrid } from './foursquare';
 import { searchGeoapifyClinics } from './geoapify';
 import { getCountries, getCountryCallingCode, isSupportedCountry } from 'libphonenumber-js';
-import type { ProspectClinic } from './types';
+import type {
+  AcceptedProspectClinic,
+  DiscoveryProspectStatus,
+  ProspectClinic,
+} from './types';
 
 export type SourceReport = { name: string; count: number; error?: string; filtered?: number };
 
@@ -59,6 +63,13 @@ function hasDentalEvidence(clinic: ProspectClinic): boolean {
 
 function hasContactMethod(clinic: ProspectClinic): boolean {
   return Boolean(clinic.phone?.trim() || clinic.email?.trim() || clinic.website?.trim());
+}
+
+export function getProspectStatus(clinic: ProspectClinic): DiscoveryProspectStatus {
+  if (!countryMatchesPhone(clinic.country, clinic.phone ?? null) || !isDentalRelevant(clinic)) {
+    return 'rejected';
+  }
+  return hasContactMethod(clinic) ? 'new' : 'needs_enrichment';
 }
 
 export function isDentalRelevant(clinic: ProspectClinic): boolean {
@@ -189,7 +200,7 @@ export function countryMatchesPhone(country: string, phone: string | null): bool
 }
 
 export async function fetchAllClinics(city: string, country: string): Promise<{
-  clinics: ProspectClinic[];
+  clinics: AcceptedProspectClinic[];
   sources: SourceReport[];
 }> {
   const jobs = [
@@ -253,16 +264,18 @@ export async function fetchAllClinics(city: string, country: string): Promise<{
     filtered: deduplicatedClinics.length - phoneFilteredClinics.length,
   });
 
-  const qualityRejectedClinics = phoneFilteredClinics.filter((clinic) => !isDentalRelevant(clinic));
+  const classifiedClinics = phoneFilteredClinics.map((clinic) => ({
+    ...clinic,
+    status: getProspectStatus(clinic),
+  }));
+  const qualityRejectedClinics = classifiedClinics.filter((clinic) => clinic.status === 'rejected');
   rejected?.push(...qualityRejectedClinics.map((clinic) => ({
     clinic,
     reason: qualityRejectionReason(clinic),
   })));
-  const relevantClinics = phoneFilteredClinics
-    .filter(isDentalRelevant)
-    .map((clinic) => hasContactMethod(clinic)
-      ? clinic
-      : { ...clinic, status: 'needs_enrichment' as const });
+  const relevantClinics = classifiedClinics.filter(
+    (clinic): clinic is AcceptedProspectClinic => clinic.status !== 'rejected',
+  );
   sources.push({
     name: 'QualityFilter',
     count: 0,

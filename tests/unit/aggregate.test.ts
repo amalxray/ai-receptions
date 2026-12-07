@@ -16,6 +16,7 @@ vi.mock('@/lib/services/prospecting/geoapify', () => ({ searchGeoapifyClinics: m
 import {
   countryMatchesPhone,
   fetchAllClinics,
+  getProspectStatus,
   isDentalRelevant,
 } from '@/lib/services/prospecting/aggregate';
 
@@ -46,7 +47,10 @@ describe('fetchAllClinics', () => {
     const result = await fetchAllClinics('نابلس', 'PS');
 
     expect(result.clinics).toHaveLength(1);
-    expect(result.clinics.find((clinic) => clinic.clinic_name === 'Al Noor Clinic')).toBeTruthy();
+    expect(result.clinics.find((clinic) => clinic.clinic_name === 'Al Noor Clinic')).toMatchObject({
+      status: 'new',
+    });
+    expect(result.clinics.every((clinic) => clinic.status !== null && clinic.status !== undefined)).toBe(true);
     expect(result.sources).toEqual([
       { name: 'Nominatim', count: 3 },
       { name: 'Foursquare', count: 1 },
@@ -96,11 +100,23 @@ describe('fetchAllClinics', () => {
     expect(result.clinics).toMatchObject([
       { source_id: 'osm:needs-enrichment', status: 'needs_enrichment' },
     ]);
+    expect(result.clinics.every((clinic) => clinic.status !== null && clinic.status !== undefined)).toBe(true);
     expect(result.sources[result.sources.length - 1]).toEqual({
       name: 'QualityFilter',
       count: 0,
       filtered: 0,
     });
+  });
+
+  it('classifies a dental prospect without dental evidence as rejected', () => {
+    expect(getProspectStatus({
+      clinic_name: 'عيادة عيون',
+      city: 'نابلس',
+      country: 'PS',
+      source: 'openstreetmap',
+      source_id: 'osm:rejected',
+      metadata: { tags: {} },
+    })).toBe('rejected');
   });
 
   it('accepts explicit dental evidence and rejects non-dental specialties', () => {
