@@ -73,7 +73,7 @@ async function recordFailure(prospect: ProspectRecord, reason: string): Promise<
 async function processProspect(id: string): Promise<ProcessResult> {
   const { data, error } = await supabaseAdmin
     .from('prospects')
-    .select('id, clinic_name, city, status, phone, email, website, metadata')
+    .select('id, clinic_name, city, country, status, phone, email, website, metadata')
     .eq('id', id)
     .maybeSingle();
 
