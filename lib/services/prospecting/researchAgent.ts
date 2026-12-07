@@ -204,14 +204,15 @@ function placeSourceUrl(place: z.infer<typeof serperResponseSchema>['places'][nu
 
 async function serperSearch(
   apiKey: string,
-  search: { q: string; gl: string; hl: 'ar' | 'en'; num?: number; type?: 'places' },
+  endpoint: 'search' | 'places',
+  search: { q: string; gl: string; hl: 'ar' | 'en'; num?: number },
 ): Promise<z.infer<typeof serperResponseSchema>> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   let response: Response;
 
   try {
-    response = await fetch('https://google.serper.dev/search', {
+    response = await fetch(`https://google.serper.dev/${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-API-KEY': apiKey },
       body: JSON.stringify(search),
@@ -228,7 +229,9 @@ async function serperSearch(
     clearTimeout(timeout);
   }
 
-  if (!response.ok) throw new ProspectEnrichmentError(`فشل بحث Serper (HTTP ${response.status}).`);
+  if (!response.ok) {
+    throw new ProspectEnrichmentError(`فشل بحث Serper عبر ${endpoint} (HTTP ${response.status}).`);
+  }
 
   let json: unknown;
   try {
@@ -355,21 +358,20 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
   const location = resolveSearchLocation(input);
   const fallbackQuery = `${input.clinic_name} ${location.cityEn}`;
   const [arabicSearch, englishSearch, placesSearch] = await Promise.all([
-    serperSearch(serperApiKey, {
+    serperSearch(serperApiKey, 'search', {
       q: `"${input.clinic_name}" "${location.cityAr}" هاتف OR جوال OR رقم`,
       gl: location.gl,
       hl: 'ar',
-      num: 20,
+      num: 10,
     }),
-    serperSearch(serperApiKey, {
+    serperSearch(serperApiKey, 'search', {
       q: `"${input.clinic_name}" "${location.cityEn}" phone OR email OR contact`,
       gl: location.gl,
       hl: 'en',
-      num: 20,
+      num: 10,
     }),
-    serperSearch(serperApiKey, {
+    serperSearch(serperApiKey, 'places', {
       q: fallbackQuery,
-      type: 'places',
       gl: location.gl,
       hl: 'ar',
     }),

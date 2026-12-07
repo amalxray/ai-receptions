@@ -32,9 +32,8 @@ describe('researchClinic', () => {
   beforeEach(() => {
     vi.stubEnv('SERPER_API_KEY', 'test-serper-key');
     vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
-    mocks.fetch.mockReset().mockImplementation((_url: string, options: RequestInit) => {
-      const request = JSON.parse(String(options.body)) as { type?: string };
-      return Promise.resolve(request.type === 'places'
+    mocks.fetch.mockReset().mockImplementation((url: string) => {
+      return Promise.resolve(new URL(url).pathname.endsWith('/places')
         ? serperResponse({ places: [] })
         : serperResponse({
           organic: [{
@@ -78,12 +77,23 @@ describe('researchClinic', () => {
     });
 
     expect(mocks.fetch).toHaveBeenCalledTimes(3);
-    const searches = mocks.fetch.mock.calls.map(([, options]) => JSON.parse(String(options.body)));
-    expect(searches).toEqual(expect.arrayContaining([
-      expect.objectContaining({ hl: 'ar', gl: 'ps', num: 20 }),
-      expect.objectContaining({ hl: 'en', gl: 'ps', num: 20 }),
-      expect.objectContaining({ type: 'places', hl: 'ar', gl: 'ps' }),
+    const requestPairs = mocks.fetch.mock.calls.map(([url, options]) => ({
+      endpoint: new URL(url).pathname,
+      body: JSON.parse(String(options.body)) as Record<string, unknown>,
+    }));
+    const searchRequests = requestPairs.filter((request) => request.endpoint === '/search');
+    const placesRequest = requestPairs.find((request) => request.endpoint === '/places');
+    expect(searchRequests).toHaveLength(2);
+    expect(searchRequests.map((request) => request.body)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ hl: 'ar', gl: 'ps', num: 10 }),
+      expect.objectContaining({ hl: 'en', gl: 'ps', num: 10 }),
     ]));
+    expect(placesRequest?.body).toEqual({
+      q: 'Smile Dental Nablus',
+      gl: 'ps',
+      hl: 'ar',
+    });
+    expect(requestPairs.every((request) => !('type' in request.body))).toBe(true);
     expect(mocks.fetchPage).toHaveBeenCalledWith('https://smile.example.com/contact');
     expect(mocks.openAICompletion).toHaveBeenCalledWith(expect.objectContaining({
       model: 'gpt-4o-mini',
@@ -92,9 +102,9 @@ describe('researchClinic', () => {
   });
 
   it('deduplicates search links and visits no more than three unique pages', async () => {
-    mocks.fetch.mockImplementation((_url: string, options: RequestInit) => {
-      const request = JSON.parse(String(options.body)) as { type?: string; hl?: string };
-      if (request.type === 'places') return Promise.resolve(serperResponse({ places: [] }));
+    mocks.fetch.mockImplementation((url: string, options: RequestInit) => {
+      const request = JSON.parse(String(options.body)) as { hl?: string };
+      if (new URL(url).pathname.endsWith('/places')) return Promise.resolve(serperResponse({ places: [] }));
       return Promise.resolve(serperResponse({
         organic: request.hl === 'ar'
           ? [
@@ -116,9 +126,8 @@ describe('researchClinic', () => {
   });
 
   it('rejects search results that belong to a different city', async () => {
-    mocks.fetch.mockImplementation((_url: string, options: RequestInit) => {
-      const request = JSON.parse(String(options.body)) as { type?: string };
-      return Promise.resolve(request.type === 'places'
+    mocks.fetch.mockImplementation((url: string, options: RequestInit) => {
+      return Promise.resolve(new URL(url).pathname.endsWith('/places')
         ? serperResponse({ places: [{ title: 'Clinic', address: 'Gaza City', phoneNumber: '+970 59 123 4567' }] })
         : serperResponse({
           organic: [{
@@ -138,6 +147,17 @@ describe('researchClinic', () => {
     expect(mocks.openAICompletion).not.toHaveBeenCalled();
   });
 
+  it('identifies the Serper endpoint when a request is rejected', async () => {
+    mocks.fetch.mockImplementation((url: string) => Promise.resolve(
+      new URL(url).pathname.endsWith('/places')
+        ? new Response('Bad request', { status: 400 })
+        : serperResponse({ organic: [] }),
+    ));
+
+    await expect(researchClinic({ clinic_name: 'Smile Dental', city: 'Nablus' }))
+      .rejects.toThrow('فشل بحث Serper عبر places (HTTP 400).');
+  });
+
   it('validates phone and email values returned by the model', async () => {
     openAIResult({
       phone: 'call us',
@@ -150,9 +170,8 @@ describe('researchClinic', () => {
   });
 
   it('returns direct, valid contact data from an official Places result', async () => {
-    mocks.fetch.mockImplementation((_url: string, options: RequestInit) => {
-      const request = JSON.parse(String(options.body)) as { type?: string };
-      return Promise.resolve(request.type === 'places'
+    mocks.fetch.mockImplementation((url: string, options: RequestInit) => {
+      return Promise.resolve(new URL(url).pathname.endsWith('/places')
         ? serperResponse({
           places: [{
             title: 'Smile Dental',
