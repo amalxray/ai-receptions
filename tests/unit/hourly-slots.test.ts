@@ -49,6 +49,24 @@ describe('booking slot cadence and daily cap', () => {
     ]);
   });
 
+  it('derives the daily cap from working hours and still reaches evening slots after a conflict', () => {
+    const slots = suggestFreeSlots({
+      date: SATURDAY,
+      schedule: fiveMinuteSchedule,
+      serviceDurationMinutes: 5,
+      limit: 200,
+      existingAppointments: [{
+        startsAt: `${SATURDAY}T13:45:00.000Z`,
+        durationMinutes: 5,
+        status: 'confirmed',
+      }],
+    });
+
+    expect(slots).toHaveLength(131);
+    expect(slots).not.toContain(`${SATURDAY}T13:45:00.000Z`);
+    expect(slots.at(-1)).toBe(`${SATURDAY}T19:55:00.000Z`);
+  });
+
   it('uses actual service duration when checking overlaps', () => {
     const slots = suggestFreeSlots({
       date: SATURDAY,
