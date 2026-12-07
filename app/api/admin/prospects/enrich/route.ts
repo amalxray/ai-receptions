@@ -10,8 +10,8 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export const maxDuration = 120;
 
-const BATCH_SIZE = 10;
-const PROCESS_CONCURRENCY = 5;
+const BATCH_SIZE = 5;
+const PROCESS_CONCURRENCY = 2;
 const idSchema = z.string().uuid();
 const requestSchema = z.union([
   z.object({ prospectId: idSchema }).strict(),
@@ -182,7 +182,7 @@ export async function POST(req: Request) {
   }
   const parsed = requestSchema.safeParse(payload);
   if (!parsed.success) {
-    return NextResponse.json({ error: 'أرسل معرّف عيادة صالحاً أو دفعة من 1 إلى 10 عيادات.' }, { status: 400 });
+    return NextResponse.json({ error: 'أرسل معرّف عيادة صالحاً أو دفعة من 1 إلى 5 عيادات.' }, { status: 400 });
   }
 
   let ids: string[];

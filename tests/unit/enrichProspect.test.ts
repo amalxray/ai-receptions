@@ -42,6 +42,8 @@ describe('enrichProspect', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -73,7 +75,10 @@ describe('enrichProspect', () => {
         }),
       }),
     );
-    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ responseFormat: 'json' }));
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      responseFormat: 'json',
+      maxTokens: 1_000,
+    }));
   });
 
   it('returns null when the model finds no contact information', async () => {
@@ -99,6 +104,64 @@ describe('enrichProspect', () => {
     mocks.generate.mockResolvedValueOnce({ text: 'not valid json' });
 
     await expect(enrichProspect({ clinic_name: 'Smile Dental', city: 'Nablus' })).resolves.toBeNull();
+  });
+
+  it('extracts valid JSON when Groq wraps it in explanatory text', async () => {
+    mocks.generate.mockResolvedValueOnce({
+      text: 'النتيجة المطلوبة:\n{"phone":"+970 59 123 4567","email":null,"website":null,"source_url":"https://smile.example.test/contact","confidence":0.8}\nانتهى.',
+    });
+
+    await expect(enrichProspect({ clinic_name: 'Smile Dental', city: 'Nablus' })).resolves.toMatchObject({
+      phone: '+970 59 123 4567',
+      sourceUrl: 'https://smile.example.test/contact',
+    });
+  });
+
+  it('retries Groq rate limits with the configured backoff and succeeds', async () => {
+    vi.useFakeTimers();
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    mocks.generate
+      .mockRejectedValueOnce(Object.assign(new Error('Rate limited during generate'), { status: 429 }))
+      .mockRejectedValueOnce(new Error('Rate limited (429) during generate'))
+      .mockRejectedValueOnce(new Error('Rate limited (429) during generate'))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          phone: '+970 59 123 4567',
+          email: null,
+          website: null,
+          source_url: 'https://smile.example.test/contact',
+          confidence: 0.8,
+        }),
+      });
+
+    const result = enrichProspect({ clinic_name: 'Smile Dental', city: 'Nablus' });
+    await vi.runAllTimersAsync();
+
+    await expect(result).resolves.toMatchObject({ phone: '+970 59 123 4567' });
+    expect(mocks.generate).toHaveBeenCalledTimes(4);
+    expect(setTimeoutSpy.mock.calls.map(([, delay]) => delay)).toEqual([10_000, 2_000, 4_000, 8_000]);
+    vi.useRealTimers();
+  });
+
+  it('does not retry Groq errors other than rate limits', async () => {
+    mocks.generate.mockRejectedValueOnce(new Error('Groq internal error (500)'));
+
+    await expect(enrichProspect({ clinic_name: 'Smile Dental', city: 'Nablus' }))
+      .rejects.toThrow('تعذّر تحليل نتائج البحث بواسطة Groq.');
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a clear error after exhausting Groq rate-limit retries', async () => {
+    vi.useFakeTimers();
+    mocks.generate.mockRejectedValue(new Error('Rate limited (429) during generate'));
+
+    const result = enrichProspect({ clinic_name: 'Smile Dental', city: 'Nablus' });
+    const rejection = expect(result).rejects.toThrow('تجاوزت طلبات Groq حد المعدل بعد إعادة المحاولة.');
+    await vi.runAllTimersAsync();
+
+    await rejection;
+    expect(mocks.generate).toHaveBeenCalledTimes(4);
+    vi.useRealTimers();
   });
 
   it('rejects invalid phone, email, and non-http website values', async () => {
