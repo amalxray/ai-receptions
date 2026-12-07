@@ -42,6 +42,7 @@ type Prospect = {
   doctor_name: string | null;
   phone: string | null;
   email: string | null;
+  website: string | null;
   city: string;
   country: string;
   status: string;
@@ -224,6 +225,7 @@ export default async function AdminProspectsPage({
     { count: activeCount, error: activeCountError },
     { count: archivedCount, error: archivedCountError },
     { data: newRows, error: newRowsError },
+    { count: needsEnrichmentCount, error: needsEnrichmentCountError },
     dailyEmailCount,
     pendingFollowUps,
   ] = await Promise.all([
@@ -232,6 +234,7 @@ export default async function AdminProspectsPage({
     supabaseAdmin.from('prospects').select('id', { count: 'exact', head: true }).in('status', ACTIVE_STATUSES),
     supabaseAdmin.from('prospects').select('id', { count: 'exact', head: true }).eq('status', 'archived'),
     supabaseAdmin.from('prospects').select('id').eq('status', 'new').not('email', 'is', null).neq('email', '').order('created_at', { ascending: false }).limit(50),
+    supabaseAdmin.from('prospects').select('id', { count: 'exact', head: true }).eq('status', 'needs_enrichment'),
     countDailyEmailSends(),
     getPendingFollowUps(),
   ]);
@@ -240,6 +243,7 @@ export default async function AdminProspectsPage({
   if (activeCountError) throw new Error(`تعذّر تحميل عدد العيادات النشطة: ${activeCountError.message}`);
   if (archivedCountError) throw new Error(`تعذّر تحميل عدد العيادات المؤرشفة: ${archivedCountError.message}`);
   if (newRowsError) throw new Error(`تعذّر تحميل العيادات الجديدة: ${newRowsError.message}`);
+  if (needsEnrichmentCountError) throw new Error(`تعذّر تحميل عدد العيادات التي تحتاج إلى إثراء: ${needsEnrichmentCountError.message}`);
 
   const prospects = ((data ?? []) as Prospect[]).filter((prospect) =>
     !query || prospect.clinic_name.toLocaleLowerCase('ar').includes(query.toLocaleLowerCase('ar')),
@@ -255,6 +259,17 @@ export default async function AdminProspectsPage({
     ...prospect,
     created_at_label: DATE_FORMATTER.format(new Date(prospect.created_at)),
   }));
+  const prospectTable = (
+    <ProspectEmailTable
+      prospects={tableProspects}
+      newProspectIds={(newRows ?? []).map((row) => row.id)}
+      needsEnrichmentCount={needsEnrichmentCount ?? 0}
+      statusLabels={STATUS_LABELS}
+      archiveProspect={archiveProspect}
+      activateProspect={activateProspect}
+      deleteProspectPermanently={deleteProspectPermanently}
+    />
+  );
 
   return (
     <div dir="rtl" className="space-y-6">
@@ -482,23 +497,17 @@ export default async function AdminProspectsPage({
         </form>
 
         {prospects.length === 0 ? (
-          <p className="p-10 text-center text-sm text-slate-400">
-            {status === 'active'
-              ? 'لا توجد عيادات نشطة.'
-              : status === 'archived'
-                ? 'لا توجد عيادات مؤرشفة.'
-                : 'لا توجد عيادات مطابقة للفلاتر.'}
-          </p>
-        ) : (
-          <ProspectEmailTable
-            prospects={tableProspects}
-            newProspectIds={(newRows ?? []).map((row) => row.id)}
-            statusLabels={STATUS_LABELS}
-            archiveProspect={archiveProspect}
-            activateProspect={activateProspect}
-            deleteProspectPermanently={deleteProspectPermanently}
-          />
-        )}
+          <>
+            <p className="p-10 text-center text-sm text-slate-400">
+              {status === 'active'
+                ? 'لا توجد عيادات نشطة.'
+                : status === 'archived'
+                  ? 'لا توجد عيادات مؤرشفة.'
+                  : 'لا توجد عيادات مطابقة للفلاتر.'}
+            </p>
+            {needsEnrichmentCount ? prospectTable : null}
+          </>
+        ) : prospectTable}
       </section>
     </div>
   );
