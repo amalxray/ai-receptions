@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AlertTriangle, Archive, Loader2, Mail, MessageCircle, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { DEFAULT_WHATSAPP_MESSAGE } from '@/lib/communications/whatsappTemplates';
@@ -17,6 +17,7 @@ type ProspectRow = {
   doctor_name: string | null;
   phone: string | null;
   email: string | null;
+  website: string | null;
   city: string;
   country: string;
   status: string;
@@ -28,6 +29,7 @@ type ProspectRow = {
 type Props = {
   prospects: ProspectRow[];
   newProspectIds: string[];
+  needsEnrichmentCount: number;
   statusLabels: Record<string, string>;
   archiveProspect: (formData: FormData) => Promise<void>;
   activateProspect: (formData: FormData) => Promise<void>;
@@ -38,6 +40,12 @@ type BatchResult = {
   sent: number;
   failed: number;
   results?: Array<{ id: string; ok: boolean; error?: string; code?: string }>;
+};
+type EnrichmentApiResponse = {
+  enriched: number;
+  failed: number;
+  details: Array<{ prospectId: string; success: boolean }>;
+  nextCursor?: string;
 };
 type BulkDeleteResult = { deleted?: unknown; emails_deleted?: unknown; error?: unknown };
 type EmailDraft = { subject: string; body: string };
@@ -94,6 +102,41 @@ function responseErrorCode(payload: unknown): string | null {
     return payload.code;
   }
   return null;
+}
+
+function isEnrichmentApiResponse(value: unknown): value is EnrichmentApiResponse {
+  return typeof value === 'object'
+    && value !== null
+    && 'enriched' in value
+    && typeof value.enriched === 'number'
+    && Number.isInteger(value.enriched)
+    && 'failed' in value
+    && typeof value.failed === 'number'
+    && Number.isInteger(value.failed)
+    && 'details' in value
+    && Array.isArray(value.details)
+    && value.details.every((detail) => (
+      typeof detail === 'object'
+      && detail !== null
+      && 'prospectId' in detail
+      && typeof detail.prospectId === 'string'
+      && 'success' in detail
+      && typeof detail.success === 'boolean'
+    ))
+    && (!('nextCursor' in value) || typeof value.nextCursor === 'string');
+}
+
+async function postEnrichment(body: Record<string, unknown>): Promise<EnrichmentApiResponse> {
+  const response = await fetch('/api/admin/prospects/enrich', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(body),
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(responseError(payload, 'تعذّر إثراء بيانات العيادة.'));
+  if (!isEnrichmentApiResponse(payload)) throw new Error('استجابة الإثراء غير صالحة.');
+  return payload;
 }
 
 function normalizedProspectPhone(prospect: ProspectRow): string | null {
@@ -167,6 +210,7 @@ function downloadBackup(blob: Blob, filename: string): void {
 export default function ProspectEmailTable({
   prospects,
   newProspectIds,
+  needsEnrichmentCount,
   statusLabels,
   archiveProspect,
   activateProspect,
@@ -189,6 +233,10 @@ export default function ProspectEmailTable({
   const [regenerateInstructions, setRegenerateInstructions] = useState('');
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [busy, setBusy] = useState<'single' | 'ai' | 'batch' | null>(null);
+  const [enrichingId, setEnrichingId] = useState<string | null>(null);
+  const [batchEnrichmentProgress, setBatchEnrichmentProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [batchStopRequested, setBatchStopRequested] = useState(false);
+  const stopBatchRef = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -200,6 +248,64 @@ export default function ProspectEmailTable({
 
   function toggleSelected(id: string) {
     setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  }
+
+  async function enrichOne(prospect: ProspectRow) {
+    if (busy || enrichingId || batchEnrichmentProgress) return;
+    setEnrichingId(prospect.id);
+    setNotice(null);
+    setError(null);
+    try {
+      const result = await postEnrichment({ prospectId: prospect.id });
+      if (result.enriched > 0) {
+        setNotice('تم العثور على بيانات تواصل وتحديث العيادة.');
+        router.refresh();
+      } else {
+        setNotice('لم نعثر على بيانات إضافية.');
+      }
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : 'تعذّر إثراء بيانات العيادة.');
+    } finally {
+      setEnrichingId(null);
+    }
+  }
+
+  async function enrichAll() {
+    if (busy || enrichingId || batchEnrichmentProgress || needsEnrichmentCount === 0) return;
+    const total = needsEnrichmentCount;
+    let completed = 0;
+    let enriched = 0;
+    let failed = 0;
+    let cursor: string | undefined;
+    stopBatchRef.current = false;
+    setBatchStopRequested(false);
+    setBatchEnrichmentProgress({ completed, total });
+    setNotice(null);
+    setError(null);
+
+    try {
+      do {
+        const result = await postEnrichment({
+          batch: true,
+          ...(cursor ? { cursor } : {}),
+        });
+        completed += result.details.length;
+        enriched += result.enriched;
+        failed += result.failed;
+        setBatchEnrichmentProgress({ completed: Math.min(completed, total), total });
+        cursor = result.nextCursor;
+      } while (cursor && !stopBatchRef.current);
+
+      const stopped = stopBatchRef.current && Boolean(cursor);
+      setNotice(stopped
+        ? `تم إيقاف الإثراء بعد معالجة ${completed} عيادة: ${enriched} ناجحة، ${failed} فاشلة.`
+        : `اكتمل الإثراء: ${enriched} ناجحة، ${failed} لم يُعثر لها على بيانات.`);
+      router.refresh();
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : 'تعذّر إكمال إثراء العيادات.');
+    } finally {
+      setBatchEnrichmentProgress(null);
+    }
   }
 
   function openEmail(prospect: ProspectRow) {
@@ -541,16 +647,59 @@ export default function ProspectEmailTable({
           <Send className="h-4 w-4" />
           إرسال لكل الجدد ({Math.min(newProspectIds.length, 50)})
         </button>
+        <button type="button" onClick={() => void enrichAll()} disabled={busy !== null || bulkDeleteBusy || enrichingId !== null || batchEnrichmentProgress !== null || needsEnrichmentCount === 0} className="inline-flex items-center gap-2 rounded-xl border border-violet-400/40 px-4 py-2.5 text-sm font-semibold text-violet-200 hover:bg-violet-400/10 disabled:opacity-50">
+          {batchEnrichmentProgress
+            ? <Loader2 className="h-4 w-4 animate-spin" />
+            : <Sparkles className="h-4 w-4" />}
+          🤖 إثراء الكل ({needsEnrichmentCount})
+        </button>
         <button type="button" onClick={() => void previewBatch()} disabled={busy !== null || bulkDeleteBusy || batchPreviewBusy || newProspectIds.length === 0} className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 px-4 py-2.5 text-sm font-semibold text-cyan-200 hover:bg-cyan-400/10 disabled:opacity-50">
           {batchPreviewBusy && <Loader2 className="h-4 w-4 animate-spin" />}
           معاينة أول إيميل
         </button>
+        {batchEnrichmentProgress && (
+          <div className="min-w-52 flex-1" aria-live="polite">
+            <div className="mb-1 flex justify-between text-xs text-violet-200">
+              <span>{batchStopRequested ? 'جارٍ إيقاف الدفعة الحالية' : 'جارٍ إثراء العيادات'}</span>
+              <span>{batchEnrichmentProgress.completed}/{batchEnrichmentProgress.total}</span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="تقدم إثراء العيادات"
+              aria-valuemin={0}
+              aria-valuemax={batchEnrichmentProgress.total}
+              aria-valuenow={batchEnrichmentProgress.completed}
+              className="h-2 overflow-hidden rounded-full bg-slate-800"
+            >
+              <div
+                className="h-full rounded-full bg-violet-400 transition-[width]"
+                style={{ width: `${batchEnrichmentProgress.total > 0
+                  ? (batchEnrichmentProgress.completed / batchEnrichmentProgress.total) * 100
+                  : 0}%` }}
+              />
+            </div>
+          </div>
+        )}
+        {batchEnrichmentProgress && (
+          <button
+            type="button"
+            onClick={() => {
+              stopBatchRef.current = true;
+              setBatchStopRequested(true);
+            }}
+            disabled={batchStopRequested}
+            className="rounded-xl border border-red-400/40 px-3 py-2 text-sm text-red-200 hover:bg-red-400/10 disabled:opacity-50"
+          >
+            إيقاف
+          </button>
+        )}
         {notice && <span role="status" className="text-sm text-emerald-300">{notice}</span>}
         {error && !bulkDeleteOpen && <span role="alert" className="text-sm text-red-300">{error}</span>}
       </div>
 
-      <div className="max-w-full overflow-x-auto overscroll-x-contain">
-        <table className="w-full min-w-[980px] text-right text-sm">
+      {prospects.length > 0 && (
+        <div className="max-w-full overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[980px] text-right text-sm">
           <thead className="bg-slate-950/60 text-xs text-slate-400">
             <tr>
               <th scope="col" className="w-10 px-2 py-3"><span className="sr-only">تحديد</span></th>
@@ -558,6 +707,7 @@ export default function ProspectEmailTable({
               <th scope="col" className="px-2 py-3 font-medium">المدينة</th>
               <th scope="col" className="px-2 py-3 font-medium">الهاتف</th>
               <th scope="col" className="px-2 py-3 font-medium">البريد</th>
+              <th scope="col" className="px-2 py-3 font-medium">الموقع</th>
               <th scope="col" className="px-2 py-3 font-medium">الحالة</th>
               <th scope="col" className="px-2 py-3 font-medium">التاريخ</th>
               <th scope="col" className="w-32 whitespace-nowrap px-2 py-3 font-medium">إجراءات</th>
@@ -605,6 +755,21 @@ export default function ProspectEmailTable({
                       {prospect.email || '—'}
                     </span>
                   </td>
+                  <td className="max-w-[180px] px-2 py-3" dir="ltr">
+                    {prospect.website
+                      ? (
+                        <a
+                          href={prospect.website}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block max-w-[180px] truncate text-cyan-300 underline underline-offset-2"
+                          title={prospect.website}
+                        >
+                          {prospect.website}
+                        </a>
+                      )
+                      : '—'}
+                  </td>
                   <td className="px-2 py-3">
                     <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs leading-4 ${
                       prospect.status === 'needs_enrichment'
@@ -618,6 +783,21 @@ export default function ProspectEmailTable({
                   </td>
                   <td className="px-2 py-3">
                     <div className="flex items-center justify-end gap-1">
+                      {prospect.status === 'needs_enrichment' && (
+                        <button
+                          type="button"
+                          onClick={() => void enrichOne(prospect)}
+                          disabled={busy !== null || bulkDeleteBusy || enrichingId !== null || batchEnrichmentProgress !== null}
+                          title="بحث عن بيانات التواصل"
+                          aria-label={`بحث عن بيانات ${prospect.clinic_name}`}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-violet-400/30 px-2 py-1.5 text-xs text-violet-200 hover:bg-violet-400/10 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {enrichingId === prospect.id
+                            ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                            : <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />}
+                          {enrichingId === prospect.id ? 'جارٍ البحث...' : '🔍 بحث'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openWhatsApp(prospect)}
@@ -703,8 +883,9 @@ export default function ProspectEmailTable({
               );
             })}
           </tbody>
-        </table>
-      </div>
+          </table>
+        </div>
+      )}
 
       {bulkDeleteOpen && (
         <div className="fixed inset-0 z-[110] grid place-items-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm">
