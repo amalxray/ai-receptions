@@ -180,6 +180,26 @@ describe('admin prospect enrichment API', () => {
     expect(state.prospects.every((row) => row.status === 'new')).toBe(true);
   });
 
+  it('limits each batch page to five and returns a cursor for the next page', async () => {
+    const ids = [
+      '00000000-0000-4000-8000-000000000001',
+      '00000000-0000-4000-8000-000000000002',
+      '00000000-0000-4000-8000-000000000003',
+      '00000000-0000-4000-8000-000000000004',
+      '00000000-0000-4000-8000-000000000005',
+      '00000000-0000-4000-8000-000000000006',
+    ];
+    state.prospects = ids.map((id, index) => prospect(id, `Dental Clinic ${index + 1}`));
+
+    const response = await POST(request({ batch: true }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.details).toHaveLength(5);
+    expect(body.nextCursor).toBe(ids[4]);
+    expect(state.prospects[5].status).toBe('needs_enrichment');
+  });
+
   it('returns 400 when an individual prospect does not need enrichment', async () => {
     state.prospects[0].status = 'new';
     const response = await POST(request({ prospectId: firstId }));
