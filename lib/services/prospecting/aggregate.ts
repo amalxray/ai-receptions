@@ -1,5 +1,5 @@
 import { searchClinics } from './openstreetmap';
-import { searchFoursquareClinicsGrid } from './foursquare';
+import { FOURSQUARE_DENTAL_CATEGORY_ID, searchFoursquareClinicsGrid } from './foursquare';
 import { searchGeoapifyClinics } from './geoapify';
 import { getCountries, getCountryCallingCode, isSupportedCountry } from 'libphonenumber-js';
 import type { ProspectClinic } from './types';
@@ -44,7 +44,8 @@ const GENERIC_NAMES = new Set([
   'مركز',
 ]);
 
-const DENTAL_NAME_PATTERN = /أسنان|بانوراما|أشعة أسنان|تصوير أسنان|\bdent\b|tooth|panorama|dental x[- ]ray|dental imaging/i;
+const DENTAL_NAME_PATTERN = /dentist|dental|dentaire|orthodont|endodont|periodont|أسنان|اسنان/i;
+const NON_DENTAL_NAME_PATTERN = /ophthalm|\beye\b|عين|عيون|dermatolog|جلدية|gyne|نساء|neurolog|أعصاب|urolog|مسالك|\bENT\b|أنف|أذن|fertility|إخصاب|physio|علاج\s+طبيعي|pharm|صيدلية/i;
 
 export function isDentalRelevant(clinic: ProspectClinic): boolean {
   const name = clinic.clinic_name.trim();
@@ -52,18 +53,19 @@ export function isDentalRelevant(clinic: ProspectClinic): boolean {
   if (EXCLUDED_NAME_PATTERNS.some((pattern) => pattern.test(`${name} ${clinic.address ?? ''}`))) return false;
   if (!clinic.phone && !clinic.email && !clinic.website) return false;
   if (GENERIC_NAMES.has(name.toLocaleLowerCase('ar')) && !clinic.phone && !clinic.email && !clinic.website) return false;
+  if (NON_DENTAL_NAME_PATTERN.test(name)) return false;
 
   const tags = clinic.metadata.tags ?? {};
-  const categories = Object.values(tags).join(' ').toLocaleLowerCase('en');
   const sourceCategory = clinic.source === 'openstreetmap'
-    && ['dentist', 'healthcare:dentist'].some((value) => Object.values(tags).some((tag) => tag.toLowerCase() === value));
+    && (tags.amenity === 'dentist' || tags['healthcare:speciality'] === 'dentistry');
+  const foursquareCategories = (tags['foursquare:categories'] ?? '').split(',').map((category) => category.trim());
   const foursquareDentist = clinic.source === 'foursquare'
-    && (/(^|,)(15014|15015)(,|$)/.test(tags['foursquare:categories'] ?? '')
-      || /dentist|dental hygienist/i.test(tags['foursquare:category_names'] ?? ''));
-  const geoapifyDentist = clinic.source === 'geoapify' && categories.includes('healthcare.dentist');
+    && (foursquareCategories.includes(FOURSQUARE_DENTAL_CATEGORY_ID)
+      || /dentist|dental|dentaire|orthodont|endodont|periodont/i.test(tags['foursquare:category_names'] ?? ''));
+  const geoapifyDentist = clinic.source === 'geoapify'
+    && clinic.metadata.categories?.includes('healthcare.dentist') === true;
 
-  return sourceCategory || foursquareDentist || geoapifyDentist || DENTAL_NAME_PATTERN.test(name)
-    || clinic.source === 'geoapify';
+  return sourceCategory || foursquareDentist || geoapifyDentist || DENTAL_NAME_PATTERN.test(name);
 }
 
 function normalizePhone(value: string | undefined) {
@@ -86,10 +88,11 @@ function normalizeName(value: string) {
 }
 
 function dedupeKey(clinic: ProspectClinic) {
-  return clinic.source_id
-    || normalizePhone(clinic.phone)
+  const normalizedName = normalizeName(clinic.clinic_name);
+  const normalizedCity = normalizeName(clinic.city);
+  return normalizePhone(clinic.phone)
     || websiteDomain(clinic.website)
-    || `${normalizeName(clinic.clinic_name)}:${normalizeName(clinic.city)}`;
+    || (normalizedName && normalizedCity ? `${normalizedName}:${normalizedCity}` : clinic.source_id);
 }
 
 function ensureProvenance(clinic: ProspectClinic): ProspectClinic {

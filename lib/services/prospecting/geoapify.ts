@@ -5,6 +5,7 @@ const GEOAPIFY_URL = 'https://api.geoapify.com/v2/places';
 const REQUEST_TIMEOUT_MS = 30_000;
 const PAGE_SIZE = 500;
 const MAX_PAGES = 4;
+const DENTAL_CATEGORY = 'healthcare.dentist';
 
 type GeoapifyProperties = {
   place_id?: string;
@@ -42,7 +43,7 @@ function primitiveTags(properties: GeoapifyProperties): Record<string, string> {
 async function requestPlaces(filter: string, apiKey: string, offset: number): Promise<GeoapifyFeature[]> {
   const url = new URL(GEOAPIFY_URL);
   url.search = new URLSearchParams({
-    categories: 'healthcare.dentist,healthcare.clinic_or_praxis',
+    categories: DENTAL_CATEGORY,
     filter,
     limit: String(PAGE_SIZE),
     offset: String(offset),
@@ -87,24 +88,21 @@ export async function searchGeoapifyClinics(
   const apiKey = process.env.GEOAPIFY_API_KEY?.trim();
   if (!apiKey) throw new Error('GEOAPIFY_API_KEY is not configured.');
 
-  let features: GeoapifyFeature[];
-  try {
-    features = await requestPlacesPages(`place:${city.trim()},${country.trim()}`, apiKey);
-  } catch (placeError) {
-    const location = await geocodeCity(city, country);
-    if (!location) {
-      throw new Error(`Geoapify place filter failed: ${placeError instanceof Error ? placeError.message : 'Unknown error'}`);
-    }
-    try {
-      features = await requestPlacesPages(`circle:${location.lon},${location.lat},15000`, apiKey);
-    } catch (circleError) {
-      throw new Error(`Geoapify place and circle filters failed: ${circleError instanceof Error ? circleError.message : 'Unknown error'}`);
-    }
-  }
+  const location = await geocodeCity(city, country);
+  if (!location) throw new Error(`City not found: ${city}, ${country}`);
+  const features = await requestPlacesPages(
+    `circle:${location.lon},${location.lat},15000`,
+    apiKey,
+  );
 
   const clinics: ProspectClinic[] = [];
   for (const feature of features) {
     const properties = feature.properties ?? {};
+    const categories = Array.isArray(properties.categories)
+      ? properties.categories.filter((category): category is string => typeof category === 'string')
+      : [];
+    if (!categories.includes(DENTAL_CATEGORY)) continue;
+
     const name = stringValue(properties.name) ?? stringValue(properties.formatted)?.split(',')[0]?.trim();
     const placeId = stringValue(properties.place_id);
     if (!name || !placeId) continue;
@@ -132,6 +130,7 @@ export async function searchGeoapifyClinics(
       metadata: {
         ...(latitude !== undefined ? { latitude } : {}),
         ...(longitude !== undefined ? { longitude } : {}),
+        categories,
         tags: { ...primitiveTags(properties), 'geoapify:source': 'geoapify' },
       },
     });
