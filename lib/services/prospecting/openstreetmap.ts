@@ -21,7 +21,7 @@ export type OSMClinic = {
   country: string;
   source: 'openstreetmap';
   source_id: string;
-  status?: 'new' | 'needs_enrichment';
+  status?: 'new' | 'needs_enrichment' | 'rejected';
   metadata: {
     latitude?: number;
     longitude?: number;
