@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/services/prospecting/openstreetmap', () => ({ searchClinics: mocks.searchClinics }));
-vi.mock('@/lib/services/prospecting/foursquare', () => ({ searchFoursquareClinicsGrid: mocks.searchFoursquareClinicsGrid }));
+vi.mock('@/lib/services/prospecting/foursquare', () => ({
+  FOURSQUARE_DENTAL_CATEGORY_ID: '4bf58dd8d48988d178941735',
+  searchFoursquareClinicsGrid: mocks.searchFoursquareClinicsGrid,
+}));
 vi.mock('@/lib/services/prospecting/geoapify', () => ({ searchGeoapifyClinics: mocks.searchGeoapifyClinics }));
 
 import {
@@ -35,7 +38,7 @@ describe('fetchAllClinics', () => {
     ]);
     mocks.searchFoursquareClinicsGrid.mockResolvedValue([
       {
-        clinic_name: 'Al Noor Clinic', city: 'نابلس', country: 'PS', phone: '+970-599-000-000', website: 'https://alnoor.example', source: 'foursquare', source_id: 'foursquare:1', metadata: { tags: { 'foursquare:categories': '15014' } },
+        clinic_name: 'Al Noor Clinic', city: 'نابلس', country: 'PS', phone: '+970-599-000-000', website: 'https://alnoor.example', source: 'foursquare', source_id: 'foursquare:1', metadata: { tags: { 'foursquare:categories': '4bf58dd8d48988d178941735' } },
       },
     ]);
     mocks.searchGeoapifyClinics.mockRejectedValue(new Error('quota exceeded'));
@@ -49,7 +52,7 @@ describe('fetchAllClinics', () => {
       { name: 'Foursquare', count: 1 },
       { name: 'Geoapify', count: 0, error: 'quota exceeded' },
       { name: 'PhoneFilter', count: 0, filtered: 0 },
-      { name: 'QualityFilter', count: 0, filtered: 3 },
+      { name: 'QualityFilter', count: 0, filtered: 2 },
     ]);
   });
 
@@ -61,27 +64,59 @@ describe('fetchAllClinics', () => {
     expect(isDentalRelevant({ ...base, clinic_name: 'عيادة أسنان', phone: '0599000000' })).toBe(true);
   });
 
+  it('accepts explicit dental evidence and rejects non-dental specialties', () => {
+    const base = {
+      city: 'نابلس',
+      country: 'PS',
+      phone: '0599000000',
+      source: 'geoapify' as const,
+      source_id: 'geo:1',
+      metadata: { categories: ['healthcare.dentist'], tags: {} },
+    };
+    expect(isDentalRelevant({ ...base, clinic_name: 'عيادة عامة' })).toBe(true);
+    expect(isDentalRelevant({
+      ...base,
+      clinic_name: 'عيادة عامة',
+      metadata: { categories: ['healthcare.clinic_or_praxis'], tags: {} },
+    })).toBe(false);
+
+    for (const clinic_name of [
+      'Eye Care Center',
+      'عيادة عيون',
+      'Dermatology Clinic',
+      'عيادة نساء',
+      'ENT Clinic',
+      'Fertility Center',
+      'Physio Clinic',
+      'صيدلية النور',
+    ]) {
+      expect(isDentalRelevant({ ...base, clinic_name })).toBe(false);
+    }
+
+    expect(isDentalRelevant({ ...base, clinic_name: 'Orthodontic Center' })).toBe(true);
+  });
+
   it('filters international and local mobile prefixes that conflict with the selected country', () => {
     const clinics = [
       {
         clinic_name: 'Amman Dental Center', city: 'عمّان', country: 'JO', phone: '+962 6 555 0100',
-        source: 'foursquare' as const, source_id: 'foursquare:jo', metadata: { tags: { 'foursquare:categories': '15014' } },
+        source: 'foursquare' as const, source_id: 'foursquare:jo', metadata: { tags: { 'foursquare:categories': '4bf58dd8d48988d178941735' } },
       },
       {
         clinic_name: 'New York Dental', city: 'عمّان', country: 'JO', phone: '+1-212-555-0100',
-        source: 'foursquare' as const, source_id: 'foursquare:us', metadata: { tags: { 'foursquare:categories': '15014' } },
+        source: 'foursquare' as const, source_id: 'foursquare:us', metadata: { tags: { 'foursquare:categories': '4bf58dd8d48988d178941735' } },
       },
       {
         clinic_name: 'Amman Mobile Dentist', city: 'عمّان', country: 'JO', phone: '079 123 4567',
-        source: 'foursquare' as const, source_id: 'foursquare:jo-local', metadata: { tags: { 'foursquare:categories': '15014' } },
+        source: 'foursquare' as const, source_id: 'foursquare:jo-local', metadata: { tags: { 'foursquare:categories': '4bf58dd8d48988d178941735' } },
       },
       {
         clinic_name: 'Local Landline Dentist', city: 'عمّان', country: 'JO', phone: '06 555 0100',
-        source: 'foursquare' as const, source_id: 'foursquare:landline', metadata: { tags: { 'foursquare:categories': '15014' } },
+        source: 'foursquare' as const, source_id: 'foursquare:landline', metadata: { tags: { 'foursquare:categories': '4bf58dd8d48988d178941735' } },
       },
       {
         clinic_name: 'No Phone Dental', city: 'عمّان', country: 'JO', website: 'https://no-phone.example',
-        source: 'foursquare' as const, source_id: 'foursquare:no-phone', metadata: { tags: { 'foursquare:categories': '15014' } },
+        source: 'foursquare' as const, source_id: 'foursquare:no-phone', metadata: { tags: { 'foursquare:categories': '4bf58dd8d48988d178941735' } },
       },
     ];
     mocks.searchClinics.mockResolvedValue([]);
