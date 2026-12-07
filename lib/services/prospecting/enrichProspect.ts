@@ -149,12 +149,10 @@ export async function enrichProspect(
   try {
     generatedJson = JSON.parse(generated.text);
   } catch {
-    throw new ProspectEnrichmentError('أعاد Groq استجابة JSON غير صالحة.');
+    return null;
   }
   const extraction = contactExtractionSchema.safeParse(generatedJson);
-  if (!extraction.success) {
-    throw new ProspectEnrichmentError('تعذّر التحقق من تنسيق بيانات التواصل المستخرجة.');
-  }
+  if (!extraction.success) return null;
 
   const phone = validPhone(extraction.data.phone);
   const email = validEmail(extraction.data.email);

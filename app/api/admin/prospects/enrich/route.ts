@@ -40,6 +40,11 @@ type EnrichmentDetail = {
   website?: string | null;
 };
 
+type ProcessResult = {
+  detail: EnrichmentDetail;
+  responseStatus?: 400 | 404 | 409 | 500;
+};
+
 function metadataRecord(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? { ...(value as Record<string, unknown>) }
@@ -65,19 +70,32 @@ async function recordFailure(prospect: ProspectRecord, reason: string): Promise<
   return error ? `${reason} تعذّر حفظ سبب الفشل: ${error.message}` : reason;
 }
 
-async function processProspect(id: string): Promise<EnrichmentDetail> {
+async function processProspect(id: string): Promise<ProcessResult> {
   const { data, error } = await supabaseAdmin
     .from('prospects')
     .select('id, clinic_name, city, status, phone, email, website, metadata')
     .eq('id', id)
     .maybeSingle();
 
-  if (error) return { prospectId: id, success: false, error: `تعذّر تحميل العيادة: ${error.message}` };
-  if (!data) return { prospectId: id, success: false, error: 'العيادة المحتملة غير موجودة.' };
+  if (error) {
+    return {
+      detail: { prospectId: id, success: false, error: `تعذّر تحميل العيادة: ${error.message}` },
+      responseStatus: 500,
+    };
+  }
+  if (!data) {
+    return {
+      detail: { prospectId: id, success: false, error: 'العيادة المحتملة غير موجودة.' },
+      responseStatus: 404,
+    };
+  }
 
   const prospect = data as ProspectRecord;
   if (prospect.status !== 'needs_enrichment') {
-    return { prospectId: id, success: false, error: 'هذه العيادة ليست بحالة بحاجة إلى إثراء.' };
+    return {
+      detail: { prospectId: id, success: false, error: 'هذه العيادة ليست بحالة بحاجة إلى إثراء.' },
+      responseStatus: 400,
+    };
   }
 
   let enrichment;
@@ -86,18 +104,14 @@ async function processProspect(id: string): Promise<EnrichmentDetail> {
   } catch (caughtError) {
     const reason = errorMessage(caughtError);
     return {
-      prospectId: id,
-      success: false,
-      error: await recordFailure(prospect, reason),
+      detail: { prospectId: id, success: false, error: await recordFailure(prospect, reason) },
     };
   }
 
   if (!enrichment) {
     const reason = 'لم نعثر على بيانات تواصل إضافية موثوقة.';
     return {
-      prospectId: id,
-      success: false,
-      error: await recordFailure(prospect, reason),
+      detail: { prospectId: id, success: false, error: await recordFailure(prospect, reason) },
     };
   }
 
@@ -124,28 +138,36 @@ async function processProspect(id: string): Promise<EnrichmentDetail> {
 
   if (updateError) {
     const reason = `تعذّر حفظ بيانات التواصل: ${updateError.message}`;
-    return { prospectId: id, success: false, error: await recordFailure(prospect, reason) };
+    return {
+      detail: { prospectId: id, success: false, error: await recordFailure(prospect, reason) },
+      responseStatus: 500,
+    };
   }
   if (!updated) {
-    return { prospectId: id, success: false, error: 'تغيّرت حالة العيادة أثناء الإثراء ولم تُحفظ البيانات.' };
+    return {
+      detail: { prospectId: id, success: false, error: 'تغيّرت حالة العيادة أثناء الإثراء ولم تُحفظ البيانات.' },
+      responseStatus: 409,
+    };
   }
 
   return {
-    prospectId: id,
-    success: true,
-    phone: enrichment.phone,
-    email: enrichment.email,
-    website: enrichment.website,
+    detail: {
+      prospectId: id,
+      success: true,
+      phone: enrichment.phone,
+      email: enrichment.email,
+      website: enrichment.website,
+    },
   };
 }
 
-async function processIds(ids: string[]): Promise<EnrichmentDetail[]> {
-  const details: EnrichmentDetail[] = [];
+async function processIds(ids: string[]): Promise<ProcessResult[]> {
+  const results: ProcessResult[] = [];
   for (let index = 0; index < ids.length; index += PROCESS_CONCURRENCY) {
     const group = ids.slice(index, index + PROCESS_CONCURRENCY);
-    details.push(...await Promise.all(group.map(processProspect)));
+    results.push(...await Promise.all(group.map(processProspect)));
   }
-  return details;
+  return results;
 }
 
 export async function POST(req: Request) {
@@ -187,11 +209,16 @@ export async function POST(req: Request) {
     if (ids.length === BATCH_SIZE) nextCursor = ids[ids.length - 1];
   }
 
-  const details = await processIds(ids);
+  const results = await processIds(ids);
+  const details = results.map((result) => result.detail);
+  const responseStatus = 'prospectId' in parsed.data
+    ? results[0]?.responseStatus
+    : undefined;
   return NextResponse.json({
     enriched: details.filter((detail) => detail.success).length,
     failed: details.filter((detail) => !detail.success).length,
     details,
+    ...(responseStatus ? { error: details[0]?.error } : {}),
     ...(nextCursor ? { nextCursor } : {}),
-  });
+  }, { status: responseStatus ?? 200 });
 }

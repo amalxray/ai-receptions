@@ -88,6 +88,19 @@ describe('enrichProspect', () => {
     await expect(enrichProspect({ clinic_name: 'Unknown', city: 'Nablus' })).resolves.toBeNull();
   });
 
+  it('returns null when Serper has no organic results', async () => {
+    mocks.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ organic: [] }), { status: 200 }));
+
+    await expect(enrichProspect({ clinic_name: 'Unknown', city: 'Nablus' })).resolves.toBeNull();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it('returns null when Groq returns invalid JSON', async () => {
+    mocks.generate.mockResolvedValueOnce({ text: 'not valid json' });
+
+    await expect(enrichProspect({ clinic_name: 'Smile Dental', city: 'Nablus' })).resolves.toBeNull();
+  });
+
   it('rejects invalid phone, email, and non-http website values', async () => {
     providerResult({
       phone: 'call us',

@@ -180,6 +180,34 @@ describe('admin prospect enrichment API', () => {
     expect(state.prospects.every((row) => row.status === 'new')).toBe(true);
   });
 
+  it('returns 400 when an individual prospect does not need enrichment', async () => {
+    state.prospects[0].status = 'new';
+    const response = await POST(request({ prospectId: firstId }));
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      enriched: 0,
+      failed: 1,
+      error: 'هذه العيادة ليست بحالة بحاجة إلى إثراء.',
+    });
+    expect(mocks.enrichProspect).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for an individual prospect that does not exist', async () => {
+    const missingId = 'c4e328d6-0d21-4756-b369-8dc86bb85ef7';
+    const response = await POST(request({ prospectId: missingId }));
+    const body = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(body).toMatchObject({
+      enriched: 0,
+      failed: 1,
+      error: 'العيادة المحتملة غير موجودة.',
+    });
+    expect(mocks.enrichProspect).not.toHaveBeenCalled();
+  });
+
   it('rejects unauthenticated requests', async () => {
     state.authorized = false;
     const response = await POST(request({ prospectId: firstId }));

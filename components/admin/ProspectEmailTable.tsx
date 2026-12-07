@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AlertTriangle, Archive, Loader2, Mail, MessageCircle, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { DEFAULT_WHATSAPP_MESSAGE } from '@/lib/communications/whatsappTemplates';
@@ -235,6 +235,8 @@ export default function ProspectEmailTable({
   const [busy, setBusy] = useState<'single' | 'ai' | 'batch' | null>(null);
   const [enrichingId, setEnrichingId] = useState<string | null>(null);
   const [batchEnrichmentProgress, setBatchEnrichmentProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [batchStopRequested, setBatchStopRequested] = useState(false);
+  const stopBatchRef = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -275,6 +277,8 @@ export default function ProspectEmailTable({
     let enriched = 0;
     let failed = 0;
     let cursor: string | undefined;
+    stopBatchRef.current = false;
+    setBatchStopRequested(false);
     setBatchEnrichmentProgress({ completed, total });
     setNotice(null);
     setError(null);
@@ -290,9 +294,12 @@ export default function ProspectEmailTable({
         failed += result.failed;
         setBatchEnrichmentProgress({ completed: Math.min(completed, total), total });
         cursor = result.nextCursor;
-      } while (cursor);
+      } while (cursor && !stopBatchRef.current);
 
-      setNotice(`اكتمل الإثراء: ${enriched} ناجحة، ${failed} لم يُعثر لها على بيانات.`);
+      const stopped = stopBatchRef.current && Boolean(cursor);
+      setNotice(stopped
+        ? `تم إيقاف الإثراء بعد معالجة ${completed} عيادة: ${enriched} ناجحة، ${failed} فاشلة.`
+        : `اكتمل الإثراء: ${enriched} ناجحة، ${failed} لم يُعثر لها على بيانات.`);
       router.refresh();
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : 'تعذّر إكمال إثراء العيادات.');
@@ -644,7 +651,7 @@ export default function ProspectEmailTable({
           {batchEnrichmentProgress
             ? <Loader2 className="h-4 w-4 animate-spin" />
             : <Sparkles className="h-4 w-4" />}
-          إثراء كل العيادات الناقصة ({needsEnrichmentCount})
+          🤖 إثراء الكل ({needsEnrichmentCount})
         </button>
         <button type="button" onClick={() => void previewBatch()} disabled={busy !== null || bulkDeleteBusy || batchPreviewBusy || newProspectIds.length === 0} className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 px-4 py-2.5 text-sm font-semibold text-cyan-200 hover:bg-cyan-400/10 disabled:opacity-50">
           {batchPreviewBusy && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -653,7 +660,7 @@ export default function ProspectEmailTable({
         {batchEnrichmentProgress && (
           <div className="min-w-52 flex-1" aria-live="polite">
             <div className="mb-1 flex justify-between text-xs text-violet-200">
-              <span>جارٍ إثراء العيادات</span>
+              <span>{batchStopRequested ? 'جارٍ إيقاف الدفعة الحالية' : 'جارٍ إثراء العيادات'}</span>
               <span>{batchEnrichmentProgress.completed}/{batchEnrichmentProgress.total}</span>
             </div>
             <div
@@ -672,6 +679,19 @@ export default function ProspectEmailTable({
               />
             </div>
           </div>
+        )}
+        {batchEnrichmentProgress && (
+          <button
+            type="button"
+            onClick={() => {
+              stopBatchRef.current = true;
+              setBatchStopRequested(true);
+            }}
+            disabled={batchStopRequested}
+            className="rounded-xl border border-red-400/40 px-3 py-2 text-sm text-red-200 hover:bg-red-400/10 disabled:opacity-50"
+          >
+            إيقاف
+          </button>
         )}
         {notice && <span role="status" className="text-sm text-emerald-300">{notice}</span>}
         {error && !bulkDeleteOpen && <span role="alert" className="text-sm text-red-300">{error}</span>}
@@ -775,7 +795,7 @@ export default function ProspectEmailTable({
                           {enrichingId === prospect.id
                             ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
                             : <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />}
-                          {enrichingId === prospect.id ? 'جارٍ البحث...' : 'بحث عن بيانات'}
+                          {enrichingId === prospect.id ? 'جارٍ البحث...' : '🔍 بحث'}
                         </button>
                       )}
                       <button
