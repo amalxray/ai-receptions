@@ -264,6 +264,20 @@ describe('prospect email protection helpers', () => {
     )).rejects.toMatchObject({ status: 409 });
   });
 
+  it('blocks email previews and sends for prospects that need enrichment', async () => {
+    state.prospect = { ...state.prospect!, status: 'needs_enrichment' };
+
+    await expect(sendProspectEmail(
+      'prospect-id',
+      { generateDraft: true, preview: true },
+      { type: 'initial' },
+    )).rejects.toMatchObject({
+      status: 409,
+      code: 'NEEDS_ENRICHMENT',
+      message: 'هذه العيادة بحاجة إلى إثراء بياناتها قبل التواصل. أضف وسيلة تواصل أولاً.',
+    });
+  });
+
   it('allows initial email preview for a contacted prospect when the UI was stale', async () => {
     state.prospect = { ...state.prospect!, status: 'contacted' };
 

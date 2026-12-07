@@ -34,13 +34,18 @@ export async function POST(req: Request) {
       ? await skipFollowUp(parsed.data.id, parsed.data.stage)
       : await sendFollowUp(parsed.data.id, parsed.data.stage);
     if (result.success === false) {
-      return NextResponse.json({ success: false, error: result.error }, { status: result.status });
+      return NextResponse.json({
+        success: false,
+        error: result.error,
+        ...(result.code ? { code: result.code } : {}),
+      }, { status: result.status });
     }
     return NextResponse.json({ success: true });
   } catch (error) {
     const status = error instanceof ProspectEmailError ? error.status : 500;
     return NextResponse.json({
       error: error instanceof Error ? error.message : 'تعذّر تنفيذ إجراء المتابعة.',
+      ...(error instanceof ProspectEmailError && error.code ? { code: error.code } : {}),
     }, { status });
   }
 }

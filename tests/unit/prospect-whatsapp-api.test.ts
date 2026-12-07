@@ -5,6 +5,9 @@ const state = vi.hoisted(() => ({
   prospect: {
     id: 'd6d3ea46-074a-4fdb-b502-fd2259ab6739',
     status: 'new',
+    phone: null as string | null,
+    email: null as string | null,
+    website: null as string | null,
     metadata: { source: 'manual', whatsapp_sent: 2 },
   },
   update: null as null | { metadata: Record<string, unknown>; status: string },
@@ -64,6 +67,9 @@ describe('admin prospect WhatsApp tracking API', () => {
     state.prospect = {
       id: prospectId,
       status: 'new',
+      phone: null,
+      email: null,
+      website: null,
       metadata: { source: 'manual', whatsapp_sent: 2 },
     };
     state.update = null;
@@ -87,6 +93,27 @@ describe('admin prospect WhatsApp tracking API', () => {
     expect(response.status).toBe(200);
     expect(state.update?.status).toBe('contacted');
     expect(Number.isNaN(Date.parse(String(state.update?.metadata.last_whatsapp_no_reply)))).toBe(false);
+  });
+
+  it('rejects WhatsApp actions for contactless prospects needing enrichment', async () => {
+    state.prospect.status = 'needs_enrichment';
+    const response = await patch('opened');
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      error: 'هذه العيادة بحاجة إلى إثراء بياناتها قبل التواصل. أضف وسيلة تواصل أولاً.',
+      code: 'NEEDS_ENRICHMENT',
+    });
+    expect(state.update).toBeNull();
+  });
+
+  it('allows the contact status transition after a method has been added', async () => {
+    state.prospect.status = 'needs_enrichment';
+    state.prospect.phone = '+970599123456';
+    const response = await patch('opened');
+
+    expect(response.status).toBe(200);
+    expect(state.update?.status).toBe('contacted');
   });
 
   it.each([

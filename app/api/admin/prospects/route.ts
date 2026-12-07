@@ -35,6 +35,7 @@ const deleteProspectSchema = z.object({
 
 const PROSPECT_STATUSES = [
   'new',
+  'needs_enrichment',
   'contacted',
   'replied',
   'meeting',

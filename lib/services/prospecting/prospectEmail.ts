@@ -7,6 +7,8 @@ import { getEmailProvider } from '@/lib/communications/email/provider';
 import { getAppBaseUrl } from '@/lib/communications/links';
 
 export const DAILY_EMAIL_LIMIT = 50;
+export const NEEDS_ENRICHMENT_CODE = 'NEEDS_ENRICHMENT';
+export const NEEDS_ENRICHMENT_MESSAGE = 'هذه العيادة بحاجة إلى إثراء بياناتها قبل التواصل. أضف وسيلة تواصل أولاً.';
 const STALE_QUEUED_EMAIL_MS = 60 * 60 * 1000;
 export type ProspectEmailType = 'initial' | 'follow_up_1' | 'follow_up_2' | 'manual';
 
@@ -34,11 +36,13 @@ type EligibleProspect = Pick<ProspectRecord, 'email' | 'unsubscribed_at'>;
 
 export class ProspectEmailError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = 'ProspectEmailError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -148,6 +152,9 @@ async function loadProspect(
   if (!data) throw new ProspectEmailError(404, 'العيادة المحتملة غير موجودة.');
 
   const prospect = data as ProspectRecord;
+  if (prospect.status === 'needs_enrichment') {
+    throw new ProspectEmailError(409, NEEDS_ENRICHMENT_MESSAGE, NEEDS_ENRICHMENT_CODE);
+  }
   if (allowedStatuses && !allowedStatuses.some((status) => status === prospect.status)) {
     throw new ProspectEmailError(409, 'تم تخطي السجل لأن حالته الحالية لا تسمح بالإرسال الأولي.');
   }

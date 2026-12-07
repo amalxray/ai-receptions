@@ -5,6 +5,8 @@ import {
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
+  NEEDS_ENRICHMENT_CODE,
+  NEEDS_ENRICHMENT_MESSAGE,
   ProspectEmailError,
   sendProspectEmail,
 } from '@/lib/services/prospecting/prospectEmail';
@@ -205,8 +207,18 @@ function emailTypeForStage(stage: FollowUpStage): FollowUpEmailType {
 export async function sendFollowUp(
   id: string,
   stage: FollowUpStage,
-): Promise<{ success: true } | { success: false; error: string; status: number }> {
+): Promise<{ success: true } | { success: false; error: string; status: number; code?: string }> {
   try {
+    const { data: current, error: currentError } = await supabaseAdmin
+      .from('prospects')
+      .select('status')
+      .eq('id', id)
+      .maybeSingle();
+    if (currentError) throw new ProspectEmailError(500, `تعذّر تحميل حالة العيادة: ${currentError.message}`);
+    if (current?.status === 'needs_enrichment') {
+      throw new ProspectEmailError(409, NEEDS_ENRICHMENT_MESSAGE, NEEDS_ENRICHMENT_CODE);
+    }
+
     const pending = await getPendingFollowUps();
     const prospect = pending[stage].find((item) => item.id === id);
     if (!prospect) {
@@ -249,6 +261,7 @@ export async function sendFollowUp(
       success: false,
       error: error instanceof Error ? error.message : 'تعذّر إرسال رسالة المتابعة.',
       status: error instanceof ProspectEmailError ? error.status : 500,
+      ...(error instanceof ProspectEmailError && error.code ? { code: error.code } : {}),
     };
   }
 }
@@ -256,7 +269,7 @@ export async function sendFollowUp(
 export async function skipFollowUp(
   id: string,
   stage: FollowUpStage,
-): Promise<{ success: true } | { success: false; error: string; status: number }> {
+): Promise<{ success: true } | { success: false; error: string; status: number; code?: string }> {
   const pending = await getPendingFollowUps();
   if (!pending[stage].some((prospect) => prospect.id === id)) {
     return { success: false, error: 'لم تعد هذه العيادة ضمن قائمة المتابعة.', status: 409 };

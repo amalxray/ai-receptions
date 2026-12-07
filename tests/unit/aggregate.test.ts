@@ -56,12 +56,51 @@ describe('fetchAllClinics', () => {
     ]);
   });
 
-  it('rejects Hebrew, excluded, and contactless entries', () => {
+  it('rejects Hebrew and excluded entries but retains contactless dental entries', () => {
     const base = { city: 'نابلس', country: 'PS', source: 'openstreetmap' as const, source_id: 'x', metadata: { tags: {} } };
     expect(isDentalRelevant({ ...base, clinic_name: 'מרפאת שיניים', phone: '0599000000' })).toBe(false);
     expect(isDentalRelevant({ ...base, clinic_name: 'مستشفى النور', phone: '0599000000' })).toBe(false);
-    expect(isDentalRelevant({ ...base, clinic_name: 'عيادة أسنان', phone: null })).toBe(false);
+    expect(isDentalRelevant({ ...base, clinic_name: 'عيادة أسنان', phone: null })).toBe(true);
     expect(isDentalRelevant({ ...base, clinic_name: 'عيادة أسنان', phone: '0599000000' })).toBe(true);
+  });
+
+  it.each([
+    ['healthcare', 'dentist'],
+    ['nominatim:type', 'dentist'],
+    ['medical_specialty', 'dentistry'],
+  ])('accepts OSM dental tag %s=%s without requiring a dental name', (key, value) => {
+    expect(isDentalRelevant({
+      clinic_name: 'عيادة النور',
+      city: 'نابلس',
+      country: 'PS',
+      source: 'openstreetmap',
+      source_id: `osm:${key}`,
+      metadata: { tags: { [key]: value } },
+    })).toBe(true);
+  });
+
+  it('marks contactless OSM dentists for enrichment instead of rejecting them', async () => {
+    mocks.searchClinics.mockResolvedValue([{
+      clinic_name: 'عيادة النور',
+      city: 'نابلس',
+      country: 'PS',
+      source: 'openstreetmap',
+      source_id: 'osm:needs-enrichment',
+      metadata: { tags: { healthcare: 'dentist' } },
+    }]);
+    mocks.searchFoursquareClinicsGrid.mockResolvedValue([]);
+    mocks.searchGeoapifyClinics.mockResolvedValue([]);
+
+    const result = await fetchAllClinics('نابلس', 'PS');
+
+    expect(result.clinics).toMatchObject([
+      { source_id: 'osm:needs-enrichment', status: 'needs_enrichment' },
+    ]);
+    expect(result.sources[result.sources.length - 1]).toEqual({
+      name: 'QualityFilter',
+      count: 0,
+      filtered: 0,
+    });
   });
 
   it('accepts explicit dental evidence and rejects non-dental specialties', () => {

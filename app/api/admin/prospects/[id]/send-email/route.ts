@@ -49,7 +49,10 @@ export async function POST(
     return NextResponse.json({ data: result });
   } catch (error) {
     if (error instanceof ProspectEmailError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return NextResponse.json({
+        error: error.message,
+        ...(error.code ? { code: error.code } : {}),
+      }, { status: error.status });
     }
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'فشل إرسال البريد.' },

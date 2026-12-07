@@ -163,6 +163,18 @@ describe('hybrid prospect follow-up', () => {
     expect(pending.stage_2).toEqual([]);
   });
 
+  it('blocks follow-up for prospects that need enrichment with the shared error code', async () => {
+    state.prospects = [makeProspect({ status: 'needs_enrichment', phone: null, email: null })];
+
+    await expect(sendFollowUp(prospectId, 'stage_1')).resolves.toEqual({
+      success: false,
+      error: 'هذه العيادة بحاجة إلى إثراء بياناتها قبل التواصل. أضف وسيلة تواصل أولاً.',
+      status: 409,
+      code: 'NEEDS_ENRICHMENT',
+    });
+    expect(state.sendProspectEmail).not.toHaveBeenCalled();
+  });
+
   it('ignores stale queued first follow-ups but keeps recent reservations active', async () => {
     state.emails.push(makeEmail('follow_up_1', '2026-01-04T12:00:00.000Z', { status: 'failed' }));
     state.emails.push(makeEmail('follow_up_1', '2026-01-04T12:00:00.000Z', {
