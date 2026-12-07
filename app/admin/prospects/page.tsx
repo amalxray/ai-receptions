@@ -55,6 +55,7 @@ const STATUS_FILTERS = [
   { value: 'all', label: 'كل الحالات' },
   { value: 'active', label: 'نشط' },
   { value: 'new', label: 'جديد' },
+  { value: 'needs_enrichment', label: 'بحاجة إلى إثراء' },
   { value: 'contacted', label: 'تم التواصل' },
   { value: 'archived', label: 'مؤرشف' },
   { value: 'rejected', label: 'مرفوض' },
@@ -62,6 +63,7 @@ const STATUS_FILTERS = [
 
 const STATUS_LABELS: Record<string, string> = {
   new: 'جديد',
+  needs_enrichment: 'بحاجة إلى إثراء',
   contacted: 'تم التواصل',
   replied: 'ردّت',
   meeting: 'اجتماع',
@@ -206,7 +208,13 @@ export default async function AdminProspectsPage({
     .order('created_at', { ascending: false })
     .limit(200);
   if (status === 'active') prospectsQuery = prospectsQuery.in('status', ACTIVE_STATUSES);
-  else if (status === 'new' || status === 'contacted' || status === 'archived' || status === 'rejected') {
+  else if (
+    status === 'new'
+    || status === 'needs_enrichment'
+    || status === 'contacted'
+    || status === 'archived'
+    || status === 'rejected'
+  ) {
     prospectsQuery = prospectsQuery.eq('status', status);
   }
 

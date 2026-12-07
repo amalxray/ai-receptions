@@ -1,5 +1,17 @@
 # Project Status
 
+## 2026-12-07 — prospects: needs_enrichment status
+
+- Added `needs_enrichment` as a new prospect status for dental clinics with no contact method.
+- OSM tags (`healthcare=dentist`, `nominatim:type=dentist`) now count as dental evidence.
+- Migration `20261207_add_needs_enrichment_status.sql` is not applied and requires a manual run.
+- Email, WhatsApp, and follow-up paths are blocked for `needs_enrichment` records with the shared `NEEDS_ENRICHMENT` error code.
+- UI: added a status filter and badge in `/admin/prospects`.
+- Diagnostic logs in prospect aggregation are restricted to non-production environments.
+- Supporting files beyond the initial list: `components/admin/ProspectEmailTable.tsx` adds the UI badge and email guard; `lib/services/prospecting/prospectEmail.ts` centralizes the email guard and error; `lib/services/prospecting/followUp.ts` guards follow-ups; `lib/services/prospecting/openstreetmap.ts` carries the new status through persistence typing.
+- Verification: 91/91 targeted tests pass and `npm run build` passes. Direct `npx tsc --noEmit` still reports unrelated pre-existing test-file type errors.
+- No live APIs were called and no database changes were applied.
+
 ## 2026-12-07 — إصلاح سقف أوقات الحجز المسائية
 
 - أصبح الحد الأعلى لاقتراحات الأوقات محسوباً من مدد فترات الدوام ومدة الموعد والفاصل بين بدايات المواعيد، مع احتساب الفترات المتعددة.

@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
+import {
+  NEEDS_ENRICHMENT_CODE,
+  NEEDS_ENRICHMENT_MESSAGE,
+} from '@/lib/services/prospecting/prospectEmail';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const paramsSchema = z.string().uuid();
@@ -38,7 +42,7 @@ export async function PATCH(
 
   const { data: prospect, error: loadError } = await supabaseAdmin
     .from('prospects')
-    .select('id, status, metadata')
+    .select('id, status, metadata, phone, email, website')
     .eq('id', id.data)
     .maybeSingle();
   if (loadError) {
@@ -46,6 +50,15 @@ export async function PATCH(
   }
   if (!prospect) {
     return NextResponse.json({ error: 'العيادة المحتملة غير موجودة.' }, { status: 404 });
+  }
+  if (
+    prospect.status === 'needs_enrichment'
+    && !prospect.phone?.trim()
+  ) {
+    return NextResponse.json({
+      error: NEEDS_ENRICHMENT_MESSAGE,
+      code: NEEDS_ENRICHMENT_CODE,
+    }, { status: 409 });
   }
 
   const metadata = metadataRecord(prospect.metadata);
@@ -60,7 +73,7 @@ export async function PATCH(
         : 0;
       metadata.last_whatsapp_at = now;
       metadata.whatsapp_sent = count + 1;
-      if (status === 'new') status = 'contacted';
+      if (status === 'new' || status === 'needs_enrichment') status = 'contacted';
       break;
     }
     case 'replied':

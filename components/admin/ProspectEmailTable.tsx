@@ -37,7 +37,7 @@ type Props = {
 type BatchResult = {
   sent: number;
   failed: number;
-  results?: Array<{ id: string; ok: boolean; error?: string }>;
+  results?: Array<{ id: string; ok: boolean; error?: string; code?: string }>;
 };
 type BulkDeleteResult = { deleted?: unknown; emails_deleted?: unknown; error?: unknown };
 type EmailDraft = { subject: string; body: string };
@@ -565,7 +565,10 @@ export default function ProspectEmailTable({
           </thead>
           <tbody className="divide-y divide-slate-800">
             {prospects.map((prospect) => {
-              const blocked = !prospect.email || prospect.status === 'converted' || prospect.status === 'rejected';
+              const blocked = !prospect.email
+                || prospect.status === 'needs_enrichment'
+                || prospect.status === 'converted'
+                || prospect.status === 'rejected';
               const whatsappCount = whatsappSendCount(prospect.metadata);
               const whatsappWarning = getWhatsAppPhoneWarning(prospect.phone, prospect.country);
               const whatsappPhone = normalizedProspectPhone(prospect);
@@ -603,7 +606,11 @@ export default function ProspectEmailTable({
                     </span>
                   </td>
                   <td className="px-2 py-3">
-                    <span className="whitespace-nowrap rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-xs leading-4">{statusLabels[prospect.status] ?? prospect.status}</span>
+                    <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs leading-4 ${
+                      prospect.status === 'needs_enrichment'
+                        ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
+                        : 'border-slate-700 bg-slate-950'
+                    }`}>{statusLabels[prospect.status] ?? prospect.status}</span>
                     {whatsappCount > 0 && <span className="mr-1 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs leading-4 text-emerald-300">واتساب ✓</span>}
                   </td>
                   <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-400" title={prospect.created_at_label}>
