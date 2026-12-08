@@ -101,8 +101,8 @@ function validateArticleContent(content: string): void {
   if (wordCount < MIN_ARTICLE_WORDS || wordCount > 1200) {
     throw new Error(`Generated article must contain 800-1200 words; received ${wordCount}`);
   }
-  if (sectionCount < 5 || sectionCount > 7) {
-    throw new Error(`Generated article must contain 4-6 sections and a FAQ; received ${sectionCount} H2 headings`);
+  if (sectionCount < 4 || sectionCount > 10) {
+    throw new Error(`Generated article must contain 4-10 H2 headings and a FAQ; received ${sectionCount} H2 headings`);
   }
   if (!/الأسئلة الشائعة|أسئلة شائعة|\bFAQ\b/i.test(text)) {
     throw new Error('Generated article is missing its FAQ section');
@@ -132,7 +132,7 @@ export async function generateArticleDraft(input: ArticleGenerationInput): Promi
       ...(input.model ? { model: input.model } : {}),
       ...(attempt > 1
         ? {
-          retryInstruction: `المحاولة السابقة احتوت ${wordCount} كلمة فقط. أعد كتابة المقال كاملاً من البداية، ولا تختصر. اكتب 1000-1200 كلمة عربية فعلية، واجعل كل قسم رئيسي مكوّناً من 3-4 فقرات على الأقل، مع مقدمة مفصلة و4-6 أقسام وقسم أسئلة شائعة وخاتمة.`,
+          retryInstruction: `المحاولة السابقة احتوت ${wordCount} كلمة فقط. أعد كتابة المقال كاملاً من البداية، ولا تختصر. اكتب 1000-1200 كلمة عربية فعلية، واجعل كل قسم رئيسي مكوّناً من 3-4 فقرات على الأقل، مع مقدمة مفصلة و4-6 أقسام وقسم أسئلة شائعة وخاتمة، ولا تتجاوز 8 عناوين h2 إجمالاً.`,
         }
         : {}),
     });
