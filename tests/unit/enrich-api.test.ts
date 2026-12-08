@@ -170,51 +170,15 @@ describe('admin prospect enrichment API', () => {
     expect(Number.isNaN(Date.parse(String(state.prospects[1].metadata.enrichment_attempted_at)))).toBe(false);
   });
 
-  it('stores a country-mismatched phone for review without saving it as a prospect contact', async () => {
+  it('saves a valid phone from another country without review metadata', async () => {
+    state.prospects[0].metadata.phone_validation = {
+      status: 'needs_review',
+      detected_country: 'IL',
+    };
     mocks.enrichProspect.mockResolvedValueOnce({
-      phone: null,
-      email: null,
-      website: null,
-      phoneReview: {
-        phone: '01006913000',
-        country: 'EG',
-        reason: 'country_mismatch',
-        sourceUrl: 'https://smile.example.test/contact',
-      },
-      sourceUrl: 'https://smile.example.test/contact',
-      confidence: 0,
-    });
-
-    const response = await POST(request({ prospectId: firstId }));
-    const body = await response.json();
-
-    expect(body).toMatchObject({ enriched: 0, failed: 1 });
-    expect(state.prospects[0]).toMatchObject({
-      status: 'needs_enrichment',
-      phone: null,
-      metadata: {
-        phone_validation: {
-          status: 'needs_review',
-          phone: '01006913000',
-          detected_country: 'EG',
-          reason: 'country_mismatch',
-          source_url: 'https://smile.example.test/contact',
-        },
-      },
-    });
-  });
-
-  it('keeps phone-review metadata when other contact data allows enrichment', async () => {
-    mocks.enrichProspect.mockResolvedValueOnce({
-      phone: '+970 59 123 4567',
+      phone: '+20 10 0691 3000',
       email: 'info@smile.example.test',
-      website: null,
-      phoneReview: {
-        phone: '01006913000',
-        country: 'EG',
-        reason: 'country_mismatch',
-        sourceUrl: 'https://smile.example.test/contact',
-      },
+      website: 'https://smile.example.test',
       sourceUrl: 'https://smile.example.test/contact',
       confidence: 0.9,
     });
@@ -224,15 +188,9 @@ describe('admin prospect enrichment API', () => {
     expect(response.status).toBe(200);
     expect(state.prospects[0]).toMatchObject({
       status: 'new',
-      phone: '+970 59 123 4567',
-      metadata: {
-        phone_validation: {
-          status: 'needs_review',
-          phone: '01006913000',
-          detected_country: 'EG',
-        },
-      },
+      phone: '+20 10 0691 3000',
     });
+    expect(state.prospects[0].metadata).not.toHaveProperty('phone_validation');
   });
 
   it('selects a batch of needs_enrichment prospects when requested', async () => {

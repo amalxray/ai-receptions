@@ -144,9 +144,7 @@ function normalizedProspectPhone(prospect: ProspectRow): string | null {
   if (!phone) return null;
 
   const countryCode = WHATSAPP_COUNTRY_CALLING_CODES[prospect.country.toUpperCase()];
-  if (/^0/.test(phone) && !countryCode) return null;
-
-  return normalizePhoneForWhatsApp(phone, countryCode ?? '970');
+  return normalizePhoneForWhatsApp(phone, countryCode ?? '', prospect.country);
 }
 
 function whatsappSendCount(metadata: unknown): number {
@@ -725,10 +723,8 @@ export default function ProspectEmailTable({
               const whatsappDisabled = whatsappWarning !== null || !whatsappPhone;
               const whatsappTooltip = whatsappWarning === 'no-phone'
                 ? 'لا يوجد رقم هاتف'
-                : whatsappWarning === 'israeli-number'
-                  ? 'رقم إسرائيلي'
-                  : whatsappWarning === 'other-country' || !whatsappPhone
-                    ? 'رقم غير قابل للتواصل (دولة أخرى)'
+                : whatsappWarning === 'invalid-phone' || !whatsappPhone
+                  ? 'رقم الهاتف غير صالح'
                     : 'واتساب';
               return (
                 <tr key={prospect.id} className="text-slate-200">
@@ -741,12 +737,12 @@ export default function ProspectEmailTable({
                   <td className="max-w-[120px] truncate px-2 py-3" title={prospect.country}>{prospect.city}</td>
                   <td className="px-2 py-3" dir="ltr">
                     <span>{prospect.phone || '—'}</span>
-                    {(whatsappWarning === 'israeli-number' || whatsappWarning === 'other-country' || (!whatsappWarning && prospect.phone && !whatsappPhone)) && (
+                    {(whatsappWarning === 'invalid-phone' || (!whatsappWarning && prospect.phone && !whatsappPhone)) && (
                       <span
                         title={whatsappTooltip}
                         className="ml-2 inline-flex rounded-full border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-[10px] text-red-200"
                       >
-                        {whatsappWarning === 'israeli-number' ? 'إسرائيلي' : 'دولة أخرى'}
+                        رقم غير صالح
                       </span>
                     )}
                   </td>

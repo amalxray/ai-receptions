@@ -3,7 +3,7 @@ import { isSupportedCountry, parsePhoneNumberFromString } from 'libphonenumber-j
 export type PhoneClassification = {
   isValid: boolean;
   country: string | null;
-  reason?: 'invalid_format' | 'country_mismatch' | 'israeli_mobile';
+  reason?: 'invalid_format';
 };
 
 function isDigits(value: string): boolean {
@@ -35,7 +35,7 @@ export function classifyPhone(phone: string, prospectCountry: string): PhoneClas
     .replace(/[\s\-().]/g, '');
   const countryCode = prospectCountry.trim().toUpperCase();
 
-  if (!hasOnlyPhoneCharacters(cleaned) || !isSupportedCountry(countryCode)) return invalidPhone();
+  if (!hasOnlyPhoneCharacters(cleaned)) return invalidPhone();
 
   const hasBarePalestinianCallingCode = cleaned.startsWith('970') || cleaned.startsWith('972');
   const hasInternationalPrefix = cleaned.startsWith('+') || cleaned.startsWith('00') || hasBarePalestinianCallingCode;
@@ -50,37 +50,37 @@ export function classifyPhone(phone: string, prospectCountry: string): PhoneClas
 
     if (parsed.country === 'IL') {
       if (parsed.nationalNumber.startsWith('59') || parsed.nationalNumber.startsWith('56')) {
-        return countryCode === 'PS'
-          ? { isValid: true, country: 'PS' }
-          : { isValid: false, country: 'PS', reason: 'country_mismatch' };
+        return { isValid: true, country: 'PS' };
       }
-      return { isValid: false, country: 'IL', reason: 'israeli_mobile' };
     }
 
-    if (parsed.country === countryCode) return { isValid: true, country: parsed.country };
-    return { isValid: false, country: parsed.country ?? null, reason: 'country_mismatch' };
+    return { isValid: true, country: parsed.country ?? null };
   }
 
-  // Egyptian mobile numbers without +20 overlap with the permissive PS plan.
   if (countryCode === 'PS' && cleaned.startsWith('01')) {
     const egyptianPhone = parsePhoneNumberFromString(cleaned, 'EG');
-    if (egyptianPhone?.isValid()) {
-      return { isValid: false, country: 'EG', reason: 'country_mismatch' };
-    }
+    if (egyptianPhone?.isValid()) return { isValid: true, country: 'EG' };
   }
 
-  const parsedWithDefault = parsePhoneNumberFromString(cleaned, countryCode);
+  const parsedWithDefault = isSupportedCountry(countryCode)
+    ? parsePhoneNumberFromString(cleaned, countryCode)
+    : undefined;
   if (parsedWithDefault?.isValid()) {
     const parsedCountry = parsedWithDefault.country ?? countryCode;
-    return parsedCountry === countryCode
-      ? { isValid: true, country: parsedCountry }
-      : { isValid: false, country: parsedCountry, reason: 'country_mismatch' };
+    return { isValid: true, country: parsedCountry };
   }
 
   if (cleaned.length === 10 && isDigits(cleaned)) {
     const northAmericanPhone = parsePhoneNumberFromString(`+1${cleaned}`);
     if (northAmericanPhone?.isValid() && northAmericanPhone.country) {
-      return { isValid: false, country: northAmericanPhone.country, reason: 'country_mismatch' };
+      return { isValid: true, country: northAmericanPhone.country };
+    }
+  }
+
+  if (cleaned.length > 10 && isDigits(cleaned)) {
+    const internationalPhone = parsePhoneNumberFromString(`+${cleaned}`);
+    if (internationalPhone?.isValid()) {
+      return { isValid: true, country: internationalPhone.country ?? null };
     }
   }
 

@@ -34,7 +34,7 @@ describe('B38 — WhatsApp link normalization', () => {
 
   it('accepts landlines and rejects unusable input instead of emitting a broken link', () => {
     expect(normalizePhoneForWhatsApp('02 298 1234')).toBe('97022981234');
-    expect(normalizePhoneForWhatsApp('599123456')).toBe('599123456');
+    expect(normalizePhoneForWhatsApp('599123456')).toBe('970599123456');
     expect(normalizePhoneForWhatsApp('')).toBeNull();
     expect(normalizePhoneForWhatsApp(null)).toBeNull();
     expect(normalizePhoneForWhatsApp(undefined)).toBeNull();

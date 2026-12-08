@@ -1,3 +1,5 @@
+import { isSupportedCountry, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
+
 export const WHATSAPP_COUNTRY_CALLING_CODES: Record<string, string> = {
   PS: '970',
   JO: '962',
@@ -28,7 +30,7 @@ export const WHATSAPP_COUNTRY_CALLING_CODES: Record<string, string> = {
   TR: '90',
 };
 
-export type WhatsAppPhoneWarning = 'no-phone' | 'israeli-number' | 'other-country';
+export type WhatsAppPhoneWarning = 'no-phone' | 'invalid-phone';
 
 export function getWhatsAppPhoneWarning(
   phone: string | null | undefined,
@@ -38,62 +40,60 @@ export function getWhatsAppPhoneWarning(
   if (!trimmedPhone) return 'no-phone';
 
   const countryCode = country.trim().toUpperCase();
-  const expectedCallingCode = WHATSAPP_COUNTRY_CALLING_CODES[countryCode];
-  const normalized = trimmedPhone.replace(/[^\d+]/g, '');
-  const hasInternationalPrefix = normalized.startsWith('+') || normalized.startsWith('00');
-  const internationalDigits = normalized.startsWith('+')
-    ? normalized.slice(1)
-    : normalized.startsWith('00')
-      ? normalized.slice(2)
-      : '';
+  const defaultCallingCode = WHATSAPP_COUNTRY_CALLING_CODES[countryCode] ?? '';
+  return normalizePhoneForWhatsApp(trimmedPhone, defaultCallingCode, countryCode)
+    ? null
+    : 'invalid-phone';
+}
 
-  if (internationalDigits.startsWith('972')) return 'israeli-number';
+function isCountryCode(value: string): value is CountryCode {
+  return isSupportedCountry(value);
+}
 
-  if (hasInternationalPrefix) {
-    if (expectedCallingCode) {
-      return internationalDigits.startsWith(expectedCallingCode) ? null : 'other-country';
-    }
+function defaultRegionForCallingCode(callingCode: string, country?: string): CountryCode | undefined {
+  const normalizedCountry = country?.trim().toUpperCase();
+  if (normalizedCountry && isCountryCode(normalizedCountry)) return normalizedCountry;
 
-    const knownForeignPrefixes = ['1', '7', '20', '33', '44', '49', '86', '90', '212', '213', '216', '218'];
-    return knownForeignPrefixes.some((prefix) => internationalDigits.startsWith(prefix))
-      ? 'other-country'
-      : null;
-  }
-
-  const digits = normalized.replace(/\D/g, '');
-  const isNorthAmericanWithCountryPrefix = /^1[\s().-]*[2-9]\d{2}[\s().-]*[2-9]\d{2}[\s().-]*\d{4}$/.test(trimmedPhone);
-  if (isNorthAmericanWithCountryPrefix && countryCode !== 'US' && countryCode !== 'CA') {
-    return 'other-country';
-  }
-
-  return null;
+  const normalizedCallingCode = callingCode.replace(/\D/g, '');
+  const region = Object.entries(WHATSAPP_COUNTRY_CALLING_CODES)
+    .find(([, code]) => code === normalizedCallingCode)?.[0];
+  return region && isCountryCode(region) ? region : undefined;
 }
 
 /**
- * Converts a phone number into wa.me-compatible digits. Palestinian local
- * numbers use +970 by default; international numbers keep their country code.
+ * Converts a valid phone number into wa.me-compatible digits.
  */
 export function normalizePhoneForWhatsApp(
   phone?: string | null,
-  defaultCountryCode = '970'
+  defaultCountryCode = '970',
+  defaultCountry?: string,
 ): string | null {
-  if (!phone) return null;
-  const digits = phone.replace(/[^\d+]/g, '');
-  if (!digits) return null;
+  const trimmedPhone = phone?.trim();
+  if (!trimmedPhone) return null;
 
-  if (digits.startsWith('+')) {
-    const clean = digits.slice(1);
-    return clean.length >= 8 ? clean : null;
+  const cleaned = trimmedPhone
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[\s\-().]/g, '');
+  if (!/^(?:\+|00)?\d+$/.test(cleaned)) return null;
+
+  const international = cleaned.startsWith('00') ? `+${cleaned.slice(2)}` : cleaned;
+  const region = international.startsWith('+')
+    ? undefined
+    : defaultRegionForCallingCode(defaultCountryCode, defaultCountry);
+  const parsed = parsePhoneNumberFromString(international, region);
+  if (parsed?.isValid()) return parsed.number.slice(1);
+
+  if (/^\d{10}$/.test(cleaned)) {
+    const northAmericanPhone = parsePhoneNumberFromString(`+1${cleaned}`);
+    if (northAmericanPhone?.isValid()) return northAmericanPhone.number.slice(1);
   }
-  if (digits.startsWith('00')) {
-    const clean = digits.slice(2);
-    return clean.length >= 8 ? clean : null;
+
+  if (cleaned.length > 10 && /^\d+$/.test(cleaned)) {
+    const internationalPhone = parsePhoneNumberFromString(`+${cleaned}`);
+    if (internationalPhone?.isValid()) return internationalPhone.number.slice(1);
   }
-  if (digits.startsWith('0')) {
-    const clean = `${defaultCountryCode}${digits.replace(/^0+/, '')}`;
-    return clean.length >= 10 ? clean : null;
-  }
-  return digits.length >= 8 ? digits : null;
+
+  return null;
 }
 
 export function buildWhatsAppHref(
