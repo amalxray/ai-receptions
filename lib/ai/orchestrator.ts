@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
-import { getProvider, getRegisteredProvider } from './provider';
+import { DEFAULT_GROQ_MODEL, getProvider, getRegisteredProvider } from './provider';
 import { ensureActivityProviderConfigured, ensureAIProviders, getActivityProviderRoute } from './providers/registry';
 import { retrieveContext, clearRetrievalCache } from './contextRetrieval';
 import { buildFastClinicPrompt, buildPrompt } from './promptManager';
@@ -241,7 +241,7 @@ async function generateChatReply(
     }
     if (streamedText) {
       const model = providerId === 'groq' || providerId.startsWith('groq-')
-        ? process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b'
+        ? process.env.GROQ_MODEL ?? DEFAULT_GROQ_MODEL
         : providerId === 'openai'
           ? process.env.OPENAI_MODEL ?? 'gpt-4o-mini'
           : undefined;

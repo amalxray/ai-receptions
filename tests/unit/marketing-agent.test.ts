@@ -51,13 +51,13 @@ describe('marketing agent', () => {
     await generateStructuredBlogArticle({
       topic: 'صحة الأسنان',
       providerId: 'groq',
-      model: 'llama-3.1-8b-instant',
+      model: 'openai/gpt-oss-20b',
     });
 
     expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
       preferredProviderId: 'groq',
       allowedProviderIds: ['groq'],
-      model: 'llama-3.1-8b-instant',
+      model: 'openai/gpt-oss-20b',
       maxTokens: 6000,
     }));
   });

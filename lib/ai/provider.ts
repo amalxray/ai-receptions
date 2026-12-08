@@ -1,3 +1,5 @@
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
+
 export type GenerateParams = {
   prompt: string;
   model?: string;

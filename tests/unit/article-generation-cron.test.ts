@@ -203,7 +203,7 @@ describe('article generation cron', () => {
       category: scheduled.category,
       slug: scheduled.slug,
       providerId: 'groq',
-      model: 'llama-3.1-8b-instant',
+      model: 'openai/gpt-oss-20b',
       destination: 'platform',
     });
     expect(state.articleInsert).toMatchObject({
@@ -231,6 +231,17 @@ describe('article generation cron', () => {
       title: 'دليل تقويم الأسنان للبالغين',
       slug: scheduled.slug,
     }, { name: 'resend' });
+  });
+
+  it('uses GROQ_MODEL when configured for scheduled generation', async () => {
+    process.env.GROQ_MODEL = 'openai/gpt-oss-120b';
+
+    const response = await GET(cronRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.generateArticleDraft).toHaveBeenCalledWith(expect.objectContaining({
+      model: 'openai/gpt-oss-120b',
+    }));
   });
 
   it('marks a generation failure and does not send an owner notification', async () => {

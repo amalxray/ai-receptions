@@ -3,6 +3,7 @@ import { getEmailProvider } from '@/lib/communications/email/provider';
 import { sendArticleReviewEmail } from '@/lib/communications/email/articleReview';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { generateArticleDraft } from '@/lib/services/marketing/articleWorkflow';
+import { DEFAULT_GROQ_MODEL } from '@/lib/ai/provider';
 import { logEvent } from '@/lib/server/logging';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -80,7 +81,7 @@ async function generateScheduledArticle(schedule: ArticleSchedule): Promise<stri
     category: schedule.category,
     slug: schedule.slug,
     providerId: 'groq',
-    model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+    model: process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL,
     destination: 'platform',
   });
   const { data, error } = await supabaseAdmin
