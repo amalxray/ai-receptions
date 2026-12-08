@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Skeleton from '@/components/ui/Skeleton';
 import ArticleContentProse from '@/components/ask/ArticleContentProse';
+import ArticleGenerationScheduler from '@/components/admin/ArticleGenerationScheduler';
 import { uploadPlatformImage } from '@/lib/media/uploadPlatformImage';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { Underline } from '@tiptap/extension-underline';
@@ -136,6 +137,16 @@ export default function AdminArticlesPage() {
     setFeaturedImageError(null);
     if (editor) editor.commands.setContent(a.content || '');
   };
+
+  useEffect(() => {
+    if (!editor || articles.length === 0 || typeof window === 'undefined') return;
+    const articleId = new URLSearchParams(window.location.search).get('articleId');
+    if (!articleId) return;
+    const article = articles.find((item) => item.id === articleId);
+    if (!article) return;
+    openEdit(article);
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [articles, editor, openEdit]);
 
   const save = async (mode: 'draft' | 'pending_review' | 'published') => {
     if (featuredImageUploading) {
@@ -278,6 +289,8 @@ export default function AdminArticlesPage() {
           <button type="button" onClick={openNew} className="rounded-full bg-violet-600 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-500">➕ مقال جديد</button>
         </div>
       </div>
+
+      <ArticleGenerationScheduler onRefreshArticles={load} />
 
       {error && <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</div>}
       {notice && <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</div>}

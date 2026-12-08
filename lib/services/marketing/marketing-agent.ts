@@ -39,6 +39,7 @@ async function generateMarketingCopy(
   maxTokens: number,
   clinicContext?: ClinicMarketingContext,
   responseFormat?: 'json' | 'text',
+  providerId?: string,
 ): Promise<string> {
   ensureAIProviders();
   const result = await generateWithFailover({
@@ -48,6 +49,7 @@ async function generateMarketingCopy(
     maxTokens,
     temperature: 0.7,
     ...(responseFormat ? { responseFormat } : {}),
+    ...(providerId ? { preferredProviderId: providerId, allowedProviderIds: [providerId] } : {}),
   });
   const text = result.text.trim();
   if (!text) {
@@ -526,6 +528,7 @@ export async function generateStructuredBlogArticle(input: {
   topic: string;
   keywords?: string[];
   targetAudience?: string;
+  providerId?: string;
 }): Promise<StructuredBlogArticle> {
   const topic = requireText(input.topic, 'topic');
   const keywords = (input.keywords ?? []).map((keyword) => requireText(keyword, 'keyword'));
@@ -535,6 +538,8 @@ export async function generateStructuredBlogArticle(input: {
       + `title (عنوان واضح)، excerpt (مقتطف موجز)، content (محتوى HTML باستخدام p وh2 وh3 وul وol وli وstrong وem وa فقط)، `
       + `category (تصنيف قصير)، tags (مصفوفة وسوم)، seo_title (عنوان SEO)، seo_description (وصف SEO لا يتجاوز 160 حرفاً). `
       + `لا تضف slug؛ سيُنشأ آلياً. لا تضع Markdown أو code fences حول JSON. لا تخترع مصادر أو دراسات أو ادعاءات طبية. `
+      + `اكتب 800-1200 كلمة عربية. اجعل البنية مقدمة، و4-6 أقسام بعناوين h2، وخاتمة، وقسماً للأسئلة الشائعة. `
+      + `اختم حرفياً بالعبارة: "هذا المحتوى توعوي ولا يغني عن استشارة طبيب الأسنان". `
       + `عند تناول موضوع طبي، قدّم معلومات عامة فقط وشجّع القارئ على مراجعة طبيب أسنان.`,
     {
       topic,
@@ -544,6 +549,7 @@ export async function generateStructuredBlogArticle(input: {
     3600,
     undefined,
     'json',
+    input.providerId,
   );
   const parsedJson = extractJsonLoose(raw);
   if (!parsedJson) {

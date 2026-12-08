@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/generate-articles",
+      "schedule": "0 8 * * *"
+    },
+    {
       "path": "/api/cron/notifications",
       "schedule": "0 0 * * *"
     },

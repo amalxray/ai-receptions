@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Activity } from 'lucide-react';
+import AdminNotificationBell from '@/components/admin/AdminNotificationBell';
 
 type AdminTopBarProps = {
   email: string;
@@ -56,6 +57,7 @@ export default function AdminTopBar({ email, role }: AdminTopBarProps) {
         <p className="mt-1 text-sm text-slate-400">{subtitle}</p>
       </div>
       <div className="flex items-center gap-3">
+        {role === 'owner' && <AdminNotificationBell />}
         <span className="hidden items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 sm:inline-flex">
           <Activity className="h-3.5 w-3.5" />
           مباشر
