@@ -40,6 +40,7 @@ async function generateMarketingCopy(
   clinicContext?: ClinicMarketingContext,
   responseFormat?: 'json' | 'text',
   providerId?: string,
+  model?: string,
 ): Promise<string> {
   ensureAIProviders();
   const result = await generateWithFailover({
@@ -50,6 +51,7 @@ async function generateMarketingCopy(
     temperature: 0.7,
     ...(responseFormat ? { responseFormat } : {}),
     ...(providerId ? { preferredProviderId: providerId, allowedProviderIds: [providerId] } : {}),
+    ...(model ? { model } : {}),
   });
   const text = result.text.trim();
   if (!text) {
@@ -529,6 +531,8 @@ export async function generateStructuredBlogArticle(input: {
   keywords?: string[];
   targetAudience?: string;
   providerId?: string;
+  model?: string;
+  retryInstruction?: string;
 }): Promise<StructuredBlogArticle> {
   const topic = requireText(input.topic, 'topic');
   const keywords = (input.keywords ?? []).map((keyword) => requireText(keyword, 'keyword'));
@@ -538,18 +542,22 @@ export async function generateStructuredBlogArticle(input: {
       + `title (عنوان واضح)، excerpt (مقتطف موجز)، content (محتوى HTML باستخدام p وh2 وh3 وul وol وli وstrong وem وa فقط)، `
       + `category (تصنيف قصير)، tags (مصفوفة وسوم)، seo_title (عنوان SEO)، seo_description (وصف SEO لا يتجاوز 160 حرفاً). `
       + `لا تضف slug؛ سيُنشأ آلياً. لا تضع Markdown أو code fences حول JSON. لا تخترع مصادر أو دراسات أو ادعاءات طبية. `
-      + `اكتب 800-1200 كلمة عربية. اجعل البنية مقدمة، و4-6 أقسام بعناوين h2، وخاتمة، وقسماً للأسئلة الشائعة. `
+      + `اكتب مقالاً شاملاً لا يقل عن 800 كلمة عربية فعلية، ويُفضّل أن يكون بين 1000 و1200 كلمة (ولا تحسب JSON أو HTML). `
+      + `اجعل كل قسم رئيسي مكوّناً من 3-4 فقرات على الأقل، مع مقدمة واضحة، و4-6 أقسام بعناوين h2، وخاتمة، وقسم أسئلة شائعة بإجابات مفصلة. `
       + `اختم حرفياً بالعبارة: "هذا المحتوى توعوي ولا يغني عن استشارة طبيب الأسنان". `
-      + `عند تناول موضوع طبي، قدّم معلومات عامة فقط وشجّع القارئ على مراجعة طبيب أسنان.`,
+      + `عند تناول موضوع طبي، قدّم معلومات عامة فقط وشجّع القارئ على مراجعة طبيب أسنان. `
+      + `تأكد من أن حقل content وحده يتجاوز 800 كلمة قبل إرجاع JSON.`
+      + (input.retryInstruction ? `\n\nتعليمات تصحيح المحاولة السابقة: ${input.retryInstruction}` : ''),
     {
       topic,
       keywords: keywords.join(', '),
       targetAudience,
     },
-    3600,
+    6000,
     undefined,
     'json',
     input.providerId,
+    input.model,
   );
   const parsedJson = extractJsonLoose(raw);
   if (!parsedJson) {

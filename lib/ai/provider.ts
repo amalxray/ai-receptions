@@ -1,5 +1,6 @@
 export type GenerateParams = {
   prompt: string;
+  model?: string;
   maxTokens?: number;
   temperature?: number;
   stream?: boolean;

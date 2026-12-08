@@ -99,6 +99,21 @@ describe('Groq Provider', () => {
       expect(body.messages[0]).toEqual({ role: 'user', content: 'hi' });
     });
 
+    it('uses an explicitly requested model and token budget', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(okResponse('ok'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await GroqProvider.generate({
+        prompt: 'long article',
+        model: 'llama-3.1-8b-instant',
+        maxTokens: 6000,
+      });
+
+      const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(body.model).toBe('llama-3.1-8b-instant');
+      expect(body.max_tokens).toBe(6000);
+    });
+
     it('sends JSON object mode when responseFormat is json', async () => {
       const fetchMock = vi.fn().mockResolvedValue(okResponse('{"ok":true}'));
       vi.stubGlobal('fetch', fetchMock);

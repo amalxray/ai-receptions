@@ -80,6 +80,7 @@ async function generateScheduledArticle(schedule: ArticleSchedule): Promise<stri
     category: schedule.category,
     slug: schedule.slug,
     providerId: 'groq',
+    model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
     destination: 'platform',
   });
   const { data, error } = await supabaseAdmin
