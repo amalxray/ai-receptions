@@ -537,8 +537,8 @@ export async function generateStructuredBlogArticle(input: {
   const topic = requireText(input.topic, 'topic');
   const keywords = (input.keywords ?? []).map((keyword) => requireText(keyword, 'keyword'));
   const targetAudience = input.targetAudience?.trim() || 'جمهور عام';
-  const raw = await generateMarketingCopy(
-    `اكتب مقالاً عربياً مفيداً ومنظماً عن الموضوع المحدد. أعد كائن JSON واحداً صحيحاً فقط بهذه المفاتيح وبأنواعها: `
+  const instructions =
+    `اكتب مقالاً عربياً مفيداً ومنظماً عن الموضوع المحدد. أعد JSON صالحاً فقط، دون أي نص إضافي، بهذه المفاتيح وبأنواعها: `
       + `title (عنوان واضح)، excerpt (مقتطف موجز)، content (محتوى HTML باستخدام p وh2 وh3 وul وol وli وstrong وem وa فقط)، `
       + `category (تصنيف قصير)، tags (مصفوفة وسوم)، seo_title (عنوان SEO)، seo_description (وصف SEO لا يتجاوز 160 حرفاً). `
       + `لا تضف slug؛ سيُنشأ آلياً. لا تضع Markdown أو code fences حول JSON. لا تخترع مصادر أو دراسات أو ادعاءات طبية. `
@@ -548,30 +548,47 @@ export async function generateStructuredBlogArticle(input: {
       + `اختم حرفياً بالعبارة: "هذا المحتوى توعوي ولا يغني عن استشارة طبيب الأسنان". `
       + `عند تناول موضوع طبي، قدّم معلومات عامة فقط وشجّع القارئ على مراجعة طبيب أسنان. `
       + `تأكد من أن حقل content وحده يتجاوز 800 كلمة قبل إرجاع JSON.`
-      + (input.retryInstruction ? `\n\nتعليمات تصحيح المحاولة السابقة: ${input.retryInstruction}` : ''),
-    {
-      topic,
-      keywords: keywords.join(', '),
-      targetAudience,
-    },
-    6000,
-    undefined,
-    'json',
-    input.providerId,
-    input.model,
-  );
-  const parsedJson = extractJsonLoose(raw);
-  if (!parsedJson) {
-    throw new Error('The AI provider returned invalid structured article JSON');
+      + (input.retryInstruction ? `\n\nتعليمات إضافية: ${input.retryInstruction}` : '');
+  const taskInput = {
+    topic,
+    keywords: keywords.join(', '),
+    targetAudience,
+  };
+  const maxAttempts = 2;
+  let lastValidationError: Error | undefined;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const retryPrompt = attempt > 1
+      ? '\n\nأعد المحاولة من البداية. الناتج السابق لم يكن كائن JSON صالحاً ومكتملاً. أرجع كائناً واحداً بالحقول المطلوبة فقط، مع تهريب علامات الاقتباس والأسطر الجديدة داخل النصوص، ومن دون أي نص إضافي.'
+      : '';
+    const raw = await generateMarketingCopy(
+      `${instructions}${retryPrompt}`,
+      taskInput,
+      6000,
+      undefined,
+      undefined,
+      input.providerId,
+      input.model,
+    );
+    const parsedJson = extractJsonLoose(raw);
+    if (!parsedJson) {
+      lastValidationError = new Error('The AI provider returned invalid structured article JSON');
+      continue;
+    }
+
+    const parsedArticle = structuredBlogArticleSchema.safeParse(parsedJson);
+    if (!parsedArticle.success) {
+      lastValidationError = new Error(`The AI provider returned invalid article fields: ${parsedArticle.error.message}`);
+      continue;
+    }
+    if (!isStructuredBlogArticle(parsedArticle.data)) {
+      lastValidationError = new Error('The AI provider returned incomplete article fields');
+      continue;
+    }
+    return parsedArticle.data;
   }
-  const parsedArticle = structuredBlogArticleSchema.safeParse(parsedJson);
-  if (!parsedArticle.success) {
-    throw new Error(`The AI provider returned invalid article fields: ${parsedArticle.error.message}`);
-  }
-  if (!isStructuredBlogArticle(parsedArticle.data)) {
-    throw new Error('The AI provider returned incomplete article fields');
-  }
-  return parsedArticle.data;
+
+  throw lastValidationError ?? new Error('Article generation failed without a validation result');
 }
 
 /** Creates an informative Arabic blog article without invented medical claims. */

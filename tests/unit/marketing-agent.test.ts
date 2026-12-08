@@ -60,6 +60,7 @@ describe('marketing agent', () => {
       model: 'openai/gpt-oss-20b',
       maxTokens: 6000,
     }));
+    expect(vi.mocked(generateWithFailover).mock.calls[0][0]).not.toHaveProperty('responseFormat');
   });
 
   it('generates LinkedIn content through the provider registry with Dentairec context', async () => {
@@ -420,16 +421,47 @@ describe('marketing agent', () => {
     })).resolves.toEqual(article);
 
     expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
-      responseFormat: 'json',
       prompt: expect.stringContaining('الأهالي'),
+      maxTokens: 6000,
     }));
+    expect(vi.mocked(generateWithFailover).mock.calls[0][0]).not.toHaveProperty('responseFormat');
+  });
+
+  it('retries malformed structured article JSON with a corrective prompt', async () => {
+    const article = {
+      title: 'العناية بصحة الأسنان',
+      excerpt: 'نصائح عامة لصحة الفم.',
+      content: '<h2>نصائح</h2><p>راجع طبيب الأسنان بانتظام.</p>',
+      category: 'صحة الفم',
+      tags: ['أسنان'],
+      seo_title: 'دليل صحة الأسنان',
+      seo_description: 'إرشادات عامة للعناية بالأسنان.',
+    };
+    vi.mocked(generateWithFailover)
+      .mockResolvedValueOnce({ text: '{"title":"مقال غير مكتمل"', providerId: 'groq' })
+      .mockResolvedValueOnce({ text: JSON.stringify(article), providerId: 'groq' });
+
+    await expect(generateStructuredBlogArticle({
+      topic: 'العناية بالأسنان',
+      providerId: 'groq',
+    })).resolves.toEqual(article);
+
+    expect(generateWithFailover).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(generateWithFailover).mock.calls[1][0].prompt)
+      .toContain('الناتج السابق لم يكن كائن JSON صالحاً ومكتملاً');
+    expect(vi.mocked(generateWithFailover).mock.calls[1][0]).not.toHaveProperty('responseFormat');
   });
 
   it('rejects structured article output with missing required fields', async () => {
-    vi.mocked(generateWithFailover).mockResolvedValueOnce({
-      text: '{"title":"عنوان فقط"}',
-      providerId: 'openai',
-    });
+    vi.mocked(generateWithFailover)
+      .mockResolvedValueOnce({
+        text: '{"title":"عنوان فقط"}',
+        providerId: 'openai',
+      })
+      .mockResolvedValueOnce({
+        text: '{"title":"عنوان فقط"}',
+        providerId: 'openai',
+      });
 
     await expect(generateStructuredBlogArticle({ topic: 'موضوع' }))
       .rejects.toThrow('invalid article fields');
