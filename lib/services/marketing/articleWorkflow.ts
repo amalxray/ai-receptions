@@ -9,6 +9,7 @@ export type ArticleGenerationInput = {
   category?: string;
   slug?: string;
   providerId?: 'groq';
+  model?: string;
   destination: 'platform';
 };
 
@@ -47,6 +48,9 @@ const ARTICLE_HTML_OPTIONS: sanitizeHtml.IOptions = {
   disallowedTagsMode: 'discard',
 };
 
+const MIN_ARTICLE_WORDS = 800;
+const MAX_GENERATION_ATTEMPTS = 3;
+
 function slugFromTitle(title: string): string {
   const slug = title
     .toLowerCase()
@@ -78,15 +82,23 @@ async function isSlugAvailable(slug: string): Promise<boolean> {
   return !data;
 }
 
+function articleWordCount(content: string): number {
+  const text = content
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .trim();
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
 function validateArticleContent(content: string): void {
   const text = content
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;|&#160;/gi, ' ')
     .trim();
-  const wordCount = text.split(/\s+/).filter(Boolean).length;
+  const wordCount = articleWordCount(content);
   const sectionCount = (content.match(/<h2(?:\s|>)/gi) ?? []).length;
 
-  if (wordCount < 800 || wordCount > 1200) {
+  if (wordCount < MIN_ARTICLE_WORDS || wordCount > 1200) {
     throw new Error(`Generated article must contain 800-1200 words; received ${wordCount}`);
   }
   if (sectionCount < 5 || sectionCount > 7) {
@@ -106,16 +118,36 @@ export async function generateArticleDraft(input: ArticleGenerationInput): Promi
   if (!topic) throw new Error('topic must not be empty');
   const keywords = (input.keywords ?? []).map((keyword) => keyword.trim()).filter(Boolean);
 
-  const generated = await generateStructuredBlogArticle({
-    topic,
-    keywords,
-    targetAudience: input.targetAudience?.trim() || undefined,
-    providerId: input.providerId,
-  });
-  let content = sanitizeHtml(generated.content, ARTICLE_HTML_OPTIONS).trim();
-  if (!content) throw new Error('The generated article contains no safe HTML content');
   const medicalDisclaimer = 'هذا المحتوى توعوي ولا يغني عن استشارة طبيب الأسنان';
-  if (!content.includes(medicalDisclaimer)) content = `${content}<p>${medicalDisclaimer}</p>`;
+  let generated: Awaited<ReturnType<typeof generateStructuredBlogArticle>> | undefined;
+  let content = '';
+  let wordCount = 0;
+
+  for (let attempt = 1; attempt <= MAX_GENERATION_ATTEMPTS; attempt += 1) {
+    generated = await generateStructuredBlogArticle({
+      topic,
+      keywords,
+      targetAudience: input.targetAudience?.trim() || undefined,
+      providerId: input.providerId,
+      ...(input.model ? { model: input.model } : {}),
+      ...(attempt > 1
+        ? {
+          retryInstruction: `المحاولة السابقة احتوت ${wordCount} كلمة فقط. أعد كتابة المقال كاملاً من البداية، ولا تختصر. اكتب 900-1100 كلمة عربية فعلية، مع مقدمة مفصلة و4-6 أقسام غنية بالمعلومات وقسم أسئلة شائعة وخاتمة.`,
+        }
+        : {}),
+    });
+    content = sanitizeHtml(generated.content, ARTICLE_HTML_OPTIONS).trim();
+    if (!content) throw new Error('The generated article contains no safe HTML content');
+    if (!content.includes(medicalDisclaimer)) content = `${content}<p>${medicalDisclaimer}</p>`;
+    wordCount = articleWordCount(content);
+
+    if (wordCount >= MIN_ARTICLE_WORDS) break;
+    if (attempt === MAX_GENERATION_ATTEMPTS) {
+      throw new Error(`Generated article must contain 800-1200 words; received ${wordCount} after ${MAX_GENERATION_ATTEMPTS} attempts`);
+    }
+  }
+  if (!generated) throw new Error('Article generation returned no result');
+
   validateArticleContent(content);
 
   const requestedSlug = input.slug?.trim();

@@ -149,6 +149,7 @@ describe('article generation cron', () => {
   beforeEach(() => {
     process.env.CRON_SECRET = 'secret';
     process.env.GROQ_API_KEY = 'test-groq-key';
+    delete process.env.GROQ_MODEL;
     state.schedules = [{ ...scheduled }];
     state.dueSchedules = [{ ...scheduled }];
     state.articles = [];
@@ -202,6 +203,7 @@ describe('article generation cron', () => {
       category: scheduled.category,
       slug: scheduled.slug,
       providerId: 'groq',
+      model: 'llama-3.1-8b-instant',
       destination: 'platform',
     });
     expect(state.articleInsert).toMatchObject({

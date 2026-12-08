@@ -73,7 +73,7 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
       const key = getKey();
 
       const requestBody: Record<string, unknown> = {
-        model: process.env.GROQ_MODEL ?? DEFAULT_MODEL,
+        model: params.model ?? process.env.GROQ_MODEL ?? DEFAULT_MODEL,
         messages: [{ role: 'user', content: prompt }],
         max_tokens: maxTokens,
         temperature,
@@ -126,10 +126,10 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
       return { text, promptTokens, completionTokens, totalTokens, model, raw: json };
     },
 
-    async stream({ prompt, maxTokens = 1024, temperature = 0.2 }): Promise<ReadableStream<Uint8Array>> {
+    async stream({ prompt, model: requestedModel, maxTokens = 1024, temperature = 0.2 }): Promise<ReadableStream<Uint8Array>> {
       const key = getKey();
 
-      const model = process.env.GROQ_MODEL ?? DEFAULT_MODEL;
+      const model = requestedModel ?? process.env.GROQ_MODEL ?? DEFAULT_MODEL;
       const res = await fetchWithTimeout(GROQ_CHAT_URL, {
         method: 'POST',
         headers: {

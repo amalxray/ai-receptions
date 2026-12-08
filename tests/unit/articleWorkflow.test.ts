@@ -50,6 +50,20 @@ const generatedArticle = {
   seo_description: 'A practical guide to dental health.',
 };
 
+function articleContentWithWordCount(count: number): string {
+  const disclaimer = 'هذا المحتوى توعوي ولا يغني عن استشارة طبيب الأسنان';
+  const fixedWords = 7 + disclaimer.split(/\s+/).length;
+  const filler = 'كلمة '.repeat(Math.max(0, count - fixedWords));
+  return [
+    `<h2>مقدمة</h2><p>${filler}</p>`,
+    '<h2>الأول</h2><p></p>',
+    '<h2>الثاني</h2><p></p>',
+    '<h2>الثالث</h2><p></p>',
+    `<h2>الأسئلة الشائعة</h2><p>${disclaimer}</p>`,
+    '<h2>خاتمة</h2><p></p>',
+  ].join('');
+}
+
 describe('generateArticleDraft', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -88,6 +102,7 @@ describe('generateArticleDraft', () => {
     await generateArticleDraft({
       topic: 'Dental health',
       providerId: 'groq',
+      model: 'llama-3.1-8b-instant',
       destination: 'platform',
     });
 
@@ -96,6 +111,7 @@ describe('generateArticleDraft', () => {
       keywords: [],
       targetAudience: undefined,
       providerId: 'groq',
+      model: 'llama-3.1-8b-instant',
     });
   });
 
@@ -142,16 +158,47 @@ describe('generateArticleDraft', () => {
     expect(mocks.maybeSingle).toHaveBeenCalledOnce();
   });
 
-  it('rejects generated content outside the minimum word count', async () => {
-    mocks.generateStructuredBlogArticle.mockResolvedValueOnce({
-      ...generatedArticle,
-      content: '<h2>الأسئلة الشائعة</h2><p>محتوى قصير</p>',
+  it('retries a 496-word response and accepts a later 850-word response', async () => {
+    mocks.generateStructuredBlogArticle
+      .mockResolvedValueOnce({
+        ...generatedArticle,
+        content: articleContentWithWordCount(496),
+      })
+      .mockResolvedValueOnce({
+        ...generatedArticle,
+        content: articleContentWithWordCount(850),
+      });
+
+    const draft = await generateArticleDraft({
+      topic: 'Dental health',
+      destination: 'platform',
     });
+
+    expect(draft.content).toContain('هذا المحتوى توعوي ولا يغني عن استشارة طبيب الأسنان');
+    expect(mocks.generateStructuredBlogArticle).toHaveBeenCalledTimes(2);
+    expect(mocks.generateStructuredBlogArticle.mock.calls[1][0].retryInstruction).toContain('496 كلمة');
+  });
+
+  it('fails after three attempts if every response is below 800 words', async () => {
+    mocks.generateStructuredBlogArticle
+      .mockResolvedValueOnce({
+        ...generatedArticle,
+        content: articleContentWithWordCount(400),
+      })
+      .mockResolvedValueOnce({
+        ...generatedArticle,
+        content: articleContentWithWordCount(500),
+      })
+      .mockResolvedValueOnce({
+        ...generatedArticle,
+        content: articleContentWithWordCount(700),
+      });
 
     await expect(generateArticleDraft({
       topic: 'Dental health',
       destination: 'platform',
-    })).rejects.toThrow('must contain 800-1200 words');
+    })).rejects.toThrow('received 700 after 3 attempts');
+    expect(mocks.generateStructuredBlogArticle).toHaveBeenCalledTimes(3);
   });
 
   it('rejects unsupported destinations and empty safe content', async () => {
