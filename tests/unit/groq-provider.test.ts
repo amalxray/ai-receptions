@@ -16,7 +16,7 @@ function okResponse(text: string, usage = { prompt_tokens: 10, completion_tokens
     JSON.stringify({
       choices: [{ message: { content: text }, finish_reason: 'stop' }],
       usage,
-      model: 'openai/gpt-oss-120b',
+      model: 'openai/gpt-oss-20b',
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },
   );
@@ -80,7 +80,7 @@ describe('Groq Provider', () => {
       expect(result.promptTokens).toBe(10);
       expect(result.completionTokens).toBe(5);
       expect(result.totalTokens).toBe(15);
-      expect(result.model).toBe('openai/gpt-oss-120b');
+      expect(result.model).toBe('openai/gpt-oss-20b');
     });
 
     it('posts to the OpenAI-compatible chat endpoint with the bearer key', async () => {
@@ -93,7 +93,7 @@ describe('Groq Provider', () => {
       expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
       expect(init.headers.Authorization).toBe('Bearer gsk-test-key-not-real');
       const body = JSON.parse(init.body);
-      expect(body.model).toBe('openai/gpt-oss-120b');
+      expect(body.model).toBe('openai/gpt-oss-20b');
       expect(body.max_tokens).toBe(64);
       expect(body.temperature).toBe(0.5);
       expect(body.messages[0]).toEqual({ role: 'user', content: 'hi' });
@@ -105,12 +105,12 @@ describe('Groq Provider', () => {
 
       await GroqProvider.generate({
         prompt: 'long article',
-        model: 'llama-3.1-8b-instant',
+        model: 'openai/gpt-oss-20b',
         maxTokens: 6000,
       });
 
       const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-      expect(body.model).toBe('llama-3.1-8b-instant');
+      expect(body.model).toBe('openai/gpt-oss-20b');
       expect(body.max_tokens).toBe(6000);
     });
 

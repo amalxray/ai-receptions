@@ -1,4 +1,4 @@
-import { AIProvider, GenerateParams, GenerateResult } from '../provider';
+import { AIProvider, DEFAULT_GROQ_MODEL, GenerateParams, GenerateResult } from '../provider';
 import { logEvent } from '@/lib/server/logging';
 import { openAICompatibleTextStream } from './openaiCompatibleStream';
 
@@ -8,9 +8,8 @@ import { openAICompatibleTextStream } from './openaiCompatibleStream';
  */
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
-// 120B is the strongest general Arabic/model in the current Groq catalog with
-// clean, concise replies (~0.7s). Overridable via GROQ_MODEL without a deploy.
-const DEFAULT_MODEL = 'openai/gpt-oss-120b';
+// Overridable via GROQ_MODEL without a deploy.
+const DEFAULT_MODEL = DEFAULT_GROQ_MODEL;
 const REQUEST_TIMEOUT_MS = 30_000;
 async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();

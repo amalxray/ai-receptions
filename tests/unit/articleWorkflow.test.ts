@@ -102,7 +102,7 @@ describe('generateArticleDraft', () => {
     await generateArticleDraft({
       topic: 'Dental health',
       providerId: 'groq',
-      model: 'llama-3.1-8b-instant',
+      model: 'openai/gpt-oss-20b',
       destination: 'platform',
     });
 
@@ -111,7 +111,7 @@ describe('generateArticleDraft', () => {
       keywords: [],
       targetAudience: undefined,
       providerId: 'groq',
-      model: 'llama-3.1-8b-instant',
+      model: 'openai/gpt-oss-20b',
     });
   });
 
