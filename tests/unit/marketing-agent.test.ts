@@ -34,6 +34,28 @@ beforeEach(() => {
 });
 
 describe('marketing agent', () => {
+  it('restricts scheduled structured article generation to Groq when requested', async () => {
+    vi.mocked(generateWithFailover).mockResolvedValueOnce({
+      text: JSON.stringify({
+        title: 'عنوان',
+        excerpt: 'مقتطف',
+        content: '<p>محتوى</p>',
+        category: 'صحة الفم',
+        tags: ['أسنان'],
+        seo_title: 'عنوان SEO',
+        seo_description: 'وصف SEO',
+      }),
+      providerId: 'groq',
+    });
+
+    await generateStructuredBlogArticle({ topic: 'صحة الأسنان', providerId: 'groq' });
+
+    expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
+      preferredProviderId: 'groq',
+      allowedProviderIds: ['groq'],
+    }));
+  });
+
   it('generates LinkedIn content through the provider registry with Dentairec context', async () => {
     await expect(generateLinkedInPost('إدارة المكالمات', 'أطباء الأسنان'))
       .resolves.toBe('محتوى تسويقي تجريبي');

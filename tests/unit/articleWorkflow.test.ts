@@ -26,10 +26,24 @@ vi.mock('@/lib/supabase/admin', () => ({
 
 import { generateArticleDraft } from '@/lib/services/marketing/articleWorkflow';
 
+const articleWords = 'كلمة '.repeat(210);
+const generatedContent = [
+  '<h2 onclick="alert(1)">مقدمة</h2><p>',
+  articleWords,
+  '</p><h2>القسم الأول</h2><p>',
+  articleWords,
+  '</p><h2>القسم الثاني</h2><p>',
+  articleWords,
+  '</p><h2>القسم الثالث</h2><p>',
+  articleWords,
+  '</p><h2>الأسئلة الشائعة</h2><p>سؤال وجواب</p>',
+  '<h2>الخاتمة</h2><p><a href="javascript:alert(1)">Read more</a></p><script>alert(1)</script>',
+].join('');
+
 const generatedArticle = {
   title: 'Dental Health 101',
   excerpt: 'A helpful article about dental health.',
-  content: '<h2 onclick="alert(1)">Dental health</h2><script>alert(1)</script><p><a href="javascript:alert(1)">Read more</a></p>',
+  content: generatedContent,
   category: 'Dental health',
   tags: ['oral care'],
   seo_title: 'Dental Health Guide',
@@ -57,14 +71,31 @@ describe('generateArticleDraft', () => {
       tags: ['oral care'],
       status: 'pending_review',
     });
-    expect(draft.content).toContain('<h2>Dental health</h2>');
+    expect(draft.content).toContain('<h2>مقدمة</h2>');
     expect(draft.content).not.toContain('script');
     expect(draft.content).not.toContain('onclick');
     expect(draft.content).not.toContain('javascript:');
+    expect(draft.content).toContain('هذا المحتوى توعوي ولا يغني عن استشارة طبيب الأسنان');
     expect(mocks.generateStructuredBlogArticle).toHaveBeenCalledWith({
       topic: 'Dental health',
       keywords: ['oral care'],
       targetAudience: undefined,
+      providerId: undefined,
+    });
+  });
+
+  it('passes through the selected Groq provider for scheduled generation', async () => {
+    await generateArticleDraft({
+      topic: 'Dental health',
+      providerId: 'groq',
+      destination: 'platform',
+    });
+
+    expect(mocks.generateStructuredBlogArticle).toHaveBeenCalledWith({
+      topic: 'Dental health',
+      keywords: [],
+      targetAudience: undefined,
+      providerId: 'groq',
     });
   });
 
@@ -94,6 +125,33 @@ describe('generateArticleDraft', () => {
     });
 
     expect(draft.slug).toBe('نصائح-لصحة-الأسنان');
+  });
+
+  it('uses the scheduled slug and category when supplied', async () => {
+    const draft = await generateArticleDraft({
+      topic: 'Dental health',
+      category: 'صحة الفم',
+      slug: 'scheduled-dental-health',
+      destination: 'platform',
+    });
+
+    expect(draft).toMatchObject({
+      slug: 'scheduled-dental-health',
+      category: 'صحة الفم',
+    });
+    expect(mocks.maybeSingle).toHaveBeenCalledOnce();
+  });
+
+  it('rejects generated content outside the minimum word count', async () => {
+    mocks.generateStructuredBlogArticle.mockResolvedValueOnce({
+      ...generatedArticle,
+      content: '<h2>الأسئلة الشائعة</h2><p>محتوى قصير</p>',
+    });
+
+    await expect(generateArticleDraft({
+      topic: 'Dental health',
+      destination: 'platform',
+    })).rejects.toThrow('must contain 800-1200 words');
   });
 
   it('rejects unsupported destinations and empty safe content', async () => {

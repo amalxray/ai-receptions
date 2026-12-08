@@ -11,6 +11,69 @@ const announceSchema = z.object({
   clinic_ids: z.array(z.string().uuid()).optional(),
 });
 
+const markReadSchema = z.object({
+  id: z.string().uuid(),
+}).strict();
+
+function requireOwner(req: Request) {
+  return requirePlatformAdmin(req).then((gate) => {
+    if (!gate.ok) return { ok: false as const, status: gate.status };
+    if (gate.admin.role !== 'owner') return { ok: false as const, status: 403 };
+    return { ok: true as const, admin: gate.admin };
+  });
+}
+
+/** GET /api/admin/notifications — unread in-app notifications for the owner. */
+export async function GET(req: Request) {
+  const gate = await requireOwner(req);
+  if (!gate.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: gate.status });
+
+  const { data, error } = await supabaseAdmin
+    .from('platform_notifications')
+    .select('id, type, title, message, link, created_at')
+    .eq('user_id', gate.admin.user_id)
+    .is('read_at', null)
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) {
+    logEvent('platform_notifications_list_failed', { error: error.message }, 'error');
+    return NextResponse.json({ error: 'NOTIFICATIONS_LIST_FAILED' }, { status: 500 });
+  }
+  return NextResponse.json({ data: data ?? [] });
+}
+
+/** PATCH /api/admin/notifications — mark one of the owner's notifications read. */
+export async function PATCH(req: Request) {
+  const gate = await requireOwner(req);
+  if (!gate.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: gate.status });
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'INVALID_JSON' }, { status: 400 });
+  }
+  const parsed = markReadSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: 'INVALID_NOTIFICATION_ID' }, { status: 400 });
+
+  const { data, error } = await supabaseAdmin
+    .from('platform_notifications')
+    .update({ read_at: new Date().toISOString() })
+    .eq('id', parsed.data.id)
+    .eq('user_id', gate.admin.user_id)
+    .is('read_at', null)
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    logEvent('platform_notification_mark_read_failed', { error: error.message }, 'error');
+    return NextResponse.json({ error: 'NOTIFICATION_UPDATE_FAILED' }, { status: 500 });
+  }
+  if (!data) return NextResponse.json({ error: 'NOTIFICATION_NOT_FOUND' }, { status: 404 });
+  return NextResponse.json({ data });
+}
+
 /** POST /api/admin/notifications — platform announcement to clinics. */
 export async function POST(req: Request) {
   const gate = await requirePlatformAdmin(req);
