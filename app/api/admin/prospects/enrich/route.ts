@@ -5,6 +5,7 @@ import {
   enrichProspect,
   ProspectEnrichmentError,
   type ProspectEnrichmentInput,
+  type ProspectEnrichment,
 } from '@/lib/services/prospecting/enrichProspect';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -57,10 +58,27 @@ function errorMessage(error: unknown): string {
   return 'تعذّر إثراء بيانات العيادة بسبب خطأ غير معروف.';
 }
 
-async function recordFailure(prospect: ProspectRecord, reason: string): Promise<string> {
+function savePhoneReview(metadata: Record<string, unknown>, enrichment: ProspectEnrichment | null): void {
+  const review = enrichment?.phoneReview;
+  if (!review) return;
+  metadata.phone_validation = {
+    status: 'needs_review',
+    phone: review.phone,
+    detected_country: review.country,
+    reason: review.reason,
+    source_url: review.sourceUrl,
+  };
+}
+
+async function recordFailure(
+  prospect: ProspectRecord,
+  reason: string,
+  enrichment: ProspectEnrichment | null = null,
+): Promise<string> {
   const metadata = metadataRecord(prospect.metadata);
   metadata.enrichment_attempted_at = new Date().toISOString();
   metadata.enrichment_failed_reason = reason;
+  savePhoneReview(metadata, enrichment);
 
   const { error } = await supabaseAdmin
     .from('prospects')
@@ -115,10 +133,19 @@ async function processProspect(id: string): Promise<ProcessResult> {
     };
   }
 
+  if (!enrichment.phone && !enrichment.email && !enrichment.website) {
+    const reason = 'لم نعثر على بيانات تواصل إضافية موثوقة.';
+    return {
+      detail: { prospectId: id, success: false, error: await recordFailure(prospect, reason, enrichment) },
+    };
+  }
+
   const metadata = metadataRecord(prospect.metadata);
   metadata.enrichment_source = enrichment.sourceUrl;
   metadata.enrichment_confidence = enrichment.confidence;
   metadata.enriched_at = new Date().toISOString();
+  savePhoneReview(metadata, enrichment);
+  if (enrichment.phone && !enrichment.phoneReview) delete metadata.phone_validation;
   delete metadata.enrichment_attempted_at;
   delete metadata.enrichment_failed_reason;
 
@@ -139,7 +166,7 @@ async function processProspect(id: string): Promise<ProcessResult> {
   if (updateError) {
     const reason = `تعذّر حفظ بيانات التواصل: ${updateError.message}`;
     return {
-      detail: { prospectId: id, success: false, error: await recordFailure(prospect, reason) },
+      detail: { prospectId: id, success: false, error: await recordFailure(prospect, reason, enrichment) },
       responseStatus: 500,
     };
   }

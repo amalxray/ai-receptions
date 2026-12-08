@@ -170,6 +170,71 @@ describe('admin prospect enrichment API', () => {
     expect(Number.isNaN(Date.parse(String(state.prospects[1].metadata.enrichment_attempted_at)))).toBe(false);
   });
 
+  it('stores a country-mismatched phone for review without saving it as a prospect contact', async () => {
+    mocks.enrichProspect.mockResolvedValueOnce({
+      phone: null,
+      email: null,
+      website: null,
+      phoneReview: {
+        phone: '01006913000',
+        country: 'EG',
+        reason: 'country_mismatch',
+        sourceUrl: 'https://smile.example.test/contact',
+      },
+      sourceUrl: 'https://smile.example.test/contact',
+      confidence: 0,
+    });
+
+    const response = await POST(request({ prospectId: firstId }));
+    const body = await response.json();
+
+    expect(body).toMatchObject({ enriched: 0, failed: 1 });
+    expect(state.prospects[0]).toMatchObject({
+      status: 'needs_enrichment',
+      phone: null,
+      metadata: {
+        phone_validation: {
+          status: 'needs_review',
+          phone: '01006913000',
+          detected_country: 'EG',
+          reason: 'country_mismatch',
+          source_url: 'https://smile.example.test/contact',
+        },
+      },
+    });
+  });
+
+  it('keeps phone-review metadata when other contact data allows enrichment', async () => {
+    mocks.enrichProspect.mockResolvedValueOnce({
+      phone: '+970 59 123 4567',
+      email: 'info@smile.example.test',
+      website: null,
+      phoneReview: {
+        phone: '01006913000',
+        country: 'EG',
+        reason: 'country_mismatch',
+        sourceUrl: 'https://smile.example.test/contact',
+      },
+      sourceUrl: 'https://smile.example.test/contact',
+      confidence: 0.9,
+    });
+
+    const response = await POST(request({ prospectId: firstId }));
+
+    expect(response.status).toBe(200);
+    expect(state.prospects[0]).toMatchObject({
+      status: 'new',
+      phone: '+970 59 123 4567',
+      metadata: {
+        phone_validation: {
+          status: 'needs_review',
+          phone: '01006913000',
+          detected_country: 'EG',
+        },
+      },
+    });
+  });
+
   it('selects a batch of needs_enrichment prospects when requested', async () => {
     const response = await POST(request({ batch: true }));
     const body = await response.json();
