@@ -34,6 +34,14 @@ function mapArticleImages(article: Record<string, unknown>): Record<string, unkn
   };
 }
 
+function normalizeArticleSlug(slug: string): string {
+  try {
+    return decodeURIComponent(slug).normalize('NFC');
+  } catch {
+    return slug.normalize('NFC');
+  }
+}
+
 export async function listPublishedArticles(opts: { category?: string | null; limit?: number; offset?: number }) {
   const limit = Math.min(Math.max(opts.limit ?? 10, 1), 50);
   const offset = Math.max(opts.offset ?? 0, 0);
@@ -51,11 +59,13 @@ export async function listPublishedArticles(opts: { category?: string | null; li
 }
 
 export async function getPublishedArticle(slug: string) {
+  const normalizedSlug = normalizeArticleSlug(slug);
   const { error: err, data: article } = await supabaseAdmin
     .from('platform_articles')
     .select('id, title, slug, excerpt, content, category, tags, is_featured, published_at, updated_at, view_count, faq, featured_image_url, seo_title, seo_description, featured_image:featured_image_id(image_url, description, title)')
-    .eq('slug', slug)
+    .eq('slug', normalizedSlug)
     .eq('status', 'published')
+    .lte('published_at', new Date().toISOString())
     .maybeSingle();
   if (err) throw new Error(err.message);
   return article ? mapArticleImages(article as Record<string, unknown>) : null;
