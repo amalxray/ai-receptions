@@ -177,9 +177,10 @@ describe('generateArticleDraft', () => {
     expect(draft.content).toContain('هذا المحتوى توعوي ولا يغني عن استشارة طبيب الأسنان');
     expect(mocks.generateStructuredBlogArticle).toHaveBeenCalledTimes(2);
     expect(mocks.generateStructuredBlogArticle.mock.calls[1][0].retryInstruction).toContain('496 كلمة');
+    expect(mocks.generateStructuredBlogArticle.mock.calls[1][0].retryInstruction).toContain('3-4 فقرات');
   });
 
-  it('fails after three attempts if every response is below 800 words', async () => {
+  it('fails after three 400-word responses', async () => {
     mocks.generateStructuredBlogArticle
       .mockResolvedValueOnce({
         ...generatedArticle,
@@ -187,17 +188,17 @@ describe('generateArticleDraft', () => {
       })
       .mockResolvedValueOnce({
         ...generatedArticle,
-        content: articleContentWithWordCount(500),
+        content: articleContentWithWordCount(400),
       })
       .mockResolvedValueOnce({
         ...generatedArticle,
-        content: articleContentWithWordCount(700),
+        content: articleContentWithWordCount(400),
       });
 
     await expect(generateArticleDraft({
       topic: 'Dental health',
       destination: 'platform',
-    })).rejects.toThrow('received 700 after 3 attempts');
+    })).rejects.toThrow('received 400 after 3 attempts');
     expect(mocks.generateStructuredBlogArticle).toHaveBeenCalledTimes(3);
   });
 
