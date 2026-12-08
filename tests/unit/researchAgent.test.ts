@@ -58,7 +58,7 @@ describe('researchClinic', () => {
 
   it('runs Arabic, English, and Places searches, then uses GPT-4o-mini JSON output', async () => {
     openAIResult({
-      phone: '+970 59 123 4567',
+      phone: '+972 59-762-0096',
       email: 'info@smile.example.com',
       website: 'https://smile.example.com',
       confidence: 0.88,
@@ -69,7 +69,7 @@ describe('researchClinic', () => {
       city: 'Nablus',
       country: 'PS',
     })).resolves.toEqual({
-      phone: '+970 59 123 4567',
+      phone: '+972 59-762-0096',
       email: 'info@smile.example.com',
       website: 'https://smile.example.com',
       source: 'https://smile.example.com/contact',
@@ -196,6 +196,34 @@ describe('researchClinic', () => {
       phone: '+970 59 777 1122',
       website: 'https://smile.example.com',
       confidence: 0.95,
+    });
+    expect(mocks.openAICompletion).not.toHaveBeenCalled();
+  });
+
+  it('rejects a foreign phone and retains country-mismatch review details', async () => {
+    mocks.fetch.mockImplementation((url: string) => Promise.resolve(
+      new URL(url).pathname.endsWith('/places')
+        ? serperResponse({
+          places: [{
+            title: 'Smile Dental',
+            address: 'Nablus, Palestine',
+            phoneNumber: '+20 10 0691 3000',
+            cid: '12345',
+          }],
+        })
+        : serperResponse({ organic: [] }),
+    ));
+
+    await expect(researchClinic({
+      clinic_name: 'Smile Dental',
+      city: 'Nablus',
+      country: 'PS',
+    })).resolves.toMatchObject({
+      phoneReview: {
+        phone: '+20 10 0691 3000',
+        country: 'EG',
+        reason: 'country_mismatch',
+      },
     });
     expect(mocks.openAICompletion).not.toHaveBeenCalled();
   });

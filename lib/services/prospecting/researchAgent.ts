@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { COUNTRY_CITIES } from '@/lib/services/prospecting/cities';
 import { extractDeterministic } from './extractContact';
 import { fetchPage } from './pageFetcher';
+import { classifyPhone } from './validators';
 
 const serperResponseSchema = z.object({
   organic: z.array(z.object({
@@ -37,8 +38,16 @@ export type EnrichResult = {
   phone?: string;
   email?: string;
   website?: string;
+  phoneReview?: PhoneValidationReview;
   source: string;
   confidence: number;
+};
+
+export type PhoneValidationReview = {
+  phone: string;
+  country: string | null;
+  reason: 'country_mismatch';
+  sourceUrl: string;
 };
 
 export class ProspectEnrichmentError extends Error {
@@ -48,7 +57,6 @@ export class ProspectEnrichmentError extends Error {
   }
 }
 
-const PHONE_PATTERN = /^\+?[0-9\s\-()]{7,}$/;
 const EMAIL_PATTERN = /^[^@]+@[^@]+\.[^@]+$/;
 const MAX_SEARCH_RESULTS = 15;
 const MAX_PAGE_URLS = 3;
@@ -67,6 +75,7 @@ type SearchLocation = {
   cityAr: string;
   cityEn: string;
   gl: string;
+  countryCode: string;
   cityAliases: string[];
   otherCityAliases: string[];
 };
@@ -121,6 +130,7 @@ function resolveSearchLocation(prospect: ProspectResearchInput): SearchLocation 
     cityAr,
     cityEn,
     gl: resolvedCountry?.[0].toLowerCase() ?? 'ps',
+    countryCode: resolvedCountry?.[0] ?? 'PS',
     cityAliases: Array.from(new Set([prospect.city, cityAr, cityEn])),
     otherCityAliases,
   };
@@ -244,9 +254,30 @@ async function serperSearch(
   return parsed.data;
 }
 
-function validPhone(value: string | null | undefined): string | undefined {
-  const phone = value?.trim();
-  return phone && PHONE_PATTERN.test(phone) ? phone : undefined;
+function classifyPhoneCandidates(
+  values: Array<string | null | undefined>,
+  prospectCountry: string,
+  sourceUrl: string,
+): { phone?: string; review?: PhoneValidationReview } {
+  let review: PhoneValidationReview | undefined;
+
+  for (const value of values) {
+    const phone = value?.trim();
+    if (!phone) continue;
+
+    const classification = classifyPhone(phone, prospectCountry);
+    if (classification.isValid) return { phone, ...(review ? { review } : {}) };
+    if (!review && classification.reason === 'country_mismatch') {
+      review = {
+        phone,
+        country: classification.country,
+        reason: 'country_mismatch',
+        sourceUrl,
+      };
+    }
+  }
+
+  return review ? { review } : {};
 }
 
 function validEmail(value: string | null | undefined): string | undefined {
@@ -403,6 +434,7 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
   if (!results.length) return null;
 
   const targets = resultTargets(results);
+  let phoneReview: PhoneValidationReview | undefined;
   for (const { url, result } of targets) {
     const fetchedPage = await fetchPage(url);
     if (!fetchedPage) continue;
@@ -420,7 +452,9 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
       ...deterministic.emails,
       ...valuesFromJsonLd(deterministic.jsonLd, 'email'),
     ];
-    const phone = phones.map(validPhone).find(Boolean);
+    const phoneResult = classifyPhoneCandidates(phones, location.countryCode, url);
+    phoneReview ??= phoneResult.review;
+    const phone = phoneResult.phone;
     const email = emails.map(validEmail).find(Boolean);
     const jsonLdWebsite = valuesFromJsonLd(deterministic.jsonLd, 'url')
       .map((value) => validWebsite(value, url))
@@ -434,13 +468,16 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
         website: placeWebsite ?? jsonLdWebsite ?? new URL(url).origin,
         source: url,
         confidence: 0.95,
+        ...(phoneReview ? { phoneReview } : {}),
       };
     }
 
     const extraction = await extractWithOpenAI(input, location, url, fetchedPage.text);
     if (!extraction) continue;
 
-    const extractedPhone = validPhone(extraction.phone);
+    const extractedPhoneResult = classifyPhoneCandidates([extraction.phone], location.countryCode, url);
+    phoneReview ??= extractedPhoneResult.review;
+    const extractedPhone = extractedPhoneResult.phone;
     const extractedEmail = validEmail(extraction.email);
     const extractedWebsite = validWebsite(extraction.website, url);
     if (!extractedPhone && !extractedEmail && !extractedWebsite) continue;
@@ -451,16 +488,28 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
       website: extractedWebsite ?? placeWebsite ?? jsonLdWebsite ?? new URL(url).origin,
       source: url,
       confidence: extraction.confidence,
+      ...(phoneReview ? { phoneReview } : {}),
     };
   }
 
-  const placeContact = results.find((result) => validPhone(result.phone));
-  if (placeContact?.phone) {
+  for (const result of results) {
+    const phoneResult = classifyPhoneCandidates([result.phone], location.countryCode, result.link);
+    phoneReview ??= phoneResult.review;
+    if (phoneResult.phone) {
+      return {
+        phone: phoneResult.phone,
+        website: validWebsite(result.website),
+        source: result.link,
+        confidence: 0.95,
+        ...(phoneReview ? { phoneReview } : {}),
+      };
+    }
+  }
+  if (phoneReview) {
     return {
-      phone: validPhone(placeContact.phone),
-      website: validWebsite(placeContact.website),
-      source: placeContact.link,
-      confidence: 0.95,
+      source: phoneReview.sourceUrl,
+      confidence: 0,
+      phoneReview,
     };
   }
   return null;

@@ -43,4 +43,30 @@ describe('enrichProspect', () => {
 
     await expect(enrichProspect({ clinic_name: 'Unknown', city: 'Nablus' })).resolves.toBeNull();
   });
+
+  it('preserves a country-mismatched phone for review metadata', async () => {
+    mocks.researchClinic.mockResolvedValue({
+      phoneReview: {
+        phone: '01006913000',
+        country: 'EG',
+        reason: 'country_mismatch',
+        sourceUrl: 'https://smile.example.com/contact',
+      },
+      source: 'https://smile.example.com/contact',
+      confidence: 0,
+    });
+
+    await expect(enrichProspect({
+      clinic_name: 'Smile Dental',
+      city: 'Nablus',
+      country: 'PS',
+    })).resolves.toMatchObject({
+      phone: null,
+      phoneReview: {
+        phone: '01006913000',
+        country: 'EG',
+        reason: 'country_mismatch',
+      },
+    });
+  });
 });
