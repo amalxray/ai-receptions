@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { fileTypeFromBuffer } from 'file-type';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { randomUUID } from 'crypto';
@@ -19,9 +20,15 @@ export async function POST(req: Request) {
     const form = await req.formData();
     const file = form.get('file');
     if (!(file instanceof File)) return NextResponse.json({ error: 'file required' }, { status: 400 });
-    if (file.size <= 0 || file.size > MAX_BYTES) return NextResponse.json({ error: `size must be 1B..${MAX_BYTES}` }, { status: 400 });
-    const ext = MIME_EXT[file.type ?? ''] ?? (file.name.includes('.') ? `.${file.name.split('.').pop()?.toLowerCase()}` : null);
-    if (!ext || !['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) {
+    if (file.size <= 0 || file.size > MAX_BYTES) {
+      return NextResponse.json({ error: 'يجب أن يكون حجم الصورة بين 1 بايت و5 ميغابايت' }, { status: 400 });
+    }
+    const ext = MIME_EXT[file.type];
+    if (!ext) {
+      return NextResponse.json({ error: 'Unsupported image type' }, { status: 400 });
+    }
+    const detectedType = await fileTypeFromBuffer(Buffer.from(await file.arrayBuffer()));
+    if (detectedType?.mime !== file.type) {
       return NextResponse.json({ error: 'Unsupported image type' }, { status: 400 });
     }
     const path = `platform/ask/${randomUUID()}${ext}`;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Skeleton from '@/components/ui/Skeleton';
 import ArticleContentProse from '@/components/ask/ArticleContentProse';
+import { uploadPlatformImage } from '@/lib/media/uploadPlatformImage';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { Underline } from '@tiptap/extension-underline';
 import { Bold } from '@tiptap/extension-bold';
@@ -61,6 +62,8 @@ export default function AdminArticlesPage() {
   const [status, setStatus] = useState<Article['status']>('draft');
   const [featured, setFeatured] = useState(false);
   const [featuredImageUrl, setFeaturedImageUrl] = useState('');
+  const [featuredImageUploading, setFeaturedImageUploading] = useState(false);
+  const [featuredImageError, setFeaturedImageError] = useState<string | null>(null);
   const [seoTitle, setSeoTitle] = useState('');
   const [seoDescription, setSeoDescription] = useState('');
   const [aiGenerated, setAiGenerated] = useState(false);
@@ -107,20 +110,38 @@ export default function AdminArticlesPage() {
 
   const slugifyAr = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90);
 
+  const uploadFeaturedImage = async (file: File) => {
+    setFeaturedImageError(null);
+    setFeaturedImageUploading(true);
+    try {
+      setFeaturedImageUrl(await uploadPlatformImage(file));
+    } catch (e) {
+      setFeaturedImageError(e instanceof Error ? e.message : 'تعذر رفع الصورة.');
+    } finally {
+      setFeaturedImageUploading(false);
+    }
+  };
+
   // ROOT-CAUSE FIX («المقالات لا تعرض المحتوى»): TipTap only reads `content`
   // at editor creation — reopening the modal kept a stale (empty) editor, so
   // every existing article opened blank and any later save wiped the stored
   // content. Sync the editor explicitly on every open.
   const openNew = () => {
     setEditingId(null); setTitle(''); setSlug(''); setExcerpt(''); setCategory(''); setTags(''); setStatus('draft'); setFeatured(false); setFeaturedImageUrl(''); setSeoTitle(''); setSeoDescription(''); setAiGenerated(false); setHtml(''); setOpen(true);
+    setFeaturedImageError(null);
     if (editor) editor.commands.clearContent();
   };
   const openEdit = (a: Article) => {
     setEditingId(a.id); setTitle(a.title); setSlug(a.slug ?? ''); setExcerpt(a.excerpt ?? ''); setCategory(a.category ?? ''); setTags((a.tags ?? []).join('، ')); setStatus(a.status); setFeatured(a.is_featured); setFeaturedImageUrl(a.featured_image_url ?? ''); setSeoTitle(a.seo_title ?? ''); setSeoDescription(a.seo_description ?? ''); setAiGenerated(a.ai_generated === true); setHtml(a.content); setOpen(true);
+    setFeaturedImageError(null);
     if (editor) editor.commands.setContent(a.content || '');
   };
 
   const save = async (mode: 'draft' | 'pending_review' | 'published') => {
+    if (featuredImageUploading) {
+      setError('انتظر حتى يكتمل رفع الصورة قبل الحفظ.');
+      return;
+    }
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setError('العنوان مطلوب قبل الحفظ');
@@ -313,6 +334,33 @@ export default function AdminArticlesPage() {
               <div>
                 <label className="block text-xs text-slate-400">الصورة الرئيسية *</label>
                 <input value={featuredImageUrl} onChange={(e) => setFeaturedImageUrl(e.target.value)} dir="ltr" className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" placeholder="https://..." />
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  aria-label="رفع صورة رئيسية من الكمبيوتر"
+                  disabled={featuredImageUploading}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    if (file) void uploadFeaturedImage(file);
+                  }}
+                  id="featured-article-image-upload"
+                />
+                <div className="mt-2 flex flex-wrap items-start gap-3">
+                  <label
+                    htmlFor="featured-article-image-upload"
+                    className={`cursor-pointer rounded-lg bg-violet-700 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-600 ${featuredImageUploading ? 'pointer-events-none opacity-60' : ''}`}
+                  >
+                    {featuredImageUploading ? 'جارٍ رفع الصورة…' : '📤 رفع صورة من الكمبيوتر'}
+                  </label>
+                  {featuredImageUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={featuredImageUrl} alt="معاينة الصورة الرئيسية" className="h-16 w-24 rounded-lg border border-slate-700 object-cover" />
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-slate-500">JPG أو PNG أو WebP أو GIF · حتى 5 ميغابايت</p>
+                {featuredImageError && <p role="alert" className="mt-1 text-xs text-rose-300">{featuredImageError}</p>}
               </div>
               <div>
                 <label className="block text-xs text-slate-400">الوسوم (فاصلة أو #)</label>
@@ -373,9 +421,9 @@ export default function AdminArticlesPage() {
             </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <button type="button" disabled={busy} onClick={() => void save('published')} className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500">🚀 نشر{busy ? '...' : ''}</button>
-              <button type="button" disabled={busy} onClick={() => void save('pending_review')} className="rounded-full bg-sky-700 px-5 py-2 text-sm font-semibold text-white hover:bg-sky-600">إبقاء قيد المراجعة</button>
-              <button type="button" disabled={busy} onClick={() => void save('draft')} className="rounded-full bg-violet-600 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-500">💾 حفظ كمسودة</button>
+              <button type="button" disabled={busy || featuredImageUploading} onClick={() => void save('published')} className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500">🚀 نشر{busy ? '...' : ''}</button>
+              <button type="button" disabled={busy || featuredImageUploading} onClick={() => void save('pending_review')} className="rounded-full bg-sky-700 px-5 py-2 text-sm font-semibold text-white hover:bg-sky-600">إبقاء قيد المراجعة</button>
+              <button type="button" disabled={busy || featuredImageUploading} onClick={() => void save('draft')} className="rounded-full bg-violet-600 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-500">💾 حفظ كمسودة</button>
             </div>
           </div>
         </div>
