@@ -200,7 +200,7 @@ describe('researchClinic', () => {
     expect(mocks.openAICompletion).not.toHaveBeenCalled();
   });
 
-  it('rejects a foreign phone and retains country-mismatch review details', async () => {
+  it('accepts a valid phone from another country without review metadata', async () => {
     mocks.fetch.mockImplementation((url: string) => Promise.resolve(
       new URL(url).pathname.endsWith('/places')
         ? serperResponse({
@@ -219,11 +219,7 @@ describe('researchClinic', () => {
       city: 'Nablus',
       country: 'PS',
     })).resolves.toMatchObject({
-      phoneReview: {
-        phone: '+20 10 0691 3000',
-        country: 'EG',
-        reason: 'country_mismatch',
-      },
+      phone: '+20 10 0691 3000',
     });
     expect(mocks.openAICompletion).not.toHaveBeenCalled();
   });

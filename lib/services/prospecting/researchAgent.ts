@@ -38,16 +38,8 @@ export type EnrichResult = {
   phone?: string;
   email?: string;
   website?: string;
-  phoneReview?: PhoneValidationReview;
   source: string;
   confidence: number;
-};
-
-export type PhoneValidationReview = {
-  phone: string;
-  country: string | null;
-  reason: 'country_mismatch';
-  sourceUrl: string;
 };
 
 export class ProspectEnrichmentError extends Error {
@@ -257,27 +249,16 @@ async function serperSearch(
 function classifyPhoneCandidates(
   values: Array<string | null | undefined>,
   prospectCountry: string,
-  sourceUrl: string,
-): { phone?: string; review?: PhoneValidationReview } {
-  let review: PhoneValidationReview | undefined;
-
+): { phone?: string } {
   for (const value of values) {
     const phone = value?.trim();
     if (!phone) continue;
 
     const classification = classifyPhone(phone, prospectCountry);
-    if (classification.isValid) return { phone, ...(review ? { review } : {}) };
-    if (!review && classification.reason === 'country_mismatch') {
-      review = {
-        phone,
-        country: classification.country,
-        reason: 'country_mismatch',
-        sourceUrl,
-      };
-    }
+    if (classification.isValid) return { phone };
   }
 
-  return review ? { review } : {};
+  return {};
 }
 
 function validEmail(value: string | null | undefined): string | undefined {
@@ -434,7 +415,6 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
   if (!results.length) return null;
 
   const targets = resultTargets(results);
-  let phoneReview: PhoneValidationReview | undefined;
   for (const { url, result } of targets) {
     const fetchedPage = await fetchPage(url);
     if (!fetchedPage) continue;
@@ -452,8 +432,7 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
       ...deterministic.emails,
       ...valuesFromJsonLd(deterministic.jsonLd, 'email'),
     ];
-    const phoneResult = classifyPhoneCandidates(phones, location.countryCode, url);
-    phoneReview ??= phoneResult.review;
+    const phoneResult = classifyPhoneCandidates(phones, location.countryCode);
     const phone = phoneResult.phone;
     const email = emails.map(validEmail).find(Boolean);
     const jsonLdWebsite = valuesFromJsonLd(deterministic.jsonLd, 'url')
@@ -468,15 +447,13 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
         website: placeWebsite ?? jsonLdWebsite ?? new URL(url).origin,
         source: url,
         confidence: 0.95,
-        ...(phoneReview ? { phoneReview } : {}),
       };
     }
 
     const extraction = await extractWithOpenAI(input, location, url, fetchedPage.text);
     if (!extraction) continue;
 
-    const extractedPhoneResult = classifyPhoneCandidates([extraction.phone], location.countryCode, url);
-    phoneReview ??= extractedPhoneResult.review;
+    const extractedPhoneResult = classifyPhoneCandidates([extraction.phone], location.countryCode);
     const extractedPhone = extractedPhoneResult.phone;
     const extractedEmail = validEmail(extraction.email);
     const extractedWebsite = validWebsite(extraction.website, url);
@@ -488,29 +465,19 @@ export async function researchClinic(input: ProspectResearchInput): Promise<Enri
       website: extractedWebsite ?? placeWebsite ?? jsonLdWebsite ?? new URL(url).origin,
       source: url,
       confidence: extraction.confidence,
-      ...(phoneReview ? { phoneReview } : {}),
     };
   }
 
   for (const result of results) {
-    const phoneResult = classifyPhoneCandidates([result.phone], location.countryCode, result.link);
-    phoneReview ??= phoneResult.review;
+    const phoneResult = classifyPhoneCandidates([result.phone], location.countryCode);
     if (phoneResult.phone) {
       return {
         phone: phoneResult.phone,
         website: validWebsite(result.website),
         source: result.link,
         confidence: 0.95,
-        ...(phoneReview ? { phoneReview } : {}),
       };
     }
-  }
-  if (phoneReview) {
-    return {
-      source: phoneReview.sourceUrl,
-      confidence: 0,
-      phoneReview,
-    };
   }
   return null;
 }
