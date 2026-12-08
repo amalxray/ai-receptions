@@ -564,7 +564,7 @@ export async function generateStructuredBlogArticle(input: {
     const raw = await generateMarketingCopy(
       `${instructions}${retryPrompt}`,
       taskInput,
-      6000,
+      4000,
       undefined,
       undefined,
       input.providerId,
