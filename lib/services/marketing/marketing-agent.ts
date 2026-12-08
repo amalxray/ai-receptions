@@ -2,6 +2,7 @@ import { ensureAIProviders } from '@/lib/ai/providers/registry';
 import { generateWithFailover } from '@/lib/ai/resilience';
 import { PLATFORM_LINKS, PLATFORM_LINKS_ARABIC_BLOCK } from '@/lib/communications/platformLinks';
 import type { ClinicMarketingContext } from './clinicContext';
+import { z } from 'zod';
 
 export const PLATFORM_SENDER_NAME = 'فريق Dentairec';
 export const PLATFORM_EMAIL = PLATFORM_LINKS.supportEmail;
@@ -37,6 +38,7 @@ async function generateMarketingCopy(
   input: Record<string, string>,
   maxTokens: number,
   clinicContext?: ClinicMarketingContext,
+  responseFormat?: 'json' | 'text',
 ): Promise<string> {
   ensureAIProviders();
   const result = await generateWithFailover({
@@ -45,6 +47,7 @@ async function generateMarketingCopy(
       + `\n\n${instructions}\n\nبيانات المهمة بصيغة JSON:\n${JSON.stringify(input)}`,
     maxTokens,
     temperature: 0.7,
+    ...(responseFormat ? { responseFormat } : {}),
   });
   const text = result.text.trim();
   if (!text) {
@@ -483,6 +486,77 @@ ${PLATFORM_LINKS_ARABIC_BLOCK}
 ${PLATFORM_SENDER_NAME}
 ${PLATFORM_LINKS.supportEmail}
 ${PLATFORM_LINKS.supportPhone}`;
+}
+
+const structuredBlogArticleSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  excerpt: z.string().trim().min(1).max(900),
+  content: z.string().trim().min(1).max(50000),
+  category: z.string().trim().min(1).max(60),
+  tags: z.array(z.string().trim().min(1).max(40)).max(20),
+  seo_title: z.string().trim().min(1).max(300),
+  seo_description: z.string().trim().min(1).max(160),
+});
+
+export type StructuredBlogArticle = {
+  title: string;
+  excerpt: string;
+  content: string;
+  category: string;
+  tags: string[];
+  seo_title: string;
+  seo_description: string;
+};
+
+function isStructuredBlogArticle(
+  value: z.infer<typeof structuredBlogArticleSchema>,
+): value is StructuredBlogArticle {
+  return typeof value.title === 'string'
+    && typeof value.excerpt === 'string'
+    && typeof value.content === 'string'
+    && typeof value.category === 'string'
+    && Array.isArray(value.tags)
+    && value.tags.every((tag) => typeof tag === 'string')
+    && typeof value.seo_title === 'string'
+    && typeof value.seo_description === 'string';
+}
+
+/** Creates validated structured article fields for the platform CMS. */
+export async function generateStructuredBlogArticle(input: {
+  topic: string;
+  keywords?: string[];
+  targetAudience?: string;
+}): Promise<StructuredBlogArticle> {
+  const topic = requireText(input.topic, 'topic');
+  const keywords = (input.keywords ?? []).map((keyword) => requireText(keyword, 'keyword'));
+  const targetAudience = input.targetAudience?.trim() || 'جمهور عام';
+  const raw = await generateMarketingCopy(
+    `اكتب مقالاً عربياً مفيداً ومنظماً عن الموضوع المحدد. أعد كائن JSON واحداً صحيحاً فقط بهذه المفاتيح وبأنواعها: `
+      + `title (عنوان واضح)، excerpt (مقتطف موجز)، content (محتوى HTML باستخدام p وh2 وh3 وul وol وli وstrong وem وa فقط)، `
+      + `category (تصنيف قصير)، tags (مصفوفة وسوم)، seo_title (عنوان SEO)، seo_description (وصف SEO لا يتجاوز 160 حرفاً). `
+      + `لا تضف slug؛ سيُنشأ آلياً. لا تضع Markdown أو code fences حول JSON. لا تخترع مصادر أو دراسات أو ادعاءات طبية. `
+      + `عند تناول موضوع طبي، قدّم معلومات عامة فقط وشجّع القارئ على مراجعة طبيب أسنان.`,
+    {
+      topic,
+      keywords: keywords.join(', '),
+      targetAudience,
+    },
+    3600,
+    undefined,
+    'json',
+  );
+  const parsedJson = extractJsonLoose(raw);
+  if (!parsedJson) {
+    throw new Error('The AI provider returned invalid structured article JSON');
+  }
+  const parsedArticle = structuredBlogArticleSchema.safeParse(parsedJson);
+  if (!parsedArticle.success) {
+    throw new Error(`The AI provider returned invalid article fields: ${parsedArticle.error.message}`);
+  }
+  if (!isStructuredBlogArticle(parsedArticle.data)) {
+    throw new Error('The AI provider returned incomplete article fields');
+  }
+  return parsedArticle.data;
 }
 
 /** Creates an informative Arabic blog article without invented medical claims. */

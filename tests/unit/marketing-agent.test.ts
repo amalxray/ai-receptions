@@ -13,6 +13,7 @@ import { generateWithFailover } from '@/lib/ai/resilience';
 import {
   buildImagingCenterEmail,
   generateBlogArticle,
+  generateStructuredBlogArticle,
   generateClinicPromoEmail,
   generateProspectOutreachEmail,
   generateFollowUpEmail1,
@@ -367,6 +368,43 @@ describe('marketing agent', () => {
 
     expect(vi.mocked(generateWithFailover).mock.calls[0][0].prompt)
       .toContain('تجربة المريض في العيادات');
+  });
+
+  it('returns validated structured blog fields from JSON output', async () => {
+    const article = {
+      title: 'العناية بصحة الأسنان',
+      excerpt: 'نصائح عامة لصحة الفم.',
+      content: '<h2>نصائح</h2><p>راجع طبيب الأسنان بانتظام.</p>',
+      category: 'صحة الفم',
+      tags: ['أسنان'],
+      seo_title: 'دليل صحة الأسنان',
+      seo_description: 'إرشادات عامة للعناية بالأسنان.',
+    };
+    vi.mocked(generateWithFailover).mockResolvedValueOnce({
+      text: JSON.stringify(article),
+      providerId: 'openai',
+    });
+
+    await expect(generateStructuredBlogArticle({
+      topic: 'العناية بالأسنان',
+      keywords: ['نظافة الفم'],
+      targetAudience: 'الأهالي',
+    })).resolves.toEqual(article);
+
+    expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
+      responseFormat: 'json',
+      prompt: expect.stringContaining('الأهالي'),
+    }));
+  });
+
+  it('rejects structured article output with missing required fields', async () => {
+    vi.mocked(generateWithFailover).mockResolvedValueOnce({
+      text: '{"title":"عنوان فقط"}',
+      providerId: 'openai',
+    });
+
+    await expect(generateStructuredBlogArticle({ topic: 'موضوع' }))
+      .rejects.toThrow('invalid article fields');
   });
 
   it('rejects empty input and empty provider responses', async () => {

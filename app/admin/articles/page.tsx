@@ -28,14 +28,18 @@ type Article = {
   content: string;
   category: string | null;
   tags: string[] | null;
-  status: 'draft' | 'published' | 'archived';
+  status: 'draft' | 'pending_review' | 'published' | 'rejected' | 'archived';
   is_featured: boolean;
   published_at: string | null;
+  featured_image_url?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  ai_generated?: boolean;
 };
 type GalleryItem = { id: string; title: string; image_url: string; is_active?: boolean }
 
-const STATUS_LABEL: Record<string, string> = { draft: 'مسودة', published: 'منشور', archived: 'مؤرشف' };
-const STATUS_PILL: Record<string, string> = { draft: 'bg-slate-700 text-slate-300', published: 'bg-emerald-500/15 text-emerald-300', archived: 'bg-amber-500/15 text-amber-300' };
+const STATUS_LABEL: Record<string, string> = { draft: 'مسودة', pending_review: 'قيد المراجعة', published: 'منشور', rejected: 'مرفوض', archived: 'مؤرشف' };
+const STATUS_PILL: Record<string, string> = { draft: 'bg-slate-700 text-slate-300', pending_review: 'bg-sky-500/15 text-sky-200', published: 'bg-emerald-500/15 text-emerald-300', rejected: 'bg-rose-500/15 text-rose-200', archived: 'bg-amber-500/15 text-amber-300' };
 const EDITOR_CSS = `.ProseMirror{min-height:320px;outline:none;padding:12px 16px;border:1px solid #475569;border-radius:16px;background:#0b1220;color:#e2e8f0}.ProseMirror h1{font-size:1.5rem;font-weight:700;color:#f1f5f9}.ProseMirror h2{font-size:1.3rem;font-weight:600}.ProseMirror h3{font-size:1.15rem;font-weight:600}.ProseMirror ul,.ProseMirror ol{padding-right:1.2rem}.ProseMirror blockquote{border-right:3px solid #7c3aed;padding:4px 12px;color:#cbd5e1}.ProseMirror code{background:#1e293b;padding:1px 6px;border-radius:6px;color:#f8fafc}.ProseMirror pre{background:#0f172a;padding:12px;border-radius:10px;color:#e2e8f0;direction:ltr;text-align:left}.ProseMirror p.is-editor-empty:first-child::before{content:attr(data-placeholder);float:right;color:#64748b;height:0;pointer-events:none}`;
 
 export default function AdminArticlesPage() {
@@ -54,12 +58,20 @@ export default function AdminArticlesPage() {
   const [excerpt, setExcerpt] = useState('');
   const [category, setCategory] = useState('');
   const [tags, setTags] = useState('');
-  const [status, setStatus] = useState<'draft' | 'published'>('draft');
+  const [status, setStatus] = useState<Article['status']>('draft');
   const [featured, setFeatured] = useState(false);
   const [featuredImageUrl, setFeaturedImageUrl] = useState('');
+  const [seoTitle, setSeoTitle] = useState('');
+  const [seoDescription, setSeoDescription] = useState('');
+  const [aiGenerated, setAiGenerated] = useState(false);
   const [html, setHtml] = useState('');
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
   const [pickOpen, setPickOpen] = useState(false);
+  const [generationOpen, setGenerationOpen] = useState(false);
+  const [generationTopic, setGenerationTopic] = useState('');
+  const [generationKeywords, setGenerationKeywords] = useState('');
+  const [generationAudience, setGenerationAudience] = useState('');
+  const [generating, setGenerating] = useState(false);
 
   const editor = useEditor({
     extensions: [Document, Paragraph, Text, ListItem, BulletList, OrderedList, Bold, Italic, Underline, Link, Image.configure({ inline: false }), Heading, CodeBlock, Blockquote, Placeholder.configure({ placeholder: 'ابدأ الكتابة هنا...' })],
@@ -100,21 +112,21 @@ export default function AdminArticlesPage() {
   // every existing article opened blank and any later save wiped the stored
   // content. Sync the editor explicitly on every open.
   const openNew = () => {
-    setEditingId(null); setTitle(''); setSlug(''); setExcerpt(''); setCategory(''); setTags(''); setStatus('draft'); setFeatured(false); setFeaturedImageUrl(''); setHtml(''); setOpen(true);
+    setEditingId(null); setTitle(''); setSlug(''); setExcerpt(''); setCategory(''); setTags(''); setStatus('draft'); setFeatured(false); setFeaturedImageUrl(''); setSeoTitle(''); setSeoDescription(''); setAiGenerated(false); setHtml(''); setOpen(true);
     if (editor) editor.commands.clearContent();
   };
   const openEdit = (a: Article) => {
-    setEditingId(a.id); setTitle(a.title); setSlug(a.slug ?? ''); setExcerpt(a.excerpt ?? ''); setCategory(a.category ?? ''); setTags((a.tags ?? []).join('، ')); setStatus(a.status === 'archived' ? 'draft' : (a.status === 'published' ? 'published' : 'draft')); setFeatured(a.is_featured); setFeaturedImageUrl((a as unknown as { featured_image_url?: string | null }).featured_image_url ?? ''); setHtml(a.content); setOpen(true);
+    setEditingId(a.id); setTitle(a.title); setSlug(a.slug ?? ''); setExcerpt(a.excerpt ?? ''); setCategory(a.category ?? ''); setTags((a.tags ?? []).join('، ')); setStatus(a.status); setFeatured(a.is_featured); setFeaturedImageUrl(a.featured_image_url ?? ''); setSeoTitle(a.seo_title ?? ''); setSeoDescription(a.seo_description ?? ''); setAiGenerated(a.ai_generated === true); setHtml(a.content); setOpen(true);
     if (editor) editor.commands.setContent(a.content || '');
   };
 
-  const save = async (mode: 'draft' | 'published') => {
+  const save = async (mode: 'draft' | 'pending_review' | 'published') => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setError('العنوان مطلوب قبل الحفظ');
       return;
     }
-    if (!featuredImageUrl.trim()) {
+    if (!featuredImageUrl.trim() && (!aiGenerated || mode === 'published')) {
       setError('يجب اختيار صورة رئيسية للمقال');
       return;
     }
@@ -132,7 +144,9 @@ export default function AdminArticlesPage() {
         category: category.trim() || null,
         tags: tags.split(/[،,]/).map((t) => t.trim()).filter(Boolean),
         content: html,
-        featured_image_url: featuredImageUrl.trim(),
+        featured_image_url: featuredImageUrl.trim() || null,
+        seo_title: seoTitle.trim() || null,
+        seo_description: seoDescription.trim() || null,
         is_featured: featured,
         status: mode,
         published_at: mode === 'published' ? new Date().toISOString() : null,
@@ -149,6 +163,50 @@ export default function AdminArticlesPage() {
       setError(e instanceof Error ? e.message : 'فشل الحفظ');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const generateArticle = async () => {
+    const topic = generationTopic.trim();
+    if (!topic) {
+      setError('الموضوع مطلوب لتوليد المقال');
+      return;
+    }
+
+    setGenerating(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/admin/articles/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic,
+          keywords: generationKeywords
+            .split(/[،,]/)
+            .map((keyword) => keyword.trim())
+            .filter(Boolean),
+          targetAudience: generationAudience.trim() || undefined,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'فشل توليد المقال');
+      if (typeof result.articleId !== 'string') throw new Error('لم يُرجع الخادم معرّف المقال');
+
+      const articleResponse = await fetch(`/api/admin/articles/${encodeURIComponent(result.articleId)}`);
+      const articleResult = await articleResponse.json();
+      if (!articleResponse.ok) throw new Error(articleResult.error ?? 'فشل تحميل المقال المولّد');
+
+      await load();
+      setGenerationOpen(false);
+      setGenerationTopic('');
+      setGenerationKeywords('');
+      setGenerationAudience('');
+      setNotice('تم توليد المقال وحفظه قيد المراجعة');
+      openEdit(articleResult.data as Article);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'فشل توليد المقال');
+    } finally {
+      setGenerating(false);
     }
   };
 
@@ -189,10 +247,13 @@ export default function AdminArticlesPage() {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔍 بحث..." className="w-52 rounded-xl border border-slate-700 bg-slate-950/70 px-3 py-2 text-sm text-slate-100" />
           <select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-xl border border-slate-700 bg-slate-950/70 px-3 py-2 text-sm text-slate-100">
             <option value="">كل الحالات</option>
-            <option value="published">منشور</option>
             <option value="draft">مسودة</option>
+            <option value="pending_review">قيد المراجعة</option>
+            <option value="published">منشور</option>
+            <option value="rejected">مرفوض</option>
             <option value="archived">مؤرشف</option>
           </select>
+          <button type="button" onClick={() => { setError(null); setGenerationOpen(true); }} className="rounded-full border border-violet-500/50 px-5 py-2 text-sm font-semibold text-violet-200 hover:bg-violet-500/10">✨ توليد بالذكاء الاصطناعي</button>
           <button type="button" onClick={openNew} className="rounded-full bg-violet-600 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-500">➕ مقال جديد</button>
         </div>
       </div>
@@ -258,11 +319,16 @@ export default function AdminArticlesPage() {
                 <input value={tags} onChange={(e) => setTags(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" placeholder="#تبييض، #زراعة" />
               </div>
               <div>
-                <label className="block text-xs text-slate-400">الحالة</label>
-                <select value={status} onChange={(e) => setStatus(e.target.value as 'draft' | 'published')} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100">
-                  <option value="draft">مسودة</option>
-                  <option value="published">منشور</option>
-                </select>
+                <p className="text-xs text-slate-400">الحالة الحالية</p>
+                <p className="mt-2 text-sm text-slate-200">{STATUS_LABEL[status] ?? status}</p>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400">عنوان SEO</label>
+                <input value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} maxLength={300} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400">وصف SEO</label>
+                <textarea value={seoDescription} onChange={(e) => setSeoDescription(e.target.value)} maxLength={160} rows={2} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
               </div>
               <label className="flex items-end gap-2 pt-4 text-sm text-slate-300">
                 <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-violet-500" /> ⭐ مقال مميز
@@ -308,7 +374,38 @@ export default function AdminArticlesPage() {
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <button type="button" disabled={busy} onClick={() => void save('published')} className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500">🚀 نشر{busy ? '...' : ''}</button>
+              <button type="button" disabled={busy} onClick={() => void save('pending_review')} className="rounded-full bg-sky-700 px-5 py-2 text-sm font-semibold text-white hover:bg-sky-600">إبقاء قيد المراجعة</button>
               <button type="button" disabled={busy} onClick={() => void save('draft')} className="rounded-full bg-violet-600 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-500">💾 حفظ كمسودة</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {generationOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-lg font-semibold text-white">✨ توليد مقال بالذكاء الاصطناعي</h3>
+              <button type="button" disabled={generating} onClick={() => setGenerationOpen(false)} className="rounded-full bg-slate-800 px-3 py-1.5 text-sm text-slate-300">إغلاق ✕</button>
+            </div>
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs text-slate-400">الموضوع *</label>
+                <input value={generationTopic} onChange={(e) => setGenerationTopic(e.target.value)} maxLength={500} required className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400">الكلمات المفتاحية (افصل بينها بفاصلة)</label>
+                <input value={generationKeywords} onChange={(e) => setGenerationKeywords(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400">الجمهور المستهدف</label>
+                <input value={generationAudience} onChange={(e) => setGenerationAudience(e.target.value)} maxLength={160} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100" />
+              </div>
+              {error && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+              <p className="text-xs text-slate-400">سيُحفظ المقال قيد المراجعة ولن يُنشر تلقائياً. أضف صورة رئيسية من المحرر قبل النشر.</p>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button type="button" disabled={generating || !generationTopic.trim()} onClick={() => void generateArticle()} className="rounded-full bg-violet-600 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50">{generating ? 'جارٍ التوليد...' : 'توليد'}</button>
             </div>
           </div>
         </div>
