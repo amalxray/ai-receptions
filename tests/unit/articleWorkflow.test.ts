@@ -64,6 +64,15 @@ function articleContentWithWordCount(count: number): string {
   ].join('');
 }
 
+function articleContentWithH2Count(count: number): string {
+  const headings = Array.from({ length: count }, (_, index) =>
+    index === count - 1 ? 'الأسئلة الشائعة' : `القسم ${index + 1}`);
+  const filler = 'كلمة '.repeat(850);
+  return headings
+    .map((heading, index) => `<h2>${heading}</h2><p>${index === 0 ? filler : ''}</p>`)
+    .join('');
+}
+
 describe('generateArticleDraft', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -200,6 +209,42 @@ describe('generateArticleDraft', () => {
       destination: 'platform',
     })).rejects.toThrow('received 400 after 3 attempts');
     expect(mocks.generateStructuredBlogArticle).toHaveBeenCalledTimes(3);
+  });
+
+  it('accepts an article with four H2 headings', async () => {
+    mocks.generateStructuredBlogArticle.mockResolvedValueOnce({
+      ...generatedArticle,
+      content: articleContentWithH2Count(4),
+    });
+
+    await expect(generateArticleDraft({
+      topic: 'Dental health',
+      destination: 'platform',
+    })).resolves.toMatchObject({ status: 'pending_review' });
+  });
+
+  it('accepts an article with eight H2 headings', async () => {
+    mocks.generateStructuredBlogArticle.mockResolvedValueOnce({
+      ...generatedArticle,
+      content: articleContentWithH2Count(8),
+    });
+
+    await expect(generateArticleDraft({
+      topic: 'Dental health',
+      destination: 'platform',
+    })).resolves.toMatchObject({ status: 'pending_review' });
+  });
+
+  it('rejects an article with twelve H2 headings', async () => {
+    mocks.generateStructuredBlogArticle.mockResolvedValueOnce({
+      ...generatedArticle,
+      content: articleContentWithH2Count(12),
+    });
+
+    await expect(generateArticleDraft({
+      topic: 'Dental health',
+      destination: 'platform',
+    })).rejects.toThrow('received 12 H2 headings');
   });
 
   it('rejects unsupported destinations and empty safe content', async () => {
