@@ -58,7 +58,7 @@ describe('marketing agent', () => {
       preferredProviderId: 'groq',
       allowedProviderIds: ['groq'],
       model: 'openai/gpt-oss-20b',
-      maxTokens: 6000,
+      maxTokens: 4000,
     }));
     expect(vi.mocked(generateWithFailover).mock.calls[0][0]).not.toHaveProperty('responseFormat');
   });
@@ -422,7 +422,7 @@ describe('marketing agent', () => {
 
     expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
       prompt: expect.stringContaining('الأهالي'),
-      maxTokens: 6000,
+      maxTokens: 4000,
     }));
     expect(vi.mocked(generateWithFailover).mock.calls[0][0]).not.toHaveProperty('responseFormat');
   });

@@ -11,6 +11,7 @@ const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 // Overridable via GROQ_MODEL without a deploy.
 const DEFAULT_MODEL = DEFAULT_GROQ_MODEL;
 const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_EMPTY_RESPONSE_ATTEMPTS = 3;
 async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -81,48 +82,71 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
         requestBody.response_format = { type: 'json_object' };
       }
 
-      const res = await fetchWithTimeout(GROQ_CHAT_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
-        },
-        body: JSON.stringify(requestBody),
-      }, REQUEST_TIMEOUT_MS);
+      let lastFinishReason: string | undefined;
+      let lastCompletionTokens = 0;
 
-      if (!res.ok) {
-        const err = await buildProviderError(res, 'generate');
-        logEvent('groq_generate_error', { provider: id, status: res.status, error: err.message }, 'error');
-        throw err;
+      for (let attempt = 1; attempt <= MAX_EMPTY_RESPONSE_ATTEMPTS; attempt += 1) {
+        const res = await fetchWithTimeout(GROQ_CHAT_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify(requestBody),
+        }, REQUEST_TIMEOUT_MS);
+
+        if (!res.ok) {
+          const err = await buildProviderError(res, 'generate');
+          logEvent('groq_generate_error', { provider: id, status: res.status, error: err.message }, 'error');
+          throw err;
+        }
+
+        let json: unknown;
+        try {
+          json = await res.json();
+        } catch {
+          logEvent('groq_generate_parse_error', { provider: id, error: 'Invalid JSON from provider' }, 'error');
+          throw new Error('AI provider returned an empty or malformed response: invalid JSON');
+        }
+
+        const data = (json ?? {}) as Record<string, unknown>;
+        const choices = data.choices;
+        if (!Array.isArray(choices) || choices.length === 0) {
+          throw new Error('AI provider returned an empty or malformed response: missing choices array');
+        }
+        const firstChoice = choices[0] as Record<string, unknown>;
+        const message = firstChoice?.message as Record<string, unknown> | undefined;
+        const text = typeof message?.content === 'string' ? message.content.trim() : '';
+        const finishReason = firstChoice?.finish_reason as string | undefined;
+        const usage = data.usage as Record<string, unknown> | undefined;
+        const promptTokens = typeof usage?.prompt_tokens === 'number' ? usage.prompt_tokens : 0;
+        const completionTokens = typeof usage?.completion_tokens === 'number' ? usage.completion_tokens : 0;
+        const totalTokens = typeof usage?.total_tokens === 'number' ? usage.total_tokens : promptTokens + completionTokens;
+        const model = typeof data.model === 'string' ? data.model : undefined;
+
+        logEvent('groq_generate_response', {
+          provider: id,
+          model: model ?? null,
+          finish_reason: finishReason ?? null,
+          completion_tokens: completionTokens,
+          attempt,
+        }, text ? 'info' : 'warn');
+
+        if (text || finishReason === 'content_filter') {
+          return { text, promptTokens, completionTokens, totalTokens, model, raw: json };
+        }
+
+        lastFinishReason = finishReason;
+        lastCompletionTokens = completionTokens;
+        if (attempt < MAX_EMPTY_RESPONSE_ATTEMPTS) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 2000 * attempt));
+        }
       }
 
-      let json: unknown;
-      try {
-        json = await res.json();
-      } catch {
-        logEvent('groq_generate_parse_error', { provider: id, error: 'Invalid JSON from provider' }, 'error');
-        throw new Error('AI provider returned an empty or malformed response: invalid JSON');
-      }
-
-      const data = (json ?? {}) as Record<string, unknown>;
-      const choices = data.choices;
-      if (!Array.isArray(choices) || choices.length === 0) {
-        throw new Error('AI provider returned an empty or malformed response: missing choices array');
-      }
-      const firstChoice = choices[0] as Record<string, unknown>;
-      const message = firstChoice?.message as Record<string, unknown> | undefined;
-      const text = typeof message?.content === 'string' ? message.content.trim() : '';
-      const finishReason = firstChoice?.finish_reason as string | undefined;
-
-      if (!text && finishReason !== 'content_filter') {
-        throw new Error('AI provider returned an empty or malformed response: no content in message');
-      }
-      const usage = data.usage as Record<string, unknown> | undefined;
-      const promptTokens = typeof usage?.prompt_tokens === 'number' ? usage.prompt_tokens : 0;
-      const completionTokens = typeof usage?.completion_tokens === 'number' ? usage.completion_tokens : 0;
-      const totalTokens = typeof usage?.total_tokens === 'number' ? usage.total_tokens : promptTokens + completionTokens;
-      const model = typeof data.model === 'string' ? data.model : undefined;
-      return { text, promptTokens, completionTokens, totalTokens, model, raw: json };
+      throw new Error(
+        `Groq returned empty response after ${MAX_EMPTY_RESPONSE_ATTEMPTS} attempts `
+        + `(finish_reason: ${lastFinishReason ?? 'unknown'}, completion_tokens: ${lastCompletionTokens})`,
+      );
     },
 
     async stream({ prompt, model: requestedModel, maxTokens = 1024, temperature = 0.2 }): Promise<ReadableStream<Uint8Array>> {

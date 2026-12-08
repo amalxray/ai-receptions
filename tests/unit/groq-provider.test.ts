@@ -22,6 +22,20 @@ function okResponse(text: string, usage = { prompt_tokens: 10, completion_tokens
   );
 }
 
+function emptyResponse(
+  finishReason = 'stop',
+  usage = { prompt_tokens: 10, completion_tokens: 0, total_tokens: 10 },
+) {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content: '' }, finish_reason: finishReason }],
+      usage,
+      model: 'openai/gpt-oss-20b',
+    }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+}
+
 describe('Groq Provider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -36,6 +50,7 @@ describe('Groq Provider', () => {
     delete process.env.GROQ_API_KEY_IMAGING;
     delete process.env.GROQ_API_KEY_LAB;
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   describe('isGroqConfigured', () => {
@@ -81,6 +96,62 @@ describe('Groq Provider', () => {
       expect(result.completionTokens).toBe(5);
       expect(result.totalTokens).toBe(15);
       expect(result.model).toBe('openai/gpt-oss-20b');
+      expect(mockLogging.logEvent).toHaveBeenCalledWith(
+        'groq_generate_response',
+        expect.objectContaining({
+          finish_reason: 'stop',
+          completion_tokens: 5,
+        }),
+        'info',
+      );
+    });
+
+    it('retries an empty response and returns content from a later attempt', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(emptyResponse())
+        .mockResolvedValueOnce(okResponse('تم إنشاء المحتوى'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const resultPromise = GroqProvider.generate({ prompt: 'اكتب مقالاً' });
+      await vi.advanceTimersByTimeAsync(2000);
+      const result = await resultPromise;
+
+      expect(result.text).toBe('تم إنشاء المحتوى');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(mockLogging.logEvent).toHaveBeenCalledWith(
+        'groq_generate_response',
+        expect.objectContaining({
+          finish_reason: 'stop',
+          completion_tokens: 0,
+          attempt: 1,
+        }),
+        'warn',
+      );
+    });
+
+    it('fails after three empty responses and logs the final usage details', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(emptyResponse('length')));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const resultPromise = GroqProvider.generate({ prompt: 'اكتب مقالاً' });
+      const rejection = expect(resultPromise).rejects.toThrow(
+        /Groq returned empty response after 3 attempts \(finish_reason: length, completion_tokens: 0\)/,
+      );
+      await vi.advanceTimersByTimeAsync(6000);
+
+      await rejection;
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(mockLogging.logEvent).toHaveBeenCalledWith(
+        'groq_generate_response',
+        expect.objectContaining({
+          finish_reason: 'length',
+          completion_tokens: 0,
+          attempt: 3,
+        }),
+        'warn',
+      );
     });
 
     it('posts to the OpenAI-compatible chat endpoint with the bearer key', async () => {

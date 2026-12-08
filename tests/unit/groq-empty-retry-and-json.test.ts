@@ -1,8 +1,7 @@
 /**
  * Regression suite for the "المساعد غير متاح" root causes (Groq empty response
  * + malformed classifier JSON). Covers:
- *  - Fix 1: Groq surfaces an empty (non-filtered) response immediately so the
- *    resilience layer can fail over without an in-place delay.
+ *  - Fix 1: Groq retries empty (non-filtered) responses before surfacing failure.
  *  - Fix 2: the intent classifier tolerates ```json fences, surrounding prose,
  *    trailing commas and smart quotes instead of throwing.
  *  - Arabic-Indic digits (٠-٩) are normalised to Latin before time/intent parsing.
@@ -15,15 +14,7 @@ vi.mock('@/lib/server/logging', () => mockLogging);
 import { GroqProvider } from '@/lib/ai/providers/groq';
 import { extractBookingIntent, extractPreferredTimeRange } from '@/lib/ai/understanding';
 
-/** An empty, non-filtered Groq response — the production failure mode. */
-function emptyResponse() {
-  return new Response(
-    JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }], usage: {} }),
-    { status: 200, headers: { 'Content-Type': 'application/json' } },
-  );
-}
-
-describe('Groq empty-response failover (Fix 1)', () => {
+describe('Groq empty-response retry (Fix 1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.GROQ_API_KEY = 'gsk-test-key-not-real';
@@ -32,22 +23,6 @@ describe('Groq empty-response failover (Fix 1)', () => {
   afterEach(() => {
     delete process.env.GROQ_API_KEY;
     vi.unstubAllGlobals();
-  });
-
-  it('throws after one empty response so resilience can move to the next provider', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(emptyResponse());
-    vi.stubGlobal('fetch', fetchMock);
-
-    await expect(GroqProvider.generate({ prompt: 'مرحبا' })).rejects.toThrow(/no content in message/);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not retry an empty response in place', async () => {
-    const fetchMock = vi.fn().mockImplementation(async () => emptyResponse());
-    vi.stubGlobal('fetch', fetchMock);
-
-    await expect(GroqProvider.generate({ prompt: 'مرحبا' })).rejects.toThrow(/no content in message/);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('does NOT retry a legitimate content_filter turn (returns empty, no throw)', async () => {
@@ -98,7 +73,11 @@ describe('Classifier JSON robustness (Fix 2) via classifyIntentSemantic', () => 
   // Mock the provider so classifyIntentSemantic returns whatever `text` we set.
   const providerMock = vi.hoisted(() => {
     const generate = vi.fn();
-    return { generate, getProvider: vi.fn(() => ({ id: 'mock', generate })) };
+    return {
+      DEFAULT_GROQ_MODEL: 'openai/gpt-oss-20b',
+      generate,
+      getProvider: vi.fn(() => ({ id: 'mock', generate })),
+    };
   });
   vi.mock('@/lib/ai/provider', () => providerMock);
 
