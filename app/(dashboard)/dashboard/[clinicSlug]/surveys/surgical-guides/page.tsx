@@ -1,12 +1,12 @@
 import { notFound } from 'next/navigation';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function SurgicalGuidesSurveyDashboard({ params }: { params: { clinicSlug: string } }) {
   if (params.clinicSlug !== 'amal-x-ray-center') notFound();
 
-  const { data: responses, error } = await supabaseAdmin
+  const { data: responses, error } = await createSupabaseServerClient()
     .from('survey_responses')
     .select('id, doctor_name, answers, submitted_at')
     .eq('survey_slug', 'surgical-guides')
