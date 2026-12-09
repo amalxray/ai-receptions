@@ -287,7 +287,10 @@ export default function SmartPatientProfile({
   // B38 — wa.me needs country-code digits. A local 05XXXXXXXX used to be pasted
   // verbatim (https://wa.me/0599123456) and WhatsApp reported the number as
   // invalid; normalizePhoneForWhatsApp prefixes +970 and drops the leading 0.
-  const whatsappTarget = normalizePhoneForWhatsApp(patient.phone);
+  const phone =
+    patient.phone ??
+    (typeof patient.metadata?.phone === 'string' ? patient.metadata.phone : null);
+  const whatsappTarget = normalizePhoneForWhatsApp(phone);
 
   async function submitQuickNote() {
     const text = noteDraft.trim();

@@ -93,6 +93,11 @@ export function normalizePhoneForWhatsApp(
     if (internationalPhone?.isValid()) return internationalPhone.number.slice(1);
   }
 
+  const digitsOnly = cleaned.replace(/\D/g, '');
+  if (digitsOnly.length >= 8 && digitsOnly.length <= 15) {
+    return digitsOnly;
+  }
+
   return null;
 }
 
