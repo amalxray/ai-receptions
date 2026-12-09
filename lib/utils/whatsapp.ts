@@ -103,6 +103,15 @@ export function normalizePhoneForWhatsApp(
   return null;
 }
 
+export function normalizePhoneToInternational(
+  phone: string | null | undefined,
+  country: string,
+): string | null {
+  const countryCode = WHATSAPP_COUNTRY_CALLING_CODES[country.trim().toUpperCase()] ?? '';
+  const normalized = normalizePhoneForWhatsApp(phone, countryCode, country);
+  return normalized ? `+${normalized}` : null;
+}
+
 export function buildWhatsAppHref(
   phone: string | null | undefined,
   message: string,

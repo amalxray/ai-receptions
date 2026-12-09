@@ -9,6 +9,7 @@ import ProspectEmailTable from '@/components/admin/ProspectEmailTable';
 import ProspectOsmFetch from '@/components/admin/ProspectOsmFetch';
 import { countDailyEmailSends, DAILY_EMAIL_LIMIT } from '@/lib/services/prospecting/prospectEmail';
 import { getPendingFollowUps } from '@/lib/services/prospecting/followUp';
+import { archiveProspectRows } from '@/lib/services/prospecting/archiveProspectRows';
 
 const optionalText = z.preprocess(
   (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
@@ -117,28 +118,19 @@ async function createProspect(formData: FormData) {
   redirect('/admin/prospects?notice=created');
 }
 
-async function archiveProspect(formData: FormData) {
+async function archiveProspects(ids: string[]): Promise<number> {
   'use server';
 
   const gate = await requirePlatformAdmin();
   if (!gate.ok) redirect('/login?next=/admin/prospects');
 
-  const id = z.string().uuid().safeParse(formValue(formData, 'id'));
-  if (!id.success) redirect('/admin/prospects?error=invalid-id');
+  const parsedIds = z.array(z.string().uuid()).min(1).max(200).safeParse(ids);
+  if (!parsedIds.success) throw new Error('معرّفات العيادات المحددة غير صالحة.');
+  const uniqueIds = parsedIds.data.filter((id, index, values) => values.indexOf(id) === index);
 
-  const { data, error } = await supabaseAdmin
-    .from('prospects')
-    .update({ status: 'archived' })
-    .eq('id', id.data)
-    .select('id')
-    .maybeSingle();
-  if (error) {
-    redirect(`/admin/prospects?error=${encodeURIComponent(error.message)}`);
-  }
-  if (!data) redirect('/admin/prospects?error=not-found');
-
+  const archivedCount = await archiveProspectRows(uniqueIds);
   revalidatePath('/admin/prospects');
-  redirect('/admin/prospects?notice=archived');
+  return archivedCount;
 }
 
 async function activateProspect(formData: FormData) {
@@ -164,30 +156,6 @@ async function activateProspect(formData: FormData) {
 
   revalidatePath('/admin/prospects');
   redirect('/admin/prospects?notice=activated');
-}
-
-async function deleteProspectPermanently(formData: FormData) {
-  'use server';
-
-  const gate = await requirePlatformAdmin();
-  if (!gate.ok) redirect('/login?next=/admin/prospects');
-
-  const id = z.string().uuid().safeParse(formValue(formData, 'id'));
-  if (!id.success) redirect('/admin/prospects?error=invalid-id');
-
-  const { data, error } = await supabaseAdmin
-    .from('prospects')
-    .delete()
-    .eq('id', id.data)
-    .select('id')
-    .maybeSingle();
-  if (error) {
-    redirect(`/admin/prospects?error=${encodeURIComponent(error.message)}`);
-  }
-  if (!data) redirect('/admin/prospects?error=not-found');
-
-  revalidatePath('/admin/prospects');
-  redirect('/admin/prospects?notice=deleted');
 }
 
 export default async function AdminProspectsPage({
@@ -265,9 +233,8 @@ export default async function AdminProspectsPage({
       newProspectIds={(newRows ?? []).map((row) => row.id)}
       needsEnrichmentCount={needsEnrichmentCount ?? 0}
       statusLabels={STATUS_LABELS}
-      archiveProspect={archiveProspect}
+      archiveProspects={archiveProspects}
       activateProspect={activateProspect}
-      deleteProspectPermanently={deleteProspectPermanently}
     />
   );
 
