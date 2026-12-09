@@ -72,6 +72,8 @@ export function normalizePhoneForWhatsApp(
   if (!trimmedPhone) return null;
 
   const cleaned = trimmedPhone
+    // RTL phone values can contain invisible bidi isolates around the digits.
+    .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
     .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
     .replace(/[\s\-().]/g, '');
   if (!/^(?:\+|00)?\d+$/.test(cleaned)) return null;

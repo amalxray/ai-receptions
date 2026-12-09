@@ -27,7 +27,7 @@ import { calculateProfileCompletion, resolvePatientAgeLabel } from '@/components
 // N27 — sessions (`metadata.sessions`) enter the journey line through the very
 // same pure helpers the 🦷 panel uses, so both read one colour palette.
 import {
-  normalizePhoneForWhatsApp,
+  getPhoneForWhatsApp,
   parsePatientMetadata,
   buildSessionTimelineItems,
   dedupeTimelineItems,
@@ -45,6 +45,7 @@ export type SmartPatientData = {
   id: string;
   name: string;
   phone?: string | null;
+  phone_number?: string | null;
   email?: string | null;
   source?: string | null;
   status?: string | null;
@@ -287,10 +288,7 @@ export default function SmartPatientProfile({
   // B38 — wa.me needs country-code digits. A local 05XXXXXXXX used to be pasted
   // verbatim (https://wa.me/0599123456) and WhatsApp reported the number as
   // invalid; normalizePhoneForWhatsApp prefixes +970 and drops the leading 0.
-  const phone =
-    patient.phone ??
-    (typeof patient.metadata?.phone === 'string' ? patient.metadata.phone : null);
-  const whatsappTarget = normalizePhoneForWhatsApp(phone);
+  const whatsappTarget = getPhoneForWhatsApp(patient);
 
   async function submitQuickNote() {
     const text = noteDraft.trim();
