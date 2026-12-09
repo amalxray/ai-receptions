@@ -188,10 +188,10 @@ describe('marketing agent', () => {
     expect(email).toContain('amal-x-ray-center.dentairec.com');
   });
 
-  it('regenerates a prospect email using Groq-preferred failover and parses fenced JSON', async () => {
+  it('regenerates a prospect email using Gemini-preferred failover and parses fenced JSON', async () => {
     vi.mocked(generateWithFailover).mockResolvedValueOnce({
       text: '```json\n{"subject":"عنوان جديد","body":"نص جديد"}\n```',
-      providerId: 'groq',
+      providerId: 'gemini',
     });
 
     await expect(regenerateProspectEmail({
@@ -203,7 +203,7 @@ describe('marketing agent', () => {
 
     expect(ensureAIProviders).toHaveBeenCalledOnce();
     expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
-      preferredProviderId: 'groq',
+      preferredProviderId: 'gemini',
       responseFormat: 'json',
       maxTokens: 2000,
       temperature: 0.5,

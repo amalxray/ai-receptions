@@ -364,7 +364,7 @@ ${input.currentBody}
   try {
     ensureAIProviders();
     const result = await generateWithFailover({
-      preferredProviderId: 'groq',
+      preferredProviderId: 'gemini',
       prompt,
       responseFormat: 'json',
       maxTokens: 2000,
@@ -381,7 +381,7 @@ ${input.currentBody}
       .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
       .slice(0, 500);
     console.error('[regenerateProspectEmail] provider failed:', {
-      provider: 'groq-preferred failover',
+      provider: 'gemini-preferred failover',
       name,
       message: safeMessage,
       isTimeout,

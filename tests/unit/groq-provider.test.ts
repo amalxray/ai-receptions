@@ -130,25 +130,25 @@ describe('Groq Provider', () => {
       );
     });
 
-    it('fails after three empty responses and logs the final usage details', async () => {
+    it('fails after two empty responses and logs the final usage details', async () => {
       vi.useFakeTimers();
       const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(emptyResponse('length')));
       vi.stubGlobal('fetch', fetchMock);
 
       const resultPromise = GroqProvider.generate({ prompt: 'اكتب مقالاً' });
       const rejection = expect(resultPromise).rejects.toThrow(
-        /Groq returned empty response after 3 attempts \(finish_reason: length, completion_tokens: 0\)/,
+        /Groq returned empty response after 2 attempts \(finish_reason: length, completion_tokens: 0\)/,
       );
-      await vi.advanceTimersByTimeAsync(6000);
+      await vi.advanceTimersByTimeAsync(2000);
 
       await rejection;
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(mockLogging.logEvent).toHaveBeenCalledWith(
         'groq_generate_response',
         expect.objectContaining({
           finish_reason: 'length',
           completion_tokens: 0,
-          attempt: 3,
+          attempt: 2,
         }),
         'warn',
       );
@@ -193,6 +193,35 @@ describe('Groq Provider', () => {
 
       const body = JSON.parse(fetchMock.mock.calls[0][1].body);
       expect(body.response_format).toEqual({ type: 'json_object' });
+    });
+
+    it('retries Groq JSON token-limit failures once with a larger capped budget', async () => {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({
+          error: {
+            code: 'json_validate_failed',
+            message: 'max completion tokens reached before generating a valid document',
+          },
+        }), { status: 400 }))
+        .mockResolvedValueOnce(okResponse('{"subject":"عنوان","body":"نص"}'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const result = await GroqProvider.generate({
+        prompt: 'Return a JSON email',
+        responseFormat: 'json',
+        maxTokens: 2000,
+      });
+
+      expect(result.text).toBe('{"subject":"عنوان","body":"نص"}');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).max_tokens))
+        .toEqual([2000, 4000]);
+      expect(mockLogging.logEvent).toHaveBeenCalledWith('groq_generate_retry', {
+        provider: 'groq',
+        reason: 'json_token_limit',
+        attempt: 1,
+        max_tokens: 4000,
+      }, 'warn');
     });
 
     it('does not send a response format when responseFormat is omitted', async () => {
