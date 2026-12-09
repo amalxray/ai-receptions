@@ -139,22 +139,33 @@ export async function generateWithFailover(params: GenerateParams & {
   const { preferredProviderId, allowedProviderIds, ...generateParams } = params;
   const candidates = failoverCandidates(preferredProviderId, allowedProviderIds, params.activityType);
   let lastError: unknown = new Error('No AI provider is registered');
+  let attempt = 0;
 
   for (const candidate of candidates) {
+    attempt += 1;
+    const startedAt = Date.now();
     try {
       const result = await candidate.provider.generate(generateParams);
+      logEvent('ai_generate_attempt_succeeded', {
+        provider: candidate.id,
+        attempt,
+        duration_ms: Date.now() - startedAt,
+        error: null,
+      });
       if (candidates[0].id !== candidate.id) {
         logEvent('ai_failover_succeeded', { provider: candidate.id, attempt: 0 });
       }
       return { ...result, providerId: candidate.id };
     } catch (err) {
       lastError = err;
+      const error = err instanceof Error ? err.message : String(err);
       logEvent('ai_generate_attempt_failed', {
         provider: candidate.id,
-        attempt: 0,
+        attempt,
+        duration_ms: Date.now() - startedAt,
         transient: isTransientAiError(err),
         quota_or_rate_limit: shouldFailoverImmediately(err),
-        error: err instanceof Error ? err.message : String(err),
+        error,
       }, 'warn');
     }
   }

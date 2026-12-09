@@ -11,7 +11,8 @@ const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 // Overridable via GROQ_MODEL without a deploy.
 const DEFAULT_MODEL = DEFAULT_GROQ_MODEL;
 const REQUEST_TIMEOUT_MS = 30_000;
-const MAX_EMPTY_RESPONSE_ATTEMPTS = 3;
+const MAX_GENERATE_ATTEMPTS = 2;
+const MAX_JSON_RETRY_TOKENS = 4000;
 async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -85,7 +86,7 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
       let lastFinishReason: string | undefined;
       let lastCompletionTokens = 0;
 
-      for (let attempt = 1; attempt <= MAX_EMPTY_RESPONSE_ATTEMPTS; attempt += 1) {
+      for (let attempt = 1; attempt <= MAX_GENERATE_ATTEMPTS; attempt += 1) {
         const res = await fetchWithTimeout(GROQ_CHAT_URL, {
           method: 'POST',
           headers: {
@@ -97,7 +98,33 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
 
         if (!res.ok) {
           const err = await buildProviderError(res, 'generate');
-          logEvent('groq_generate_error', { provider: id, status: res.status, error: err.message }, 'error');
+          const currentMaxTokens = requestBody.max_tokens;
+          const isJsonTokenLimitError = params.responseFormat === 'json'
+            && res.status === 400
+            && /json_validate_failed|max completion tokens reached/i.test(err.message);
+          const retryMaxTokens = typeof currentMaxTokens === 'number'
+            ? Math.min(currentMaxTokens * 2, MAX_JSON_RETRY_TOKENS)
+            : MAX_JSON_RETRY_TOKENS;
+          const shouldRetryJson = isJsonTokenLimitError
+            && attempt < MAX_GENERATE_ATTEMPTS
+            && typeof currentMaxTokens === 'number'
+            && retryMaxTokens > currentMaxTokens;
+
+          logEvent(
+            'groq_generate_error',
+            { provider: id, status: res.status, error: err.message },
+            shouldRetryJson ? 'warn' : 'error',
+          );
+          if (shouldRetryJson) {
+            requestBody.max_tokens = retryMaxTokens;
+            logEvent('groq_generate_retry', {
+              provider: id,
+              reason: 'json_token_limit',
+              attempt,
+              max_tokens: retryMaxTokens,
+            }, 'warn');
+            continue;
+          }
           throw err;
         }
 
@@ -138,13 +165,13 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
 
         lastFinishReason = finishReason;
         lastCompletionTokens = completionTokens;
-        if (attempt < MAX_EMPTY_RESPONSE_ATTEMPTS) {
+        if (attempt < MAX_GENERATE_ATTEMPTS) {
           await new Promise<void>((resolve) => setTimeout(resolve, 2000 * attempt));
         }
       }
 
       throw new Error(
-        `Groq returned empty response after ${MAX_EMPTY_RESPONSE_ATTEMPTS} attempts `
+        `Groq returned empty response after ${MAX_GENERATE_ATTEMPTS} attempts `
         + `(finish_reason: ${lastFinishReason ?? 'unknown'}, completion_tokens: ${lastCompletionTokens})`,
       );
     },

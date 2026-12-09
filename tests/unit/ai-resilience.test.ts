@@ -309,6 +309,65 @@ describe('openStreamWithFailover — resilient stream OPEN (STEP 8)', () => {
 });
 
 describe('generateWithFailover — resilience paths', () => {
+  it('moves from an OpenAI quota error to Gemini immediately', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    let openaiCalls = 0;
+    let geminiCalls = 0;
+    registerProvider({
+      id: 'openai',
+      generate: async () => {
+        openaiCalls += 1;
+        throw new Error('Rate limited (429): insufficient_quota');
+      },
+    });
+    registerProvider({
+      id: 'gemini',
+      generate: async () => {
+        geminiCalls += 1;
+        return { text: 'gemini-ok' };
+      },
+    });
+
+    const result = await generateWithFailover({ prompt: 'p' });
+
+    expect(result.providerId).toBe('gemini');
+    expect(result.text).toBe('gemini-ok');
+    expect(openaiCalls).toBe(1);
+    expect(geminiCalls).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('logs provider, duration, and outcome for each generation attempt', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    registerProvider({
+      id: 'gemini',
+      generate: async () => { throw new Error('Gemini unavailable'); },
+    });
+    registerProvider({
+      id: 'openai',
+      generate: async () => ({ text: 'secondary-ok' }),
+    });
+
+    const result = await generateWithFailover({
+      prompt: 'p',
+      preferredProviderId: 'gemini',
+    });
+
+    expect(result.providerId).toBe('openai');
+    expect(logEvent).toHaveBeenCalledWith('ai_generate_attempt_failed', expect.objectContaining({
+      provider: 'gemini',
+      attempt: 1,
+      duration_ms: expect.any(Number),
+      error: 'Gemini unavailable',
+    }), 'warn');
+    expect(logEvent).toHaveBeenCalledWith('ai_generate_attempt_succeeded', expect.objectContaining({
+      provider: 'openai',
+      attempt: 2,
+      duration_ms: expect.any(Number),
+      error: null,
+    }));
+  });
+
   it('fails over immediately after a transient failure without retrying that provider', async () => {
     process.env.AI_PROVIDER = 'primary';
     let calls = 0;
