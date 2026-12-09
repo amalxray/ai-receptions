@@ -1,13 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import ar from '@/messages/ar.json';
+import dashboardAr from '@/messages/dashboard/ar.json';
+import SmartPatientProfile from '@/components/dashboard/patients/SmartPatientProfile';
 import {
   appendQuickNote,
   buildWhatsAppHref,
+  getPhoneForWhatsApp,
   normalizePhoneForWhatsApp,
   parsePatientMetadata,
 } from '@/components/dashboard/patients/smartProfile';
 import { buildWhatsAppHref as buildWhatsAppUtilityHref } from '@/lib/utils/whatsapp';
+
+function renderPatientProfile(phone: string | null, metadata: Record<string, unknown> = {}): string {
+  return renderToStaticMarkup(
+    React.createElement(
+      NextIntlClientProvider,
+      { locale: 'ar', timeZone: 'Asia/Jerusalem', messages: { ...ar, dashboard: { ...ar.dashboard, ...dashboardAr } } },
+      React.createElement(SmartPatientProfile, {
+        patient: { id: 'p1', name: 'سالم النوري', phone, metadata },
+        stats: { visitsCount: 0, filesCount: 0, referralsCount: 0, invoicesCount: 0 },
+      })
+    )
+  );
+}
 
 /**
  * B38 — the patient profile built its WhatsApp link by hand
@@ -29,6 +49,8 @@ describe('B38 — WhatsApp link normalization', () => {
 
   it('keeps numbers that already carry +970 or 00970 intact', () => {
     expect(normalizePhoneForWhatsApp('+970599123456')).toBe('970599123456');
+    expect(normalizePhoneForWhatsApp('+970598119587')).toBe('970598119587');
+    expect(normalizePhoneForWhatsApp('\u2066+970598119587\u2069')).toBe('970598119587');
     expect(normalizePhoneForWhatsApp('00970599123456')).toBe('970599123456');
     expect(normalizePhoneForWhatsApp('+962 79 123 4567')).toBe('962791234567');
   });
@@ -69,8 +91,26 @@ describe('B38 — WhatsApp link normalization', () => {
       phone: null,
       metadata: { phone: '+970 59-811-9587' },
     };
-    const phone = patient.phone ?? (typeof patient.metadata.phone === 'string' ? patient.metadata.phone : null);
-    expect(buildWhatsAppUtilityHref(phone, '')).toBe('https://wa.me/970598119587');
+    expect(getPhoneForWhatsApp(patient)).toBe('970598119587');
+    expect(buildWhatsAppUtilityHref(getPhoneForWhatsApp(patient), '')).toBe('https://wa.me/970598119587');
+  });
+
+  it('skips empty or invalid earlier candidates and tries phone_number last', () => {
+    expect(getPhoneForWhatsApp({
+      phone: '',
+      metadata: { phone: 'not a number' },
+      phone_number: '0598119587',
+    })).toBe('970598119587');
+    expect(getPhoneForWhatsApp({
+      phone: 'invalid',
+      metadata: { phone: '+970598119587' },
+      phone_number: '0599123456',
+    })).toBe('970598119587');
+  });
+
+  it('renders an active WhatsApp link for a phone containing invisible RTL controls', () => {
+    const html = renderPatientProfile('\u2066+970598119587\u2069');
+    expect(html).toContain('href="https://wa.me/970598119587"');
   });
 
   it('keeps rejecting non-phone text while allowing a legacy 8-15 digit value', () => {
@@ -152,8 +192,7 @@ describe('B38/B39 — wiring guard', () => {
 
   it('the profile uses the shared normalizer and no longer hand-builds wa.me links', () => {
     expect(profile).toContain('normalizePhoneForWhatsApp');
-    expect(profile).toContain('typeof patient.metadata?.phone === \'string\'');
-    expect(profile).toContain('normalizePhoneForWhatsApp(phone)');
+    expect(profile).toContain('getPhoneForWhatsApp(patient)');
     expect(profile).not.toMatch(/wa\.me\/\$\{patient\.phone/);
     expect(profile).not.toMatch(/patient\.phone\.replace/);
   });
