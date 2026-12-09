@@ -458,11 +458,6 @@ export default function ProspectEmailTable({
     }
   }
 
-  function closeActionMenu(button: HTMLButtonElement) {
-    const menu = button.closest('details');
-    if (menu) menu.open = false;
-  }
-
   function closeEmail() {
     if (busy === 'single' || busy === 'ai') return;
     setTarget(null);
@@ -891,15 +886,11 @@ export default function ProspectEmailTable({
               <th scope="col" className="px-2 py-3 font-medium">الموقع</th>
               <th scope="col" className="px-2 py-3 font-medium">الحالة</th>
               <th scope="col" className="px-2 py-3 font-medium">التاريخ</th>
-              <th scope="col" className="w-32 whitespace-nowrap px-2 py-3 font-medium">إجراءات</th>
+              <th scope="col" className="sticky left-0 z-20 w-[260px] min-w-[260px] whitespace-nowrap border-r border-slate-800 bg-slate-950 px-2 py-3 font-medium">إجراءات</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
             {prospects.map((prospect) => {
-              const blocked = !prospect.email
-                || prospect.status === 'needs_enrichment'
-                || prospect.status === 'converted'
-                || prospect.status === 'rejected';
               const whatsappCount = whatsappSendCount(prospect.metadata);
               const whatsappWarning = getWhatsAppPhoneWarning(prospect.phone, prospect.country);
               const whatsappPhone = normalizedProspectPhone(prospect);
@@ -960,76 +951,66 @@ export default function ProspectEmailTable({
                   <td className="whitespace-nowrap px-2 py-3 text-xs text-slate-400" title={prospect.created_at_label}>
                     {shortDate(prospect.created_at, prospect.created_at_label)}
                   </td>
-                  <td className="min-w-[140px] px-2 py-3">
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <td className="sticky left-0 z-10 w-[260px] min-w-[260px] border-r border-slate-800 bg-slate-950 px-1.5 py-2">
+                    <div className="flex flex-wrap items-center justify-end gap-1">
                       <button
                         type="button"
                         onClick={() => openWhatsApp(prospect)}
                         disabled={whatsappDisabled}
                         title={whatsappTooltip}
                         aria-label={`واتساب ${prospect.clinic_name}`}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-1.5 py-1 text-[11px] font-semibold text-emerald-100 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        <MessageCircle aria-hidden="true" className="h-4 w-4" />
+                        <MessageCircle aria-hidden="true" className="h-3.5 w-3.5" />
                         <span>واتساب</span>
                         {whatsappCount > 0 && <span className="rounded-full bg-emerald-950/60 px-1.5 text-[10px] text-emerald-200">{whatsappCount}</span>}
                       </button>
-                      <details className="relative">
-                        <summary
-                          aria-label={`إجراءات ${prospect.clinic_name}`}
-                          className="inline-flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-lg border border-slate-600 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-700 [&::-webkit-details-marker]:hidden"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (prospect.email) openEmail(prospect);
+                        }}
+                        disabled={!prospect.email}
+                        title={prospect.email ? 'إرسال بريد' : 'لا يوجد بريد إلكتروني'}
+                        aria-label={`إرسال بريد ${prospect.clinic_name}`}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-1.5 py-1 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Mail aria-hidden="true" className="h-3.5 w-3.5" />
+                        <span>إرسال بريد</span>
+                      </button>
+                      {prospect.status === 'needs_enrichment' && (
+                        <button
+                          type="button"
+                          onClick={() => void enrichOne(prospect)}
+                          disabled={busy !== null || bulkDeleteBusy || enrichingId !== null || batchEnrichmentProgress !== null}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-violet-400/50 bg-violet-500/15 px-1.5 py-1 text-[11px] font-semibold text-violet-100 hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <MoreVertical aria-hidden="true" className="h-4 w-4" />
-                          إجراءات
-                        </summary>
-                        <div className="mt-1 min-w-40 rounded-lg border border-slate-700 bg-slate-900 p-1 shadow-xl">
-                          {prospect.status === 'needs_enrichment' && (
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                closeActionMenu(event.currentTarget);
-                                void enrichOne(prospect);
-                              }}
-                              disabled={busy !== null || bulkDeleteBusy || enrichingId !== null || batchEnrichmentProgress !== null}
-                              className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-right text-xs text-violet-200 hover:bg-violet-400/10 disabled:opacity-50"
-                            >
-                              {enrichingId === prospect.id
-                                ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-                                : <Sparkles aria-hidden="true" className="h-4 w-4" />}
-                              {enrichingId === prospect.id ? 'جارٍ البحث...' : 'بحث عن بيانات التواصل'}
-                            </button>
-                          )}
-                          {!blocked && (
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                closeActionMenu(event.currentTarget);
-                                openEmail(prospect);
-                              }}
-                              className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-right text-xs text-cyan-200 hover:bg-cyan-400/10"
-                            >
-                              <Mail aria-hidden="true" className="h-4 w-4" />
-                              إرسال بريد
-                            </button>
-                          )}
-                          {prospect.status === 'archived' && (
-                            <form
-                              action={activateProspect}
-                              onSubmit={(event) => {
-                                if (!window.confirm('هل تريد إعادة تنشيط هذه العيادة وإضافتها إلى قائمة النشط؟')) {
-                                  event.preventDefault();
-                                }
-                              }}
-                            >
-                              <input type="hidden" name="id" value={prospect.id} />
-                              <button type="submit" className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-right text-xs text-emerald-200 hover:bg-emerald-400/10">
-                                <RotateCcw aria-hidden="true" className="h-4 w-4" />
-                                إعادة تنشيط
-                              </button>
-                            </form>
-                          )}
-                        </div>
-                      </details>
+                          {enrichingId === prospect.id
+                            ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                            : <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />}
+                          {enrichingId === prospect.id ? 'جارٍ البحث...' : 'بحث عن بيانات التواصل'}
+                        </button>
+                      )}
+                      {prospect.status === 'archived' && (
+                        <form
+                          className="inline-flex"
+                          action={activateProspect}
+                          onSubmit={(event) => {
+                            if (!window.confirm('هل تريد إعادة تنشيط هذه العيادة وإضافتها إلى قائمة النشط؟')) {
+                              event.preventDefault();
+                            }
+                          }}
+                        >
+                          <input type="hidden" name="id" value={prospect.id} />
+                          <button
+                            type="submit"
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-1.5 py-1 text-[11px] font-semibold text-emerald-100 hover:bg-emerald-500/25"
+                          >
+                            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                            إعادة تنشيط
+                          </button>
+                        </form>
+                      )}
                     </div>
                   </td>
                 </tr>
