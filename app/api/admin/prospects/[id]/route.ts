@@ -8,10 +8,28 @@ import {
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const paramsSchema = z.string().uuid();
-const bodySchema = z.object({
+const actionSchema = z.object({
   action: z.enum(['opened', 'replied', 'no_reply', 'rejected']),
-});
-
+}).strict();
+const editSchema = z.object({
+  clinic_name: z.string().trim().min(2).max(200).optional(),
+  phone: z.preprocess(
+    (value) => typeof value === 'string' && !value.trim() ? null : value,
+    z.string().trim().max(50).nullable().optional(),
+  ),
+  country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(),
+  email: z.preprocess(
+    (value) => typeof value === 'string' && !value.trim() ? null : value,
+    z.string().trim().email().max(254).nullable().optional(),
+  ),
+  website: z.preprocess(
+    (value) => typeof value === 'string' && !value.trim() ? null : value,
+    z.string().trim().url().max(2048).nullable().optional(),
+  ),
+}).strict().refine(
+  (value) => Object.values(value).some((field) => field !== undefined),
+  { message: 'يجب إرسال حقل واحد على الأقل للتعديل.' },
+);
 type ProspectMetadata = Record<string, unknown>;
 
 function metadataRecord(value: unknown): ProspectMetadata {
@@ -35,9 +53,39 @@ export async function PATCH(
   } catch {
     return NextResponse.json({ error: 'يجب إرسال JSON صالح.' }, { status: 400 });
   }
-  const parsed = bodySchema.safeParse(payload);
-  if (!parsed.success) {
-    return NextResponse.json({ error: 'إجراء التواصل غير صالح.' }, { status: 400 });
+  const parsedEdit = editSchema.safeParse(payload);
+  if (parsedEdit.success) {
+    const updates: {
+      clinic_name?: string;
+      phone?: string | null;
+      country?: string;
+      email?: string | null;
+      website?: string | null;
+    } = {};
+    if (parsedEdit.data.clinic_name !== undefined) updates.clinic_name = parsedEdit.data.clinic_name;
+    if (parsedEdit.data.phone !== undefined) updates.phone = parsedEdit.data.phone;
+    if (parsedEdit.data.country !== undefined) updates.country = parsedEdit.data.country;
+    if (parsedEdit.data.email !== undefined) updates.email = parsedEdit.data.email;
+    if (parsedEdit.data.website !== undefined) updates.website = parsedEdit.data.website;
+
+    const { data, error } = await supabaseAdmin
+      .from('prospects')
+      .update(updates)
+      .eq('id', id.data)
+      .select('id, clinic_name, phone, country, email, website')
+      .maybeSingle();
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    if (!data) {
+      return NextResponse.json({ error: 'العيادة المحتملة غير موجودة.' }, { status: 404 });
+    }
+    return NextResponse.json({ data });
+  }
+
+  const parsedAction = actionSchema.safeParse(payload);
+  if (!parsedAction.success) {
+    return NextResponse.json({ error: 'بيانات التعديل أو إجراء التواصل غير صالح.' }, { status: 400 });
   }
 
   const { data: prospect, error: loadError } = await supabaseAdmin
@@ -65,7 +113,7 @@ export async function PATCH(
   let status = prospect.status;
   const now = new Date().toISOString();
 
-  switch (parsed.data.action) {
+  switch (parsedAction.data.action) {
     case 'opened': {
       const previousCount = metadata.whatsapp_sent;
       const count = typeof previousCount === 'number' && Number.isFinite(previousCount) && previousCount > 0
