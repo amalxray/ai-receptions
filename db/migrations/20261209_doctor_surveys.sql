@@ -24,3 +24,6 @@ CREATE POLICY survey_responses_read ON public.survey_responses
 
 CREATE POLICY survey_responses_insert ON public.survey_responses
   FOR INSERT WITH CHECK (true);
+
+GRANT SELECT ON public.survey_responses TO authenticated;
+GRANT INSERT ON public.survey_responses TO anon, authenticated, service_role;
