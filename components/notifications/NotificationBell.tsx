@@ -188,6 +188,7 @@ export default function NotificationBell() {
             (payload) => {
               const row = payload.new as any;
               if (row && row.channel === 'inapp') {
+                previousUnreadRef.current += 1;
                 const newNotif: InAppNotification = {
                   id: row.id,
                   type: row.type || 'system',
