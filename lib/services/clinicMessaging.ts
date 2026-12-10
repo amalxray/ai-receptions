@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { logEvent } from '@/lib/server/logging';
+import { createInAppNotification } from '@/lib/notifications/inAppNotifier';
 
 /**
  * PHASE H — Clinic-to-Clinic Messaging service layer.
@@ -293,7 +295,40 @@ export async function sendMessage(
     .single();
 
   if (error) throw new Error(error.message);
-  return data as ClinicMessage;
+  const message = data as ClinicMessage;
+
+  let senderName = 'مؤسسة';
+  try {
+    const { data: sender, error: senderError } = await supabaseAdmin
+      .from('clinics')
+      .select('name')
+      .eq('id', fromClinicId)
+      .maybeSingle();
+    if (senderError) {
+      logEvent('messaging_sender_name_lookup_failed', {
+        clinic_id: fromClinicId,
+        error: senderError.message,
+      }, 'warn');
+    } else if (typeof sender?.name === 'string' && sender.name.trim()) {
+      senderName = sender.name.trim();
+    }
+  } catch (err) {
+    logEvent('messaging_sender_name_lookup_failed', {
+      clinic_id: fromClinicId,
+      error: err instanceof Error ? err.message : String(err),
+    }, 'warn');
+  }
+
+  await createInAppNotification({
+    clinicId: toClinicId,
+    userId: null,
+    event: 'message_new',
+    title: `رسالة جديدة من ${senderName}`,
+    body: 'لديك رسالة جديدة. افتح المحادثات للاطلاع عليها.',
+    link: '/dashboard/messages',
+  });
+
+  return message;
 }
 
 /** Mark all messages received by `clinicId` from `partnerId` as read. */

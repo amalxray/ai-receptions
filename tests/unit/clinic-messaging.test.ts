@@ -28,6 +28,7 @@ const mockState = vi.hoisted(() => ({
   rows: [] as any[],
   singleRow: null as any,
   relRow: null as any,
+  clinicRow: { name: 'مركز التصوير' } as any,
   queryError: null as any,
   rpcResult: { data: [] as any[], error: null as any },
   insertPayload: null as any,
@@ -37,6 +38,7 @@ const mockState = vi.hoisted(() => ({
   signedUrls: new Map<string, string>(),
   signedFailures: new Set<string>(),
   countResult: 0,
+  createInAppNotification: vi.fn(),
 }));
 
 function makeChain(table: string) {
@@ -62,7 +64,10 @@ function makeChain(table: string) {
     Promise.resolve({ data: mockState.singleRow, error: mockState.queryError })
   );
   chain.maybeSingle = vi.fn(() =>
-    Promise.resolve({ data: mockState.relRow, error: mockState.queryError })
+    Promise.resolve({
+      data: table === 'clinics' ? mockState.clinicRow : mockState.relRow,
+      error: mockState.queryError,
+    })
   );
   chain.then = (
     onFulfilled: (v: { data: any[]; error: any; count: number }) => any,
@@ -100,10 +105,15 @@ vi.mock('@/lib/supabase/admin', () => ({
   },
 }));
 
+vi.mock('@/lib/notifications/inAppNotifier', () => ({
+  createInAppNotification: mockState.createInAppNotification,
+}));
+
 beforeEach(() => {
   mockState.rows = [];
   mockState.singleRow = null;
   mockState.relRow = null;
+  mockState.clinicRow = { name: 'مركز التصوير' };
   mockState.queryError = null;
   mockState.rpcResult = { data: [], error: null };
   mockState.insertPayload = null;
@@ -113,6 +123,7 @@ beforeEach(() => {
   mockState.signedUrls = new Map();
   mockState.signedFailures = new Set();
   mockState.countResult = 0;
+  mockState.createInAppNotification.mockReset().mockResolvedValue({ id: 'notification-1' });
 });
 
 describe('validateMessageFile', () => {
@@ -199,6 +210,14 @@ describe('sendMessage', () => {
       to_clinic_id: PARTNER,
       content: 'مرحبا',
       is_read: false,
+    });
+    expect(mockState.createInAppNotification).toHaveBeenCalledWith({
+      clinicId: PARTNER,
+      userId: null,
+      event: 'message_new',
+      title: 'رسالة جديدة من مركز التصوير',
+      body: 'لديك رسالة جديدة. افتح المحادثات للاطلاع عليها.',
+      link: '/dashboard/messages',
     });
   });
 
