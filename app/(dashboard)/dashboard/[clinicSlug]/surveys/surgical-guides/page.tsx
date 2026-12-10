@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { SurveyTable, type SurveyResponse } from './SurveyTable';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,5 +16,42 @@ export default async function SurgicalGuidesSurveyDashboard({ params }: { params
 
   if (error) throw new Error(error.message);
 
-  return <main dir="rtl" className="space-y-6"><header><p className="text-sm font-semibold text-cyan-300">مركز أمل لتصوير الأسنان والفكين</p><h1 className="mt-2 text-3xl font-black text-white">استطلاع الأطباء · Surgical Guides</h1><p className="mt-2 text-slate-400">{responses?.length ?? 0} إجابة محفوظة</p></header><section className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/80 shadow-xl"><div className="overflow-x-auto"><table className="min-w-full text-right text-sm"><thead className="border-b border-slate-800 bg-slate-950/60 text-slate-300"><tr><th className="px-5 py-4">الطبيب</th><th className="px-5 py-4">الاهتمام بالخدمة</th><th className="px-5 py-4">عدد الحالات المتوقع</th><th className="px-5 py-4">تاريخ الإرسال</th></tr></thead><tbody className="divide-y divide-slate-800">{(responses ?? []).map((response) => { const answers = response.answers as { adoption?: string; monthly_cases?: string }; return <tr key={response.id} className="text-slate-200"><td className="px-5 py-4 font-semibold">{response.doctor_name}</td><td className="px-5 py-4">{answers?.adoption || '—'}</td><td className="px-5 py-4">{answers?.monthly_cases || '—'}</td><td className="px-5 py-4 text-slate-400">{new Intl.DateTimeFormat('ar', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(response.submitted_at))}</td></tr>; })}</tbody></table></div>{responses?.length === 0 && <p className="p-8 text-center text-slate-400">لا توجد إجابات بعد.</p>}</section></main>;
+  const list = (responses ?? []) as SurveyResponse[];
+  const interested = list.filter((r) => {
+    return (
+      r.answers.usage === 'أستخدمها بشكل منتظم.' ||
+      r.answers.usage === 'استخدمتها في حالات محددة.' ||
+      r.answers.adoption === 'سأعتمد عليها بشكل متكرر.' ||
+      r.answers.adoption === 'سأستخدمها في الحالات المناسبة.'
+    );
+  }).length;
+  const notInterested = list.length - interested;
+
+  return (
+    <main dir="rtl" className="space-y-6">
+      <header>
+        <p className="text-sm font-semibold text-cyan-300">مركز أمل لتصوير الأسنان والفكين</p>
+        <h1 className="mt-2 text-3xl font-black text-white">استطلاع الأطباء · Surgical Guides</h1>
+        <p className="mt-2 text-slate-400">{list.length} إجابة محفوظة</p>
+      </header>
+
+      <section className="grid gap-4 sm:grid-cols-3 text-slate-300">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+          <p className="text-xs text-slate-500 uppercase tracking-wider">إجمالي الإجابات</p>
+          <p className="text-2xl font-bold text-white">{list.length}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+          <p className="text-xs text-slate-500 uppercase tracking-wider">أطباء مهتمون</p>
+          <p className="text-2xl font-bold text-emerald-400">{interested}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+          <p className="text-xs text-slate-500 uppercase tracking-wider">أطباء غير مهتمين</p>
+          <p className="text-2xl font-bold text-rose-400">{notInterested}</p>
+        </div>
+      </section>
+
+      <SurveyTable responses={list} />
+      {list.length === 0 && <p className="p-8 text-center text-slate-400">لا توجد إجابات بعد.</p>}
+    </main>
+  );
 }
