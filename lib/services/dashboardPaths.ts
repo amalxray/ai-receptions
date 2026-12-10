@@ -32,6 +32,16 @@ export const DASHBOARD_MODULES = [
 ] as const;
 export type DashboardModule = (typeof DASHBOARD_MODULES)[number];
 
+/** True for flat dashboard module URLs that their server pages compat-redirect. */
+export function isLegacyDashboardModulePath(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  return (
+    segments.length === 2 &&
+    segments[0] === 'dashboard' &&
+    DASHBOARD_MODULES.some((module) => module === segments[1])
+  );
+}
+
 /**
  * True when `path` is one of the safe internal dashboard destinations:
  *   /dashboard                      (legacy index)
