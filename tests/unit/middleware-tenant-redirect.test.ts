@@ -165,6 +165,19 @@ describe('middleware — legacy URL → tenant subdomain (301)', () => {
     expect(authMocks.getUser).toHaveBeenCalledOnce();
   });
 
+  it('redirects unauthenticated legacy module URLs before the shared shell streams', async () => {
+    supabaseConfig.supabaseUrl = 'https://supabase.example.test';
+    supabaseConfig.anonKey = 'anon-test-key';
+
+    const res = await middleware(request('https://www.dentairec.com/dashboard/messages'));
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe(
+      'https://www.dentairec.com/login?next=%2Fdashboard%2Fmessages'
+    );
+    expect(authMocks.getUser).toHaveBeenCalledOnce();
+  });
+
   it('preserves Supabase cookie clearing on unauthorized admin API responses', async () => {
     supabaseConfig.supabaseUrl = 'https://supabase.example.test';
     supabaseConfig.anonKey = 'anon-test-key';

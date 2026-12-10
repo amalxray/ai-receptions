@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { isLegacyDashboardModulePath } from '@/lib/services/dashboardPaths';
 
 export default function DashboardAuthGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -16,6 +17,9 @@ export default function DashboardAuthGuard({ children }: { children: ReactNode }
       if (!isSupabaseConfigured) {
         const demoSession = localStorage.getItem('dentalai_demo_session');
         if (!demoSession) {
+          // Legacy module pages already redirect on the server. Avoid racing
+          // that navigation with a second client-side redirect to `/login`.
+          if (isLegacyDashboardModulePath(window.location.pathname)) return;
           if (isMounted) setIsChecking(false);
           router.replace('/login');
           return;
