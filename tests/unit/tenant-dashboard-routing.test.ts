@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DASHBOARD_MODULES,
+  isLegacyDashboardModulePath,
   isSafeDashboardPath,
   ownerLoginUrl,
   tenantDashboardUrl,
@@ -41,6 +42,16 @@ describe('tenant dashboard routing — isSafeDashboardPath (open-redirect guard)
     expect(isSafeDashboardPath('http://localhost:3000/dashboard/x')).toBe(false);
     expect(isSafeDashboardPath('/dashboard\\x')).toBe(false);
     expect(isSafeDashboardPath('/dashboard/ai-clinic\\secret')).toBe(false);
+  });
+});
+
+describe('legacy dashboard module paths', () => {
+  it('recognizes only flat module routes handled by server compat redirects', () => {
+    expect(isLegacyDashboardModulePath('/dashboard/messages')).toBe(true);
+    expect(isLegacyDashboardModulePath('/dashboard/appointments')).toBe(true);
+    expect(isLegacyDashboardModulePath('/dashboard/tenants')).toBe(false);
+    expect(isLegacyDashboardModulePath('/dashboard/clinic-slug/messages')).toBe(false);
+    expect(isLegacyDashboardModulePath('/dashboard/unknown')).toBe(false);
   });
 });
 

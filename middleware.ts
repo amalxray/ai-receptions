@@ -12,7 +12,7 @@ import {
 } from '@/lib/vercel/domains';
 import { tenantSlugExists } from '@/lib/vercel/tenantLookup';
 import { isSubdomainIn, readVercelProjectDomainNames } from '@/lib/vercel/subdomainReadiness';
-import { DASHBOARD_MODULES } from '@/lib/services/dashboardPaths';
+import { isLegacyDashboardModulePath } from '@/lib/services/dashboardPaths';
 
 /**
  * SUPABASE SSR SESSION REFRESH + TENANT SUBDOMAIN ROUTING — middleware.
@@ -208,18 +208,17 @@ export async function middleware(request: NextRequest) {
   const dashboardSegments = pathname.split('/').filter(Boolean);
   const dashboardToken = dashboardSegments[1];
   const isLegacyDashboardPath =
-    dashboardSegments.length === 2 &&
-    (dashboardToken === 'tenants' ||
-      DASHBOARD_MODULES.some((module) => module === dashboardToken));
+    (dashboardSegments.length === 2 && dashboardToken === 'tenants') ||
+    isLegacyDashboardModulePath(pathname);
   const isClinicDashboardPath =
     dashboardSegments[0] === 'dashboard' &&
     dashboardSegments.length >= 2 &&
     !isLegacyDashboardPath;
   const isDashboardEntryPath = pathname === '/dashboard';
 
-  // Guard the dashboard entry before its shared client shell can stream while
-  // the page's slower membership lookup is resolving its own redirect.
-  if ((isClinicDashboardPath || isDashboardEntryPath) && !userId) {
+  // Guard legacy paths too: their page-level compatibility redirects can race
+  // with the shared client auth guard after the dashboard shell starts streaming.
+  if ((isClinicDashboardPath || isDashboardEntryPath || isLegacyDashboardPath) && !userId) {
     const next = `${pathname}${request.nextUrl.search}`;
     return NextResponse.redirect(
       new URL(`/login?next=${encodeURIComponent(next)}`, request.url)
