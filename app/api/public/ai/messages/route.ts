@@ -460,7 +460,7 @@ export async function POST(req: Request) {
           }).catch((err) => {
             const message = err instanceof Error ? err.message : String(err);
             logEvent('public_ai_message_error', { error: message, streaming: true }, 'error');
-            write({ type: 'error', message: 'حدث خطأ غير متوقع. حاول مرة أخرى.' });
+            write({ type: 'error', message: 'تعذر إكمال الرد. يرجى المحاولة مرة أخرى.' });
             controller.close();
           });
         },

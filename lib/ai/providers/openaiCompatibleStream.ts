@@ -1,4 +1,19 @@
 /** Converts OpenAI-compatible chat-completion SSE chunks into plain UTF-8 text. */
+export class IncompleteAIStreamError extends Error {
+  constructor(message = 'AI provider stream ended before the response was complete') {
+    super(message);
+    this.name = 'IncompleteAIStreamError';
+  }
+}
+
+const VALID_FINISH_REASONS = new Set([
+  'stop',
+  'length',
+  'tool_calls',
+  'content_filter',
+  'function_call',
+]);
+
 export function openAICompatibleTextStream(response: Response): ReadableStream<Uint8Array> {
   if (!response.body) throw new Error('AI provider returned no stream body');
 
@@ -7,6 +22,7 @@ export function openAICompatibleTextStream(response: Response): ReadableStream<U
   const encoder = new TextEncoder();
   let buffer = '';
   let sawDone = false;
+  let finishReason: string | null = null;
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -24,8 +40,18 @@ export function openAICompatibleTextStream(response: Response): ReadableStream<U
             error?: { message?: string };
           };
           if (event.error?.message) throw new Error(event.error.message);
-          const content = event.choices?.[0]?.delta?.content;
+          const choice = event.choices?.[0];
+          if (choice?.finish_reason != null) {
+            if (!VALID_FINISH_REASONS.has(choice.finish_reason)) {
+              throw new IncompleteAIStreamError('AI provider returned an invalid finish_reason');
+            }
+            finishReason = choice.finish_reason;
+          }
+          const content = choice?.delta?.content;
           if (typeof content === 'string' && content) controller.enqueue(encoder.encode(content));
+          if (finishReason === 'length') {
+            throw new IncompleteAIStreamError('AI provider stopped at the output token limit');
+          }
         };
 
         try {
@@ -40,6 +66,7 @@ export function openAICompatibleTextStream(response: Response): ReadableStream<U
               break;
             }
           }
+          if (!sawDone && !finishReason) throw new IncompleteAIStreamError();
           controller.close();
         } catch (error) {
           controller.error(error);

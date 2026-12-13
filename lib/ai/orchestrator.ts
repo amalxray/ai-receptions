@@ -48,6 +48,7 @@ import { persistHandoffReply } from '@/lib/ai/handoffMessages';
 import { generateWithFailover, openStreamWithFailover } from '@/lib/ai/resilience';
 import { getChatBookingPolicy } from '@/lib/ai/chatBookingPolicy';
 import { persistPendingBookingLead } from '@/lib/services/pendingBookingLead';
+import { IncompleteAIStreamError } from './providers/openaiCompatibleStream';
 
 type HistoryMessage = Pick<Message, 'role' | 'content'>;
 
@@ -196,7 +197,7 @@ async function generateChatReply(
   const route = ensureActivityProviderConfigured(activityType);
   const { primaryProviderId: preferredProviderId, allowedProviderIds } = route;
   if (!onToken) {
-    return generateWithFailover({ prompt, preferredProviderId, allowedProviderIds, activityType, maxTokens: 320 });
+    return generateWithFailover({ prompt, preferredProviderId, allowedProviderIds, activityType, maxTokens: 500 });
   }
 
   const startedAt = Date.now();
@@ -220,7 +221,7 @@ async function generateChatReply(
       preferredProviderId,
       allowedProviderIds,
       activityType,
-      maxTokens: 320,
+      maxTokens: 500,
     });
     const reader = stream.getReader();
     const decoder = new TextDecoder();
@@ -240,6 +241,9 @@ async function generateChatReply(
       onToken(finalChunk);
     }
     if (streamedText) {
+      if (Array.from(streamedText.trim()).length < 2) {
+        throw new IncompleteAIStreamError('AI provider returned an unusually short response');
+      }
       const model = providerId === 'groq' || providerId.startsWith('groq-')
         ? process.env.GROQ_MODEL ?? DEFAULT_GROQ_MODEL
         : providerId === 'openai'
@@ -256,7 +260,10 @@ async function generateChatReply(
       };
     }
   } catch (err) {
-    if (streamedText) throw err;
+    if (streamedText) {
+      if (err instanceof IncompleteAIStreamError) throw err;
+      throw new IncompleteAIStreamError();
+    }
     logEvent('ai_stream_fallback_to_generate', {
       preferred_provider: preferredProviderId ?? process.env.AI_PROVIDER ?? 'openai',
       error: err instanceof Error ? err.message : String(err),
@@ -265,7 +272,18 @@ async function generateChatReply(
 
   // Providers without a streaming endpoint, or an empty stream, retain the
   // existing resilient generation path and reveal its completed text at once.
-  const result = await generateWithFailover({ prompt, preferredProviderId, allowedProviderIds, activityType, maxTokens: 320 });
+  const result = await generateWithFailover({
+    prompt,
+    preferredProviderId,
+    allowedProviderIds,
+    activityType,
+    maxTokens: 500,
+  }).catch(() => {
+    throw new IncompleteAIStreamError();
+  });
+  if (Array.from(result.text.trim()).length < 2) {
+    throw new IncompleteAIStreamError('AI provider returned an unusually short response');
+  }
   if (result.text) {
     logFirstChunk(result.providerId, 'buffered_fallback');
     onToken(result.text);
@@ -1567,6 +1585,8 @@ export async function handleIncomingMessage(opts: {
       user_id: userId,
       error: error instanceof Error ? { name: error.name, message: error.message } : String(error),
     }, 'error');
+
+    if (onToken && error instanceof IncompleteAIStreamError) throw error;
 
     // Graceful degradation (DR: AI provider outage): the patient's message is
     // already persisted. Persist a safe fallback assistant reply and mark the
