@@ -2,6 +2,7 @@
 
 import { useLandingCopy } from '@/components/landing/LandingContent';
 import WhySection from './WhySection';
+import ImagingFeatureCard from './ImagingFeatureCard';
 import ResultsSection from './ResultsSection';
 import ForDoctorsSection from './ForDoctorsSection';
 import HowItWorksSection from './HowItWorksSection';
@@ -86,7 +87,12 @@ export default function LandingPage({ galleryImages = [], galleryVideos = [], se
 
   const sectionMap: Record<string, React.ReactNode> = {
     hero: <><Hero /><PainStats /><SocialProof /></>,
-    features: <WhySection key="features" />,
+    features: (
+      <>
+        <WhySection />
+        <ImagingFeatureCard />
+      </>
+    ),
     services: <ServicesGrid key="services" initialServices={services.items} />,
     for_doctors: <ForDoctorsSection key="for_doctors" />,
     how_it_works: <HowItWorksSection key="how_it_works" />,
