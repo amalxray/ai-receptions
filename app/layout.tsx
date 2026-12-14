@@ -71,8 +71,14 @@ function OrganizationJsonLd() {
     url: base,
     logo: `${base}/icons/icon-512.png`,
     description:
-      'منصة موظفة استقبال ذكية للعيادات ومراكز التصوير الطبي في فلسطين — حجز مواعيد تلقائي وإدارة مرضى 24/7.',
-    areaServed: { '@type': 'AdministrativeArea', name: 'فلسطين' },
+      'منصة موظفة استقبال ذكية للعيادات ومراكز التصوير الطبي في فلسطين والسعودية والإمارات والأردن والكويت — حجز مواعيد تلقائي وإدارة مرضى 24/7.',
+    areaServed: [
+      { '@type': 'AdministrativeArea', name: 'فلسطين' },
+      { '@type': 'AdministrativeArea', name: 'الأردن' },
+      { '@type': 'AdministrativeArea', name: 'السعودية' },
+      { '@type': 'AdministrativeArea', name: 'الإمارات' },
+      { '@type': 'AdministrativeArea', name: 'الكويت' },
+    ],
     knowsLanguage: ['ar', 'en'],
   };
   return (

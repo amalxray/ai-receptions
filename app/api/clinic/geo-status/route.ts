@@ -25,7 +25,7 @@ export async function GET(req: Request) {
 
     const { data: clinic, error } = await supabaseAdmin
       .from('clinics')
-      .select('id, slug, name, activity_type, settings')
+      .select('id, slug, name, activity_type, country, settings')
       .eq('id', clinicId)
       .is('deleted_at', null)
       .maybeSingle();
@@ -45,7 +45,7 @@ export async function GET(req: Request) {
     const schemaType =
       activityType === 'dental_lab'
         ? 'MedicalBusiness'
-        : buildClinicSchema({ name: clinic.name, slug: clinic.slug })['@type'];
+        : buildClinicSchema({ name: clinic.name, slug: clinic.slug, country: clinic.country ?? undefined })['@type'];
     const reviewStats = await getClinicReviewsStatsWithAvailability(clinicId);
 
     return NextResponse.json({
