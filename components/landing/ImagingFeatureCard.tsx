@@ -1,7 +1,25 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import type { LandingPageMedia } from '@/lib/landing/imaging-media';
 
-export default function ImagingFeatureCard() {
+export default function ImagingFeatureCard({
+  media,
+  fallbackMedia,
+}: {
+  media: LandingPageMedia | null;
+  fallbackMedia: LandingPageMedia | null;
+}) {
+  const imageUrl = media?.is_active && media.image_url
+    ? media.image_url
+    : fallbackMedia?.is_active && fallbackMedia.image_url
+      ? fallbackMedia.image_url
+      : '/imaging/imaging_panorama_preview.svg';
+  const imageAlt = media?.is_active && media.image_url
+    ? media.alt_text
+    : fallbackMedia?.is_active && fallbackMedia.image_url
+      ? fallbackMedia.alt_text
+      : 'لقطة توضيحية لفحص بانوراما تُظهر مناطق التحليل المحددة.';
+
   return (
     <section
       aria-labelledby="imaging-feature-card-title"
@@ -10,54 +28,43 @@ export default function ImagingFeatureCard() {
     >
       <Link
         href="/imaging"
-        className="group relative isolate mx-auto grid max-w-6xl items-center gap-8 overflow-hidden rounded-[2rem] border border-white/15 bg-gradient-to-br from-violet-950 via-violet-900 to-cyan-800 p-5 text-white shadow-[0_24px_70px_-35px_rgba(34,211,238,0.3)] transition duration-300 ease-out hover:-translate-y-1 hover:border-cyan-100/40 hover:shadow-[0_28px_80px_-30px_rgba(34,211,238,0.5)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-300/50 sm:p-8 md:grid-cols-[minmax(0,1.3fr)_minmax(220px,0.7fr)]"
+        dir="ltr"
+        className="group relative isolate mx-auto grid max-w-6xl grid-cols-1 items-center gap-4 overflow-hidden rounded-[2rem] border border-white/10 bg-[#171421] p-4 text-white shadow-[0_24px_70px_-45px_rgba(139,92,246,0.55)] transition duration-300 ease-out hover:-translate-y-0.5 hover:border-violet-200/25 hover:shadow-[0_28px_75px_-38px_rgba(139,92,246,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300/40 sm:p-8 md:grid-cols-[2fr_3fr] md:gap-8"
       >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-16 -top-20 -z-10 h-64 w-64 rounded-full bg-cyan-300/20 blur-3xl transition-opacity duration-300 group-hover:opacity-100"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -right-12 -z-10 h-64 w-64 rounded-full bg-fuchsia-400/20 blur-3xl transition-opacity duration-300 group-hover:opacity-100"
-        />
-
-        <span className="relative flex flex-col items-start">
-          <span className="mb-5 inline-flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="grid h-12 w-12 place-items-center rounded-2xl border border-white/15 bg-white/10 text-2xl shadow-inner shadow-white/10"
-            >
-              🦷
-            </span>
-            <span className="rounded-full border border-cyan-100/25 bg-cyan-100/10 px-3 py-1.5 text-xs font-bold tracking-wide text-cyan-50 sm:text-sm">
-              DICOM · بانوراما · CBCT
-            </span>
+        <span className="relative block w-full overflow-hidden rounded-2xl border border-white/10 bg-slate-950/70 p-2 shadow-xl shadow-black/30">
+          <span className="relative block aspect-[16/9] overflow-hidden rounded-xl bg-slate-950 md:aspect-[4/3]">
+            {imageUrl ? (
+              <Image
+                src={imageUrl}
+                alt={imageAlt}
+                fill
+                sizes="(max-width: 768px) 100vw, 40vw"
+                className="scale-x-[1.6] scale-y-[1.45] object-cover object-[0%_0%] origin-[50%_15%] transition-transform duration-500 group-hover:scale-x-[1.65] group-hover:scale-y-[1.5] md:scale-[1.65] md:group-hover:scale-[1.72]"
+              />
+            ) : (
+              <span className="flex h-full items-center justify-center px-5 text-center text-sm text-slate-400" dir="rtl">
+                معاينة الأشعة غير متاحة حالياً
+              </span>
+            )}
           </span>
+        </span>
 
-          <h2 id="imaging-feature-card-title" className="text-2xl font-black leading-tight sm:text-3xl md:text-4xl">
+        <span className="relative flex flex-col items-start text-right sm:p-3" dir="rtl">
+          <span className="rounded-full border border-violet-200/15 bg-violet-300/[0.07] px-3 py-1 text-xs font-semibold tracking-wide text-violet-100/85 sm:text-sm">
+            بانوراما · كشف آفات الجذور والأنسجة الداعمة
+          </span>
+          <h2 id="imaging-feature-card-title" className="mt-4 text-2xl font-black leading-tight text-white sm:text-3xl md:mt-5 md:text-4xl">
             ملف مريض واحد — كل شيء فيه
           </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-violet-50/85 sm:text-base">
-            صور الأشعة البانورامية والطبقية تُرفع تلقائياً من مركز التصوير إلى ملف المريض.
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base sm:leading-8">
+            صور الأشعة البانورامية تُرفع تلقائياً من مركز التصوير إلى ملف المريض — مع كشف آفات الجذور والأنسجة الداعمة.
           </p>
-
-          <span className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-white/10 px-5 py-2.5 text-sm font-bold text-white transition-colors duration-300 group-hover:bg-white/20 sm:text-base">
-            استكشف ميزة الأشعة
+          <span className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-violet-300 px-5 py-2.5 text-sm font-bold text-violet-950 transition-colors duration-300 group-hover:bg-violet-200 md:mt-6 sm:text-base">
+            استكشف ميزة تحليل الأشعة
             <span aria-hidden="true" className="transition-transform duration-300 group-hover:-translate-x-1">
               ←
             </span>
           </span>
-        </span>
-
-        <span className="relative mx-auto block w-full max-w-[360px] overflow-hidden rounded-2xl border border-white/15 bg-slate-950/60 p-2 shadow-2xl shadow-cyan-950/40 transition-transform duration-300 group-hover:scale-[1.02]">
-          <Image
-            src="/imaging/imaging_panorama_preview.svg"
-            alt="معاينة توضيحية لصورة أشعة بانورامية"
-            width={480}
-            height={260}
-            className="h-auto w-full rounded-xl"
-            sizes="(max-width: 768px) 90vw, 360px"
-          />
         </span>
       </Link>
     </section>
