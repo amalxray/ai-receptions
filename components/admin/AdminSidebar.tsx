@@ -21,6 +21,7 @@ import {
   HardDrive,
   Target,
   BarChart3,
+  ScanLine,
   PanelRightClose,
   PanelRightOpen,
   Menu,
@@ -51,6 +52,7 @@ const NAV: NavGroup[] = [
     title: 'محتوى المنصة',
     items: [
       { href: '/admin/landing-page', label: 'الصفحة الرئيسية', icon: Globe },
+      { href: '/admin/landing-page/imaging', label: 'صور صفحة الأشعة', icon: ScanLine },
       { href: '/admin/gallery', label: 'المعرض', icon: GalleryHorizontalEnd },
     ],
   },

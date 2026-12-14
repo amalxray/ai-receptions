@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" role="img" aria-labelledby="title desc">
+  <title id="title">محاكاة توضيحية لصورة أشعة بانورامية</title>
+  <desc id="desc">رسم اصطناعي لقوس الأسنان على خلفية أشعة داكنة، وليس صورة تشخيصية.</desc>
+  <defs>
+    <radialGradient id="film" cx="50%" cy="48%" r="70%">
+      <stop offset="0" stop-color="#164e63"/>
+      <stop offset="1" stop-color="#020617"/>
+    </radialGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="960" height="520" rx="28" fill="#020617"/>
+  <rect x="22" y="22" width="916" height="476" rx="20" fill="url(#film)" stroke="#67e8f9" stroke-opacity=".22"/>
+  <path d="M118 260c61-133 184-190 362-190s301 57 362 190c-70 146-191 203-362 203s-292-57-362-203Z" fill="none" stroke="#a5f3fc" stroke-opacity=".18" stroke-width="32" filter="url(#glow)"/>
+  <path d="M118 260c61-133 184-190 362-190s301 57 362 190c-70 146-191 203-362 203s-292-57-362-203Z" fill="none" stroke="#cffafe" stroke-opacity=".76" stroke-width="5"/>
+  <path d="M184 259c56-89 153-130 296-130s240 41 296 130c-58 96-155 143-296 143s-238-47-296-143Z" fill="none" stroke="#a5f3fc" stroke-opacity=".54" stroke-width="4"/>
+  <g fill="#e0f2fe" fill-opacity=".72" stroke="#ecfeff" stroke-opacity=".82" stroke-width="3">
+    <path d="M205 211q18-20 36 0l-4 53q-14 17-28 0Z"/><path d="M247 185q18-18 36 0l-3 62q-15 17-30 0Z"/>
+    <path d="M291 164q18-18 36 0l-2 68q-16 17-32 0Z"/><path d="M337 148q18-18 36 0v72q-18 16-36 0Z"/>
+    <path d="M383 137q18-16 36 0v76q-18 16-36 0Z"/><path d="M429 131q18-16 36 0v79q-18 16-36 0Z"/>
+    <path d="M475 130q18-16 36 0v80q-18 16-36 0Z"/><path d="M521 133q18-16 36 0v77q-18 16-36 0Z"/>
+    <path d="M567 141q18-18 36 0v75q-18 16-36 0Z"/><path d="M613 155q18-18 36 0l2 70q-16 16-32 0Z"/>
+    <path d="M659 174q18-18 36 0l3 64q-15 17-30 0Z"/><path d="M703 198q18-20 36 0l4 55q-14 17-28 0Z"/>
+  </g>
+  <path d="M480 65v385M126 260h708" stroke="#67e8f9" stroke-opacity=".22" stroke-dasharray="8 12"/>
+  <rect x="40" y="438" width="315" height="34" rx="17" fill="#020617" fill-opacity=".75"/>
+  <text x="336" y="461" text-anchor="end" direction="rtl" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#cffafe">محاكاة بانوراما — ليست صورة تشخيصية</text>
+</svg>
