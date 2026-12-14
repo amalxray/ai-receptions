@@ -1,6 +1,7 @@
 'use client';
 
 import { useLandingCopy } from '@/components/landing/LandingContent';
+import type { LandingPageMedia } from '@/lib/landing/imaging-media';
 import WhySection from './WhySection';
 import ImagingFeatureCard from './ImagingFeatureCard';
 import ResultsSection from './ResultsSection';
@@ -26,6 +27,8 @@ type LandingPageProps = {
   galleryImages?: Array<{ id: string; title: string; image_url: string; category: string | null }>;
   galleryVideos?: Array<{ id: string; title: string; video_url: string; category: string | null }>;
   sectionOrder?: string[];
+  imagingAnalysisMedia?: LandingPageMedia | null;
+  imagingFallbackMedia?: LandingPageMedia | null;
 };
 
 const DEFAULT_SECTION_ORDER = ['hero', 'features', 'services', 'for_doctors', 'how_it_works', 'compare', 'faq', 'pricing', 'testimonials', 'gallery', 'cta', 'results', 'imaging', 'clinic_ads', 'lead_form', 'footer'];
@@ -79,7 +82,13 @@ function LandingFooter() {
   );
 }
 
-export default function LandingPage({ galleryImages = [], galleryVideos = [], sectionOrder = DEFAULT_SECTION_ORDER }: LandingPageProps) {
+export default function LandingPage({
+  galleryImages = [],
+  galleryVideos = [],
+  sectionOrder = DEFAULT_SECTION_ORDER,
+  imagingAnalysisMedia = null,
+  imagingFallbackMedia = null,
+}: LandingPageProps) {
   const copy = useLandingCopy();
   const orderedSections = sectionOrder.length ? sectionOrder : DEFAULT_SECTION_ORDER;
   const hiddenSections = new Set<string>(Array.isArray(copy.__hiddenSections) ? copy.__hiddenSections : []);
@@ -90,7 +99,7 @@ export default function LandingPage({ galleryImages = [], galleryVideos = [], se
     features: (
       <>
         <WhySection />
-        <ImagingFeatureCard />
+        <ImagingFeatureCard media={imagingAnalysisMedia} fallbackMedia={imagingFallbackMedia} />
       </>
     ),
     services: <ServicesGrid key="services" initialServices={services.items} />,
