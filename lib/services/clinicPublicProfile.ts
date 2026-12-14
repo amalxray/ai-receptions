@@ -96,6 +96,7 @@ export type PublicClinicProfile = {
   city: string | null;
   area: string | null;
   address: string | null;
+  country: string | null;
   /** Clinic map coordinates (clinics.latitude/longitude — owner-set via clinic-setup). */
   latitude: number | null;
   longitude: number | null;
@@ -250,7 +251,7 @@ export async function getPublicClinicProfile(
   // Narrow second read for public-only columns of the resolved clinic.
   const { data: clinicRow } = await supabaseAdmin
     .from('clinics')
-    .select('id, public_id, slug, name, logo, city, area, address_detail, phone, settings, latitude, longitude, google_maps_url')
+    .select('id, public_id, slug, name, logo, city, area, address_detail, country, phone, settings, latitude, longitude, google_maps_url')
     .eq('id', clinic.id)
     .is('deleted_at', null)
     .maybeSingle();
@@ -423,6 +424,7 @@ export async function getPublicClinicProfile(
     city: clinicRow.city ?? null,
     area: clinicRow.area ?? null,
     address: clinicRow.address_detail ?? null,
+    country: clinicRow.country ?? null,
     latitude: typeof clinicRow.latitude === 'number' ? clinicRow.latitude : null,
     longitude: typeof clinicRow.longitude === 'number' ? clinicRow.longitude : null,
     google_maps_url: clinicRow.google_maps_url ?? null,

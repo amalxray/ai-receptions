@@ -111,6 +111,7 @@ export type ActivityPublicSpace = {
   city: string | null;
   area: string | null;
   address: string | null;
+  country: string | null;
   /** Clinic map coordinates — surfaced from PublicClinicProfile for the map section. */
   latitude: number | null;
   longitude: number | null;
@@ -359,6 +360,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     city: profile.city,
     area: profile.area,
     address: profile.address,
+    country: profile.country,
     latitude: profile.latitude ?? null,
     longitude: profile.longitude ?? null,
     google_maps_url: profile.google_maps_url ?? null,

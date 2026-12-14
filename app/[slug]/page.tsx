@@ -148,6 +148,7 @@ function buildSpaceJsonLd(
     city: space.city,
     area: space.area,
     address: space.address,
+    country: space.country,
     latitude: space.latitude,
     longitude: space.longitude,
     socialLinks: space.socialLinks,
