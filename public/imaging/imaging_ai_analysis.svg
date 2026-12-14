@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="title desc">
+  <title id="title">محاكاة توضيحية لعلامات فحص الأشعة</title>
+  <desc id="desc">صورة أشعة اصطناعية مع علامات مرئية للتوضيح فقط، وليست نتيجة تحليل حقيقية.</desc>
+  <defs>
+    <radialGradient id="ai-film" cx="50%" cy="48%" r="75%">
+      <stop offset="0" stop-color="#164e63"/>
+      <stop offset="1" stop-color="#020617"/>
+    </radialGradient>
+    <linearGradient id="ai-panel" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#172554"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="600" rx="28" fill="#020617"/>
+  <rect x="24" y="24" width="912" height="552" rx="22" fill="#0f172a" stroke="#334155"/>
+  <rect x="48" y="82" width="610" height="430" rx="18" fill="url(#ai-film)" stroke="#67e8f9" stroke-opacity=".3"/>
+  <path d="M104 295c47-111 137-164 249-164s202 53 249 164c-48 114-139 167-249 167s-201-53-249-167Z" fill="none" stroke="#cffafe" stroke-opacity=".58" stroke-width="5"/>
+  <path d="M153 294c42-71 106-105 200-105s158 34 200 105c-43 76-108 113-200 113s-157-37-200-113Z" fill="none" stroke="#a5f3fc" stroke-opacity=".4" stroke-width="4"/>
+  <g fill="#e0f2fe" fill-opacity=".55" stroke="#ecfeff" stroke-opacity=".72" stroke-width="3">
+    <path d="M178 253q13-15 26 0l-3 39q-10 12-20 0Z"/><path d="M216 229q13-14 26 0l-2 47q-11 12-22 0Z"/>
+    <path d="M256 211q13-14 26 0l-2 52q-11 12-22 0Z"/><path d="M298 198q13-14 26 0v56q-13 12-26 0Z"/>
+    <path d="M342 192q13-13 26 0v60q-13 12-26 0Z"/><path d="M386 194q13-13 26 0v58q-13 12-26 0Z"/>
+    <path d="M430 202q13-14 26 0l2 54q-11 12-22 0Z"/><path d="M472 218q13-14 26 0l2 49q-11 12-22 0Z"/>
+    <path d="M514 240q13-15 26 0l3 41q-10 12-20 0Z"/>
+  </g>
+  <g fill="none" stroke-width="4">
+    <rect x="248" y="204" width="67" height="82" rx="9" stroke="#fbbf24"/>
+    <rect x="430" y="250" width="72" height="78" rx="9" stroke="#fb7185"/>
+  </g>
+  <g font-family="Arial,sans-serif" font-weight="700" direction="rtl">
+    <rect x="682" y="82" width="230" height="430" rx="18" fill="url(#ai-panel)" stroke="#334155"/>
+    <text x="888" y="125" text-anchor="end" font-size="21" fill="#e2e8f0">علامات توضيحية</text>
+    <circle cx="866" cy="177" r="7" fill="#fbbf24"/>
+    <text x="846" y="183" text-anchor="end" font-size="15" fill="#cbd5e1">موضع للمراجعة</text>
+    <circle cx="866" cy="223" r="7" fill="#fb7185"/>
+    <text x="846" y="229" text-anchor="end" font-size="15" fill="#cbd5e1">علامة مرئية</text>
+    <rect x="708" y="276" width="178" height="44" rx="12" fill="#082f49" stroke="#22d3ee" stroke-opacity=".45"/>
+    <text x="797" y="304" text-anchor="middle" font-size="15" fill="#cffafe">حساسية العرض: 25٪</text>
+    <text x="797" y="380" text-anchor="middle" font-size="14" fill="#fcd34d">محاكاة اصطناعية</text>
+    <text x="797" y="405" text-anchor="middle" font-size="13" fill="#cbd5e1">ليست نتيجة فحص</text>
+  </g>
+  <rect x="48" y="526" width="864" height="30" rx="15" fill="#020617"/>
+  <text x="480" y="547" text-anchor="middle" direction="rtl" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fcd34d">أداة مساعدة توضيحية — لا تمثل تشخيصاً طبياً</text>
+</svg>
