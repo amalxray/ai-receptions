@@ -15,6 +15,14 @@ function normalizeSlug(value: string) {
     .replace(/-{2,}/g, '-');
 }
 
+const COUNTRY_OPTIONS = [
+  { code: 'PS', label: 'فلسطين', cities: ['القدس', 'رام الله', 'نابلس', 'الخليل', 'بيت لحم', 'جنين', 'طولكرم', 'غزة'] },
+  { code: 'SA', label: 'السعودية', cities: ['الرياض', 'جدة', 'مكة المكرمة', 'المدينة المنورة', 'الدمام', 'الخبر', 'الطائف', 'أبها'] },
+  { code: 'AE', label: 'الإمارات', cities: ['أبوظبي', 'دبي', 'الشارقة', 'عجمان', 'العين', 'رأس الخيمة', 'الفجيرة'] },
+  { code: 'JO', label: 'الأردن', cities: ['عمّان', 'إربد', 'الزرقاء', 'العقبة', 'السلط', 'مادبا', 'الكرك'] },
+  { code: 'KW', label: 'الكويت', cities: ['مدينة الكويت', 'حولي', 'السالمية', 'الفروانية', 'الجهراء', 'الأحمدي'] },
+] as const;
+
 export default function RegisterPage() {
   const router = useRouter();
   const t = useTranslations('auth');
@@ -27,6 +35,9 @@ export default function RegisterPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [activityType, setActivityType] = useState('clinic');
+  const [country, setCountry] = useState('PS');
+  const [city, setCity] = useState('');
+  const cities = COUNTRY_OPTIONS.find((option) => option.code === country)?.cities ?? [];
 
   const ACTIVITY_OPTIONS = [
     { id: 'clinic', icon: '🦷', label: t('dentalClinic') },
@@ -87,6 +98,8 @@ export default function RegisterPage() {
           clinic_name: clinicName,
           clinic_slug: slug,
           activity_type: activityType,
+          country,
+          city: city || null,
         }),
       });
 
@@ -142,6 +155,19 @@ export default function RegisterPage() {
         </fieldset>
 
         <form className="mt-6 space-y-6" onSubmit={handleSubmit}>
+          <div>
+            <label htmlFor="country" className="block text-sm font-medium text-slate-200">الدولة</label>
+            <select id="country" name="country" value={country} onChange={(event) => { setCountry(event.target.value); setCity(''); }} required className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20">
+              {COUNTRY_OPTIONS.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="city" className="block text-sm font-medium text-slate-200">المدينة <span className="text-slate-500">(اختياري)</span></label>
+            <select id="city" name="city" value={city} onChange={(event) => setCity(event.target.value)} className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20">
+              <option value="">اختر المدينة (اختياري)</option>
+              {cities.map((cityName) => <option key={cityName} value={cityName}>{cityName}</option>)}
+            </select>
+          </div>
           <div>
             <label htmlFor="clinicName" className="block text-sm font-medium text-slate-200">
               {t('entityName', { entity: entityLabel })}
