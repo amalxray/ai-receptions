@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
+import { checkProviderCapacity } from '@/lib/subscription/providerCapacity';
 
 const providerUpdateSchema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -30,6 +31,34 @@ export async function PUT(req: Request) {
     const parsed = providerUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid provider payload', details: parsed.error.errors }, { status: 400 });
+    }
+
+    const { data: currentProvider, error: currentProviderError } = await supabaseAdmin
+      .from('providers')
+      .select('id, provider_type, deleted_at')
+      .eq('id', providerId)
+      .eq('clinic_id', clinicId)
+      .maybeSingle();
+    if (currentProviderError) throw new Error(currentProviderError.message);
+    if (!currentProvider) return NextResponse.json({ error: 'Provider not found' }, { status: 404 });
+
+    const willCountAsDoctor =
+      (parsed.data.provider_type ?? currentProvider.provider_type) === 'dentist'
+      && (parsed.data.active ?? !currentProvider.deleted_at);
+    const alreadyCountedAsDoctor =
+      currentProvider.provider_type === 'dentist'
+      && !currentProvider.deleted_at;
+    if (willCountAsDoctor && !alreadyCountedAsDoctor) {
+      const capacity = await checkProviderCapacity(clinicId, providerId);
+      if (capacity.unavailable) {
+        return NextResponse.json({ error: 'Entitlements unavailable' }, { status: 503 });
+      }
+      if (!capacity.allowed) {
+        return NextResponse.json(
+          { error: 'PROVIDER_LIMIT_REACHED', limit: capacity.limit, upgrade_required: true },
+          { status: 402 }
+        );
+      }
     }
 
     const update: Record<string, unknown> = {};

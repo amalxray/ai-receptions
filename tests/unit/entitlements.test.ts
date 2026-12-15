@@ -21,15 +21,28 @@ const mockDb = vi.hoisted(() => {
   const usageChain: any = {};
   usageChain.select = vi.fn(() => usageChain);
   usageChain.eq = vi.fn(() => usageChain);
+  const overrideChain: any = {};
+  overrideChain.select = vi.fn(() => overrideChain);
+  overrideChain.eq = vi.fn(() => overrideChain);
+  overrideChain.order = vi.fn(() => overrideChain);
+  overrideChain.maybeSingle = vi.fn(() => ({ data: null, error: null }));
+  overrideChain.then = (resolve: any, reject: any) => Promise.resolve({ data: [], error: null }).then(resolve, reject);
 
   return {
     from: vi.fn((table: string) =>
-      table === 'billing_plans' ? billingChain : table === 'subscriptions' ? subsChain : usageChain
+      table === 'billing_plans'
+        ? billingChain
+        : table === 'subscriptions'
+          ? subsChain
+          : table === 'clinic_entitlement_overrides'
+            ? overrideChain
+            : usageChain
     ),
     rpc: vi.fn(async () => ({ data: {}, error: null })),
     __billing: billingChain,
     __subs: subsChain,
     __usage: usageChain,
+    __overrides: overrideChain,
   };
 });
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mockDb }));

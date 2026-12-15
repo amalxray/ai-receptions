@@ -25,6 +25,7 @@ import {
   getLockedFeatures,
   getPlanDisplayNameAr,
   getRequiredPlanNameAr,
+  FEATURE_KEYS,
   type FeatureKey,
 } from '@/lib/subscription/featureGate';
 
@@ -135,9 +136,12 @@ const ADMIN_ONLY_MODULES = new Set(['providers', 'services', 'ai-settings', 'sub
  * Modules absent from this map are never locked.
  */
 const MODULE_FEATURES: Partial<Record<string, FeatureKey>> = {
-  'financial-intelligence': 'analytics',
+  'financial-intelligence': 'financial_intelligence',
   analytics: 'analytics',
   growth: 'analytics',
+  payroll: 'payroll',
+  'my-payslips': 'payroll',
+  marketing: 'marketing_agent',
   'before-after': 'before-after',
   badges: 'badges',
   team: 'team',
@@ -194,6 +198,7 @@ export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' |
   const planId = typeof subscription?.entitlements?.planId === 'string'
     ? subscription.entitlements.planId
     : undefined;
+  const effectiveFeatures = subscription?.entitlements?.features;
 
   // #43 — the caller's effective permission keys. `undefined` = still loading
   // (fail OPEN, exactly like plan locks); owners skip the fetch entirely.
@@ -247,8 +252,13 @@ export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' |
   }, [clinicId, authHeaders]);
 
   const lockedFeatures = useMemo(
-    () => (planId === undefined ? new Set<FeatureKey>() : new Set(getLockedFeatures(planId))),
-    [planId]
+    () => {
+      if (effectiveFeatures) {
+        return new Set(FEATURE_KEYS.filter((feature) => effectiveFeatures[feature] === false));
+      }
+      return planId === undefined ? new Set<FeatureKey>() : new Set(getLockedFeatures(planId));
+    },
+    [planId, effectiveFeatures]
   );
 
   /* ------------------------------------------------------------------------ */

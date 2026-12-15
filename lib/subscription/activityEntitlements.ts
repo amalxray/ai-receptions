@@ -40,6 +40,13 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import { effectivePlanIdFor, loadSubscriptionRow } from './entitlements';
 import { FALLBACK_PLAN_ID } from './plans';
+import {
+  applyLimitOverride,
+  getActiveClinicEntitlementOverride,
+  isActiveEntitlementOverride,
+  listClinicEntitlementOverrides,
+  type ClinicEntitlementOverride,
+} from './entitlementOverrides';
 import { ACTIVITY_TYPES, isActivityType, type ActivityType } from '../services/activityTypes';
 
 // ─── Capability registry (mirrors activity_capabilities seed, migration 20260916) ───
@@ -237,17 +244,24 @@ export async function resolveActivityEntitlement(
     const subRow = await loadSubscriptionRow(clinicId);
     const { planId } = effectivePlanIdFor(subRow);
 
-    const caps = await loadPlanActivityCaps(planId, activityType);
+    const [caps, override] = await Promise.all([
+      loadPlanActivityCaps(planId, activityType),
+      getActiveClinicEntitlementOverride(clinicId, capabilityKey),
+    ]);
     const row = caps.find((c) => c.capability_key === capabilityKey);
-    // Absent row for (plan, activity, capability) -> fail-closed deny.
-    if (!row) return { ...deny('not_entitled'), planId, activityType };
+    const hasLimitOverride = override?.override_type === 'limit_value';
+    // Absent plan row is denied unless an explicit clinic limit override grants it.
+    if (!row && !hasLimitOverride) return { ...deny('not_entitled'), planId, activityType };
 
     // NULL limit_value = explicit unlimited grant; a non-numeric value is invalid -> deny.
-    if (row.limit_value !== null) {
+    if (row && row.limit_value !== null) {
       const n = Number(row.limit_value);
       if (!Number.isFinite(n) || n < 0) return { ...deny('not_entitled'), planId, activityType };
     }
-    const limit = row.limit_value === null ? null : Math.max(0, Math.floor(Number(row.limit_value)));
+    const planLimit = row
+      ? row.limit_value === null ? null : Math.max(0, Math.floor(Number(row.limit_value)))
+      : null;
+    const limit = applyLimitOverride(planLimit, hasLimitOverride ? override : null);
 
     return { allowed: true, reason: null, capabilityKey, limit, planId, activityType };
   } catch (err) {
@@ -358,10 +372,13 @@ export type ActivityCapabilityUsage = {
   labelAr: string;
   applicable: boolean;
   entitled: boolean;
+  planEntitled: boolean;
+  planLimit: number | null;
   limit: number | null;
   used: number | null;
   remaining: number | null;
   unlimited: boolean;
+  override: ClinicEntitlementOverride | null;
 };
 
 /** Read-only per-clinic snapshot of all activity capabilities for its activity type. */
@@ -375,51 +392,62 @@ export async function getActivityEntitlementState(clinicId: string): Promise<{
   const subRow = await loadSubscriptionRow(clinicId).catch(() => null);
   const { planId, degraded } = effectivePlanIdFor(subRow);
 
-  let caps: CapRow[] = [];
-  if (activityType) {
-    caps = await loadPlanActivityCaps(planId, activityType).catch(() => []);
-  }
+  const [caps, overrides] = await Promise.all([
+    activityType ? loadPlanActivityCaps(planId, activityType).catch(() => []) : Promise.resolve([]),
+    listClinicEntitlementOverrides(clinicId),
+  ]);
+  const activeOverrides = new Map(
+    overrides
+      .filter((override) => isActiveEntitlementOverride(override))
+      .map((override) => [override.entitlement_key, override])
+  );
 
   const periodStart = new Date().toISOString().slice(0, 7) + '-01';
   let usedByKey: Partial<Record<ActivityCapabilityKey, number>> = {};
-  if (caps.length > 0) {
-    try {
-      const { data, error } = await supabaseAdmin
-        .from('entitlement_usage')
-        .select('resource, used_count')
-        .eq('clinic_id', clinicId)
-        .eq('period_start', periodStart);
-      if (!error && data) {
-        usedByKey = (data as { resource: string; used_count: number }[]).reduce(
-          (acc, r) => {
-            if (isActivityCapabilityKey(r.resource)) acc[r.resource] = r.used_count;
-            return acc;
-          },
-          {} as Partial<Record<ActivityCapabilityKey, number>>
-        );
-      }
-    } catch {
-      usedByKey = {};
-    }
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('entitlement_usage')
+      .select('resource, used_count')
+      .eq('clinic_id', clinicId)
+      .eq('period_start', periodStart);
+    if (error) throw new Error(error.message);
+    usedByKey = (data ?? []).reduce(
+      (acc, r) => {
+        if (isActivityCapabilityKey(r.resource)) acc[r.resource] = r.used_count;
+        return acc;
+      },
+      {} as Partial<Record<ActivityCapabilityKey, number>>
+    );
+  } catch {
+    usedByKey = {};
   }
 
   const capabilities: ActivityCapabilityUsage[] = ACTIVITY_CAPABILITY_KEYS.map((key) => {
     const def = ACTIVITY_CAPABILITY_REGISTRY[key];
     const applicable = activityType !== null && def.appliesTo.includes(activityType);
     const row = applicable ? caps.find((c) => c.capability_key === key) : undefined;
-    const entitled = row !== undefined;
-    const limit =
-      entitled && row!.limit_value !== null ? Math.max(0, Math.floor(Number(row!.limit_value))) : null;
+    const override = activeOverrides.get(key) ?? null;
+    const hasLimitOverride = override?.override_type === 'limit_value';
+    const planEntitled = row !== undefined;
+    const entitled = applicable && (planEntitled || hasLimitOverride);
+    const planLimit =
+      planEntitled && row!.limit_value !== null ? Math.max(0, Math.floor(Number(row!.limit_value))) : null;
+    const limit = entitled
+      ? applyLimitOverride(planLimit, hasLimitOverride ? override : null)
+      : null;
     const used = entitled ? usedByKey[key] ?? 0 : null;
     return {
       capabilityKey: key,
       labelAr: def.labelAr,
       applicable,
       entitled,
+      planEntitled,
+      planLimit,
       limit,
       used,
       remaining: entitled && limit !== null ? Math.max(0, limit - (used ?? 0)) : null,
       unlimited: entitled && limit === null,
+      override,
     };
   });
 

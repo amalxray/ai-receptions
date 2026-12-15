@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { unlockPayrollPeriod } from '@/lib/services/payroll-engine';
 import { logEvent } from '@/lib/server/logging';
+import { featureDenied } from '@/lib/services/permissionGate';
 
 export const runtime = 'nodejs';
 
@@ -34,6 +35,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ periodI
     if (!authorization.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const featureBlock = await featureDenied(clinicId, 'payroll');
+    if (featureBlock) return featureBlock;
 
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
     if (reason.length < 5) {

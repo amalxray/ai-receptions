@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
+import { checkProviderCapacity } from '@/lib/subscription/providerCapacity';
 
 const providerSchema = z.object({
   name: z.string().min(1).max(200),
@@ -56,6 +57,22 @@ export async function POST(req: Request) {
     const parsed = providerSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid provider payload', details: parsed.error.errors }, { status: 400 });
+    }
+
+    if (
+      parsed.data.provider_type === 'dentist'
+      && parsed.data.active
+    ) {
+      const capacity = await checkProviderCapacity(clinicId);
+      if (capacity.unavailable) {
+        return NextResponse.json({ error: 'Entitlements unavailable' }, { status: 503 });
+      }
+      if (!capacity.allowed) {
+        return NextResponse.json(
+          { error: 'PROVIDER_LIMIT_REACHED', limit: capacity.limit, upgrade_required: true },
+          { status: 402 }
+        );
+      }
     }
 
     const supabase = supabaseAdmin;

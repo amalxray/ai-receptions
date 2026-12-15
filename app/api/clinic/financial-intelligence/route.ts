@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import { featureGateForClinic } from '@/lib/subscription/featureGateServer';
-import { permissionDenied } from '@/lib/services/permissionGate';
+import { featureDenied, permissionDenied } from '@/lib/services/permissionGate';
 import { getFinancialIntelligence } from '@/lib/services/financialIntelligence';
 
 /**
@@ -28,14 +27,8 @@ export async function GET(req: Request) {
     if (permission) return permission;
 
 
-    // Feature gate (v2) — tier-restricted feature.
-    const gate = await featureGateForClinic(clinicId, 'analytics');
-    if (!gate.allowed) {
-      return NextResponse.json(
-        { error: 'FEATURE_LOCKED', required_plan: gate.requiredPlan, plan_name_ar: gate.planNameAr },
-        { status: 402 }
-      );
-    }
+    const featureBlock = await featureDenied(clinicId, 'financial_intelligence');
+    if (featureBlock) return featureBlock;
     const data = await getFinancialIntelligence(clinicId, {
       fromMonth: url.searchParams.get('from_month') ?? undefined,
       toMonth: url.searchParams.get('to_month') ?? undefined,
