@@ -17,7 +17,7 @@ export async function writeAuditLog(params: {
 }) {
   try {
     const safeMetadata = (sanitizeLogPayload(params.metadata ?? {}) ?? {}) as Record<string, unknown>;
-    await supabaseAdmin.from('audit_logs').insert({
+    const { error } = await supabaseAdmin.from('audit_logs').insert({
       clinic_id: params.clinicId,
       actor_user_id: params.actorUserId,
       action: params.action,
@@ -25,6 +25,7 @@ export async function writeAuditLog(params: {
       resource_id: params.resourceId ?? '',
       metadata: safeMetadata,
     });
+    if (error) throw new Error(error.message);
     logEvent('audit', { clinic_id: params.clinicId, action: params.action });
   } catch (err) {
     // Audit failures must never break the primary operation.

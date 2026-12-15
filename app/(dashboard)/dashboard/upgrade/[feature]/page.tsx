@@ -23,6 +23,12 @@ const FEATURE_KEYS: FeatureKey[] = [
   'before-after',
   'badges',
   'analytics',
+  'payroll',
+  'financial_intelligence',
+  'multi_clinic',
+  'unlimited_doctors',
+  'marketing_agent',
+  'priority_support',
 ];
 
 function isFeatureKey(value: string): value is FeatureKey {
@@ -39,6 +45,12 @@ const FEATURE_LABEL_AR: Record<FeatureKey, string> = {
   'before-after': 'قبل/بعد Gallery',
   badges: 'شارات وإنجازات',
   analytics: 'التحليلات المتقدمة',
+  payroll: 'الرواتب',
+  financial_intelligence: 'الذكاء المالي',
+  multi_clinic: 'عيادات متعددة',
+  unlimited_doctors: 'أطباء غير محدودين',
+  marketing_agent: 'وكيل التسويق الذكي',
+  priority_support: 'الدعم المخصص',
 };
 
 function formatPrice(minor: number, currency: string): string {

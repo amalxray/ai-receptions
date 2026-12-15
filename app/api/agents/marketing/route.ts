@@ -13,6 +13,7 @@ import {
 import { getClinicMarketingContext } from '@/lib/services/marketing/clinicContext';
 import { logEvent } from '@/lib/server/logging';
 import { entitlementErrorResponse, withEntitlement } from '@/lib/subscription/entitlements';
+import { featureDenied } from '@/lib/services/permissionGate';
 
 const MAX_FIELD_LENGTH = 1000;
 
@@ -47,6 +48,8 @@ export async function POST(req: Request) {
       { status: denied.status },
     );
   }
+  const featureBlock = await featureDenied(clinicId, 'marketing_agent');
+  if (featureBlock) return featureBlock;
 
   const action = body.action;
   let generate: () => Promise<string>;

@@ -6,19 +6,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * here without shadowing the real implementation used there.
  */
 
-const mockPermission = vi.hoisted(() => ({ permissionDenied: vi.fn() }));
-vi.mock('@/lib/services/permissionGate', () => ({ permissionDenied: mockPermission.permissionDenied }));
+const mockPermission = vi.hoisted(() => ({
+  permissionDenied: vi.fn(),
+  featureDenied: vi.fn(),
+}));
+vi.mock('@/lib/services/permissionGate', () => ({
+  permissionDenied: mockPermission.permissionDenied,
+  featureDenied: mockPermission.featureDenied,
+}));
 
 const mockFI = vi.hoisted(() => ({ getFinancialIntelligence: vi.fn() }));
 vi.mock('@/lib/services/financialIntelligence', () => mockFI);
-
-// The subscription gate (commit 2d6f0c3) is REAL production behaviour verified
-// by the subscription suite. This file exercises the FI route for RBAC + the
-// payroll payload shape, so the gate is mocked as allowed unless a test denies it.
-const mockGate = vi.hoisted(() => ({
-  featureGateForClinic: vi.fn(async () => ({ allowed: true, requiredPlan: 'growth', planNameAr: 'نمو' })),
-}));
-vi.mock('@/lib/subscription/featureGateServer', () => mockGate);
 
 import { GET } from '@/app/api/clinic/financial-intelligence/route';
 
@@ -28,7 +26,7 @@ const req = (clinicId = 'c1') =>
 beforeEach(() => {
   vi.clearAllMocks();
   mockPermission.permissionDenied.mockResolvedValue(null);
-  mockGate.featureGateForClinic.mockResolvedValue({ allowed: true, requiredPlan: 'growth', planNameAr: 'نمو' });
+  mockPermission.featureDenied.mockResolvedValue(null);
 });
 
 describe('PP-5 API route — RBAC and shape', () => {
@@ -101,7 +99,9 @@ describe('PP-5 API route — RBAC and shape', () => {
   });
 
   it('402 when the subscription gate denies — the payroll passthrough never bypasses gating', async () => {
-    mockGate.featureGateForClinic.mockResolvedValue({ allowed: false, requiredPlan: 'growth', planNameAr: 'نمو' });
+    mockPermission.featureDenied.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'FEATURE_LOCKED' }), { status: 402 })
+    );
     const res = await GET(req());
     expect(res.status).toBe(402);
     expect(((await res.json()) as { error: string }).error).toBe('FEATURE_LOCKED');
