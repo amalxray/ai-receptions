@@ -17,6 +17,8 @@ const registerSchema = z.object({
     .max(100)
     .regex(/^[a-z0-9-]+$/, 'slug must be lowercase letters, numbers, and dashes'),
   activity_type: z.enum(['clinic', 'imaging_center', 'dental_lab']).default('clinic'),
+  country: z.enum(['PS', 'SA', 'AE', 'JO', 'KW']),
+  city: z.string().trim().max(120).nullable().optional(),
 });
 
 /**
@@ -53,7 +55,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, password, clinic_name, clinic_slug, activity_type } = parsed.data;
+    const { email, password, clinic_name, clinic_slug, activity_type, country, city } = parsed.data;
 
     // Check slug uniqueness before creating anything
     const { data: existingClinic } = await supabaseAdmin
@@ -130,6 +132,8 @@ export async function POST(req: Request) {
           name: clinic_name,
           slug: clinic_slug,
           activity_type,
+          country,
+          city: city || null,
           settings: { timezone: 'Asia/Jerusalem', default_appointment_duration_minutes: 30 },
           is_founding_member: isFoundingMember,
           founding_price_locked_at: foundingPriceLockedAt,
@@ -144,6 +148,8 @@ export async function POST(req: Request) {
             name: clinic_name,
             slug: clinic_slug,
             activity_type,
+            country,
+            city: city || null,
             settings: { timezone: 'Asia/Jerusalem', default_appointment_duration_minutes: 30 },
           })
           .select('id, name, slug')
