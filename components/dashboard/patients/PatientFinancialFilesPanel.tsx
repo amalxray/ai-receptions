@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useClinicContext } from '@/lib/useClinicContext';
+import { formatMoney as formatClinicMoney } from '@/lib/clinic/formatting';
 import {
   getMedicalClientUploadId,
   startMedicalTusUpload,
@@ -74,6 +75,7 @@ type InvoiceRow = {
   description?: string | null;
   status?: string;
   created_at?: string | null;
+  currency?: string | null;
 };
 
 type PaymentRow = {
@@ -84,6 +86,7 @@ type PaymentRow = {
   status?: string;
   receipt_number?: string | null;
   created_at?: string | null;
+  currency?: string | null;
 };
 
 type BalanceRow = {
@@ -178,6 +181,10 @@ const escapeHtml = (value: unknown): string =>
     .replace(/"/g, '&quot;');
 
 function buildPrintHtml(data: PrintDocumentData, t: ReturnType<typeof useTranslations>, locale: string): string {
+  const currency = data.invoice?.currency
+    ?? (data.type === 'receipt' ? data.payment.currency : null)
+    ?? 'ILS';
+  const formatMoney = (amount: number) => formatClinicMoney(amount, currency, locale === 'en' ? 'en' : 'ar');
   const isReceipt = data.type === 'receipt';
   const printConfig = data.profile.print_config ?? DEFAULT_CLINIC_PRINT_CONFIG;
   const headerColor = /^#[0-9a-fA-F]{6}$/.test(printConfig.header_color)
@@ -229,7 +236,7 @@ function buildPrintHtml(data: PrintDocumentData, t: ReturnType<typeof useTransla
     const payment = data.payment;
     const date = payment.created_at ? new Date(payment.created_at).toLocaleDateString('en-GB') : '—';
     const method = methodLabel(payment.method, t);
-    const amount = Number(payment.amount ?? 0).toFixed(2);
+    const amount = formatMoney(Number(payment.amount ?? 0));
     const remaining = data.remainingAmount;
     const services = data.items
       .map((item) => item.description?.trim())
@@ -247,12 +254,12 @@ function buildPrintHtml(data: PrintDocumentData, t: ReturnType<typeof useTransla
         <tbody>
           <tr><th>${escapeHtml(receiptLabels.name)}</th><td>${escapeHtml(data.patientName ?? '—')}</td></tr>
           <tr><th>${escapeHtml(receiptLabels.service)}</th><td>${escapeHtml(services)}</td></tr>
-          <tr class="receipt-amount-row"><th>${escapeHtml(receiptLabels.amount)}</th><td><span class="receipt-amount">${amount} ILS — ${escapeHtml(method)}</span></td></tr>
+          <tr class="receipt-amount-row"><th>${escapeHtml(receiptLabels.amount)}</th><td><span class="receipt-amount">${escapeHtml(amount)} — ${escapeHtml(method)}</span></td></tr>
           <tr><th>${escapeHtml(receiptLabels.date)}</th><td>${escapeHtml(date)}</td></tr>
           <tr><th>${escapeHtml(receiptLabels.receipt_number)}</th><td>${escapeHtml(payment.receipt_number ?? '—')}</td></tr>
           <tr><th>${escapeHtml(receiptLabels.invoice_number)}</th><td>${escapeHtml(invoiceNumber)}</td></tr>
           ${remaining !== null && Number.isFinite(remaining) && remaining > 0
-            ? `<tr><th>${escapeHtml(receiptLabels.remaining)}</th><td>${remaining.toFixed(2)} ILS</td></tr>`
+            ? `<tr><th>${escapeHtml(receiptLabels.remaining)}</th><td>${escapeHtml(formatMoney(remaining))}</td></tr>`
             : ''}
         </tbody>
       </table>
@@ -273,8 +280,8 @@ function buildPrintHtml(data: PrintDocumentData, t: ReturnType<typeof useTransla
       <tr>
         <td>${escapeHtml(item.description ?? '—')}</td>
         <td>${Number(item.quantity)}</td>
-        <td>${Number(item.unit_price).toFixed(2)}</td>
-        <td>${Number(item.line_total).toFixed(2)}</td>
+        <td>${escapeHtml(formatMoney(Number(item.unit_price)))}</td>
+        <td>${escapeHtml(formatMoney(Number(item.line_total)))}</td>
       </tr>`).join('');
     body = `
       <h1>${escapeHtml(title)}</h1>
@@ -289,12 +296,12 @@ function buildPrintHtml(data: PrintDocumentData, t: ReturnType<typeof useTransla
         ? `<table class="items">
             <thead><tr><th>${escapeHtml(t('patientFinancial.service'))}</th><th>${escapeHtml(t('patientFinancial.quantity'))}</th><th>${escapeHtml(t('patientFinancial.price'))}</th><th>${escapeHtml(t('patientFinancial.total'))}</th></tr></thead>
             <tbody>${itemRows}
-              <tr class="total-row"><td colspan="3">${escapeHtml(t('patientFinancial.total'))}</td><td>${total.toFixed(2)} ILS</td></tr>
+              <tr class="total-row"><td colspan="3">${escapeHtml(t('patientFinancial.total'))}</td><td>${escapeHtml(formatMoney(total))}</td></tr>
             </tbody>
           </table>`
         : `<table class="items">
             <tr><th>${escapeHtml(t('patientFinancial.service'))}</th><td>${escapeHtml(t('patientFinancial.clinicInvoiceRecord'))}</td></tr>
-            <tr class="total-row"><th>${escapeHtml(t('patientFinancial.total'))}</th><td>${total.toFixed(2)} ILS</td></tr>
+            <tr class="total-row"><th>${escapeHtml(t('patientFinancial.total'))}</th><td>${escapeHtml(formatMoney(total))}</td></tr>
           </table>`}
       `;
   }

@@ -1,4 +1,5 @@
 import type { DoctorPublicProfile } from '@/lib/services/doctorPublicProfile';
+import { countryToCode, currencyForCountry } from '@/lib/clinic/localization';
 
 /**
  * PP-8C — schema.org JSON-LD baseline (spec §10.1): Physician inside a
@@ -14,25 +15,24 @@ import type { DoctorPublicProfile } from '@/lib/services/doctorPublicProfile';
  * Maps a clinic's `country` (or `settings.public_profile.country`) to the
  * Schema.org addressCountry code and the priceCurrency used in Offer nodes.
  */
-const COUNTRY_MAP: Record<string, { name: string; nameAr: string; code: string; currency: string }> = {
-  PS: { name: 'Palestine', nameAr: 'فلسطين', code: 'PS', currency: 'ILS' },
-  JO: { name: 'Jordan', nameAr: 'الأردن', code: 'JO', currency: 'JOD' },
-  SA: { name: 'Saudi Arabia', nameAr: 'السعودية', code: 'SA', currency: 'SAR' },
-  AE: { name: 'United Arab Emirates', nameAr: 'الإمارات', code: 'AE', currency: 'AED' },
-  KW: { name: 'Kuwait', nameAr: 'الكويت', code: 'KW', currency: 'KWD' },
+const COUNTRY_MAP: Record<string, { name: string; nameAr: string }> = {
+  PS: { name: 'Palestine', nameAr: 'فلسطين' },
+  JO: { name: 'Jordan', nameAr: 'الأردن' },
+  SA: { name: 'Saudi Arabia', nameAr: 'السعودية' },
+  AE: { name: 'United Arab Emirates', nameAr: 'الإمارات' },
+  KW: { name: 'Kuwait', nameAr: 'الكويت' },
 };
 
 const DEFAULT_COUNTRY_CODE = 'PS';
 const DEFAULT_CURRENCY = 'ILS';
 
 function resolveCountry(inputCountry?: string | null): string {
-  if (!inputCountry) return DEFAULT_COUNTRY_CODE;
-  const code = String(inputCountry).trim().toUpperCase();
-  return COUNTRY_MAP[code] ? code : DEFAULT_COUNTRY_CODE;
+  const code = countryToCode(inputCountry);
+  return code && COUNTRY_MAP[code] ? code : DEFAULT_COUNTRY_CODE;
 }
 
 function resolveCurrency(inputCountry?: string | null): string {
-  return COUNTRY_MAP[resolveCountry(inputCountry)]?.currency ?? DEFAULT_CURRENCY;
+  return currencyForCountry(resolveCountry(inputCountry)) ?? DEFAULT_CURRENCY;
 }
 
 const JSON_LD_DAY_NAMES = [

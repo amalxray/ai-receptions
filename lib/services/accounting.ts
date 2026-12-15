@@ -314,8 +314,8 @@ export async function listPayments(
   let query = supabaseAdmin
     .from('clinic_payments')
     .select(patientId
-      ? '*, clinic_invoices!clinic_payments_clinic_id_invoice_id_fkey!inner(invoice_number, patient_id, patients!clinic_invoices_clinic_id_patient_id_fkey(full_name))'
-      : '*, clinic_invoices!clinic_payments_clinic_id_invoice_id_fkey(invoice_number, patients!clinic_invoices_clinic_id_patient_id_fkey(full_name))')
+      ? '*, clinic_invoices!clinic_payments_clinic_id_invoice_id_fkey!inner(invoice_number, currency, patient_id, patients!clinic_invoices_clinic_id_patient_id_fkey(full_name))'
+      : '*, clinic_invoices!clinic_payments_clinic_id_invoice_id_fkey(invoice_number, currency, patients!clinic_invoices_clinic_id_patient_id_fkey(full_name))')
     .eq('clinic_id', clinicId)
     .order('created_at', { ascending: false })
     .limit(limit);
@@ -329,6 +329,7 @@ export async function listPayments(
     return {
       ...payment,
       invoice_number: invoice?.invoice_number ?? null,
+      currency: invoice?.currency ?? 'ILS',
       patient_name: patient?.full_name ?? null,
     };
   });
@@ -425,7 +426,28 @@ export async function getAgingSummary(clinicId: string, patientId?: string | nul
   if (patientId) query = query.eq('patient_id', patientId);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  const sourceRows = (data ?? []) as Array<Record<string, unknown>>;
+  const invoiceIds = Array.from(new Set(sourceRows
+    .map((row) => row.invoice_id)
+    .filter((id): id is string => typeof id === 'string')));
+  const currencyByInvoiceId = new Map<string, string>();
+  if (invoiceIds.length > 0) {
+    const { data: invoices, error: invoiceError } = await supabaseAdmin
+      .from('clinic_invoices')
+      .select('id, currency')
+      .eq('clinic_id', clinicId)
+      .in('id', invoiceIds);
+    if (invoiceError) throw new Error(invoiceError.message);
+    for (const invoice of invoices ?? []) {
+      currencyByInvoiceId.set(invoice.id, invoice.currency ?? 'ILS');
+    }
+  }
+  const rows: Array<Record<string, unknown>> = sourceRows.map((row) => ({
+    ...row,
+    currency: typeof row.invoice_id === 'string'
+      ? currencyByInvoiceId.get(row.invoice_id) ?? 'ILS'
+      : 'ILS',
+  }));
   const buckets = AGING_BUCKET_ORDER.map((bucket) => ({
     bucket,
     invoices: rows.filter((r) => r.bucket === bucket).length,

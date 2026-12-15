@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Clock3, MoreVertical } from 'lucide-react';
 import { useSupabaseConfig } from '@/lib/useSupabaseConfig';
 import { useClinicContext } from '@/lib/useClinicContext';
-import { formatMoney } from '@/lib/clinic/formatting';
+import { currencyLabel, formatMoney } from '@/lib/clinic/formatting';
 import EmptyState from '@/components/dashboard/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
 
@@ -123,11 +123,11 @@ function providerTypeLabel(providerType: string): string {
   return 'مقدم خدمة';
 }
 
-function servicePriceLabel(service: Service): string {
+function servicePriceLabel(service: Service, currency: string): string {
   if (service.pricing_type === 'range' && service.price_min != null && service.price_max != null) {
-    return `${formatMoney(service.price_min, 'ILS')} - ${formatMoney(service.price_max, 'ILS')}`;
+    return `${formatMoney(service.price_min, currency)} - ${formatMoney(service.price_max, currency)}`;
   }
-  if (service.price != null) return formatMoney(service.price, 'ILS');
+  if (service.price != null) return formatMoney(service.price, currency);
   if (service.pricing_type === 'case_by_case') return 'يحدد حسب الحالة';
   if (service.pricing_type === 'estimate') return 'سعر تقديري';
   return 'السعر غير محدد';
@@ -146,6 +146,7 @@ export default function ProviderServiceManager({ mode }: { mode: Mode }) {
     error: clinicError,
   } = useClinicContext();
   const [items, setItems] = useState<Array<Provider | Service>>([]);
+  const [currency, setCurrency] = useState('ILS');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -164,8 +165,9 @@ export default function ProviderServiceManager({ mode }: { mode: Mode }) {
       const headers = await authHeaders();
       const res = await fetch(`${endpoint}?clinic_id=${encodeURIComponent(clinicId)}`, { headers });
       if (!res.ok) throw new Error('تعذر تحميل البيانات. حاول مرة أخرى.');
-      const body = await res.json() as { data?: Array<Provider | Service> };
+      const body = await res.json() as { data?: Array<Provider | Service>; currency?: string };
       setItems(body.data ?? []);
+      if (mode === 'services' && body.currency) setCurrency(body.currency.toUpperCase());
     } catch {
       setError('تعذر تحميل البيانات. حاول مرة أخرى.');
     } finally {
@@ -417,7 +419,7 @@ export default function ProviderServiceManager({ mode }: { mode: Mode }) {
 
                 {form.pricing_type === 'fixed' ? (
                   <div>
-                    <label htmlFor="service-price" className={labelClass}>السعر (شيكل)</label>
+                    <label htmlFor="service-price" className={labelClass}>السعر ({currencyLabel(currency)})</label>
                     <input
                       id="service-price"
                       type="number"
@@ -434,7 +436,7 @@ export default function ProviderServiceManager({ mode }: { mode: Mode }) {
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="service-price-min" className={labelClass}>السعر من (شيكل)</label>
+                      <label htmlFor="service-price-min" className={labelClass}>السعر من ({currencyLabel(currency)})</label>
                       <input
                         id="service-price-min"
                         type="number"
@@ -449,7 +451,7 @@ export default function ProviderServiceManager({ mode }: { mode: Mode }) {
                       {fieldErrors.price_min && <p id="service-price-min-error" role="alert" className={fieldErrorClass}>{fieldErrors.price_min}</p>}
                     </div>
                     <div>
-                      <label htmlFor="service-price-max" className={labelClass}>السعر إلى (شيكل)</label>
+                      <label htmlFor="service-price-max" className={labelClass}>السعر إلى ({currencyLabel(currency)})</label>
                       <input
                         id="service-price-max"
                         type="number"
@@ -503,7 +505,7 @@ export default function ProviderServiceManager({ mode }: { mode: Mode }) {
                           <Clock3 size={15} aria-hidden="true" />
                           {service.duration_minutes != null ? `${service.duration_minutes} دقيقة` : 'المدة غير محددة'}
                         </p>
-                        <p className="text-base font-bold text-white">{servicePriceLabel(service)}</p>
+                        <p className="text-base font-bold text-white">{servicePriceLabel(service, currency)}</p>
                       </div>
                     ) : (
                       <p className="mt-1 text-sm text-slate-300">{provider?.title || providerTypeLabel(provider?.provider_type ?? '')}</p>
