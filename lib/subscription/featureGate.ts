@@ -22,8 +22,8 @@
  *   pro          -> center     (legacy v1)
  *   starter      -> limited    (legacy v1)
  *
- * Unknown / missing plan ids fail CLOSED (limited) except for unknown FEATURE
- * keys, which fail OPEN (a feature we do not gate is never a paywall).
+ * Unknown / missing plan ids and unknown FEATURE keys fail CLOSED. Feature keys
+ * are allowlisted so a misspelled server gate cannot silently bypass access.
  */
 import { getPlan, type SubscriptionPlan } from './plans';
 
@@ -36,7 +36,13 @@ export type FeatureKey =
   | 'team'
   | 'before-after'
   | 'badges'
-  | 'analytics';
+  | 'analytics'
+  | 'payroll'
+  | 'financial_intelligence'
+  | 'multi_clinic'
+  | 'unlimited_doctors'
+  | 'marketing_agent'
+  | 'priority_support';
 
 export const FEATURE_KEYS: readonly FeatureKey[] = [
   'invoices',
@@ -48,19 +54,31 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'before-after',
   'badges',
   'analytics',
+  'payroll',
+  'financial_intelligence',
+  'multi_clinic',
+  'unlimited_doctors',
+  'marketing_agent',
+  'priority_support',
 ];
 
 /** Tiers that unlock a feature. `center` is implicitly all-inclusive. */
 const FEATURE_PLANS: Record<FeatureKey, readonly string[]> = {
-  invoices: ['advanced', 'center'],
+  invoices: ['basic', 'advanced', 'center'],
   payments: ['advanced', 'center'],
   expenses: ['advanced', 'center'],
-  reports: ['advanced', 'center'],
-  whatsapp: ['advanced', 'center'],
-  team: ['advanced', 'center'],
+  reports: ['basic', 'advanced', 'center'],
+  whatsapp: ['basic', 'advanced', 'center'],
+  team: ['basic', 'advanced', 'center'],
   'before-after': ['center'],
   badges: ['center'],
   analytics: ['center'],
+  payroll: ['center'],
+  financial_intelligence: ['center'],
+  multi_clinic: ['center'],
+  unlimited_doctors: ['center'],
+  marketing_agent: ['center'],
+  priority_support: ['center'],
 };
 
 export const FEATURE_LABELS_AR: Record<FeatureKey, string> = {
@@ -73,6 +91,12 @@ export const FEATURE_LABELS_AR: Record<FeatureKey, string> = {
   'before-after': 'صور قبل/بعد',
   badges: 'شارات الإنجازات',
   analytics: 'التحليلات المتقدمة',
+  payroll: 'الرواتب',
+  financial_intelligence: 'الذكاء المالي',
+  multi_clinic: 'عيادات متعددة',
+  unlimited_doctors: 'أطباء غير محدودين',
+  marketing_agent: 'وكيل التسويق الذكي',
+  priority_support: 'الدعم المخصص',
 };
 
 export type GatingTier = 'basic' | 'advanced' | 'center' | 'limited';
@@ -108,9 +132,9 @@ export function gatingTier(planId: string | null | undefined): GatingTier {
  * The paywall decision for one plan + feature.
  * `center` (and the legacy `founding` that maps onto it) unlocks everything.
  */
-export function canUseFeature(planId: string | null | undefined, feature: FeatureKey): boolean {
+export function canUseFeature(planId: string | null | undefined, feature: string): boolean {
+  if (!isFeatureKey(feature)) return false;
   const allowed = FEATURE_PLANS[feature];
-  if (!allowed) return true; // ungated feature -> never a paywall
   const tier = gatingTier(planId);
   if (tier === 'center') return true;
   return allowed.includes(tier);
@@ -194,9 +218,9 @@ export function evaluateFeatureGate(
     labelAr: '',
   };
 
-  // Unknown feature keys are NOT a paywall (fail open) — only a bug signal.
+  // Unknown keys fail closed so a misspelled server gate cannot expose a feature.
   if (!isFeatureKey(feature)) {
-    return { ...base, allowed: true, reason: 'unknown_feature' };
+    return { ...base, allowed: false, reason: 'unknown_feature' };
   }
 
   const labelAr = FEATURE_LABELS_AR[feature];

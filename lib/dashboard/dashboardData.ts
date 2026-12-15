@@ -28,7 +28,7 @@ export type DashboardSubscriptionData = {
     trial_end: string | null;
   } | null;
   plan?: { name?: string; id?: string };
-  entitlements?: { planId?: string };
+  entitlements?: { planId?: string; features?: Record<string, boolean> };
 };
 
 type DashboardResource = 'overview' | 'subscription';

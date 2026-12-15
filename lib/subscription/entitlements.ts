@@ -37,6 +37,12 @@
  */
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { isPaidPlanId } from './plans';
+import {
+  applyLimitOverride,
+  getActiveClinicEntitlementOverride,
+  isActiveEntitlementOverride,
+  listClinicEntitlementOverrides,
+} from './entitlementOverrides';
 
 import { logEvent } from '@/lib/server/logging';
 
@@ -50,7 +56,7 @@ export type EntitlementResource =
   | 'knowledge_docs'
   | 'conversations';
 
-const ENTITLEMENT_RESOURCES: readonly EntitlementResource[] = [
+export const ENTITLEMENT_RESOURCES: readonly EntitlementResource[] = [
   'ai_messages',
   'agent_runs',
   'bookings',
@@ -291,7 +297,9 @@ export async function loadSubscriptionRow(clinicId: string): Promise<Subscriptio
 export async function getEffectiveLimit(clinicId: string, resource: EntitlementResource): Promise<SubscriptionState> {
   const row = await loadSubscriptionRow(clinicId);
   const { planId, degraded } = effectivePlanIdFor(row);
-  const { limit } = await getPlanResourceLimit(planId, resource);
+  const { limit: planLimit } = await getPlanResourceLimit(planId, resource);
+  const override = await getActiveClinicEntitlementOverride(clinicId, resource);
+  const limit = applyLimitOverride(planLimit, override);
   return { limit, planId, status: row?.status ?? null, degraded };
 }
 
@@ -388,7 +396,7 @@ export async function getEntitlementState(clinicId: string): Promise<{
   const { planId, degraded } = effectivePlanIdFor(row);
   const periodStart = new Date().toISOString().slice(0, 7) + '-01';
 
-  const [planLimits, usedByResource] = await Promise.all([
+  const [planLimits, usedByResource, overrides] = await Promise.all([
     getPlanResourceLimits(planId),
     (async () => {
       let usage: Partial<Record<EntitlementResource, number>> = {};
@@ -412,14 +420,21 @@ export async function getEntitlementState(clinicId: string): Promise<{
       }
       return usage;
     })(),
+    listClinicEntitlementOverrides(clinicId),
   ]);
+  const activeOverrides = new Map(
+    overrides
+      .filter((override) => isActiveEntitlementOverride(override))
+      .map((override) => [override.entitlement_key, override])
+  );
 
   const resources = {} as Record<
     EntitlementResource,
     { limit: number | null; used: number | null; fromCatalog: boolean }
   >;
   for (const resource of ENTITLEMENT_RESOURCES) {
-    const { limit, fromCatalog } = planLimits[resource];
+    const { limit: planLimit, fromCatalog } = planLimits[resource];
+    const limit = applyLimitOverride(planLimit, activeOverrides.get(resource) ?? null);
     resources[resource] = { limit, used: usedByResource[resource] ?? null, fromCatalog };
   }
 
