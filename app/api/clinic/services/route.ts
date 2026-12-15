@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorizeClinicRequest, roleDenied, ADMIN_ROLES } from '@/lib/services/clinicAuthorization';
 import { createCatalogService, listCatalogServices } from '@/lib/services/clinicServiceCatalog';
+import { loadClinicLocalization } from '@/lib/clinic/localization';
 import { logEvent } from '@/lib/server/logging';
 
 const PRICING_TYPES = ['unspecified', 'fixed', 'estimate', 'range', 'case_by_case'] as const;
@@ -61,8 +62,11 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
-    const data = await listCatalogServices(clinicId);
-    return NextResponse.json({ data });
+    const [data, localization] = await Promise.all([
+      listCatalogServices(clinicId),
+      loadClinicLocalization(clinicId),
+    ]);
+    return NextResponse.json({ data, currency: localization.currency.toUpperCase() });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     logEvent('clinic_services_get_error', { error: message }, 'error');

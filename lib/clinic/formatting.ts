@@ -20,7 +20,7 @@ export function currencyLabel(currency: string, locale: DisplayLocale = 'ar'): s
   const labels: Record<string, Record<DisplayLocale, string>> = {
     ILS: { ar: 'شيكل', en: 'ILS' },
     JOD: { ar: 'دينار أردني', en: 'JOD' },
-    SAR: { ar: 'ريال سعودي', en: 'SAR' },
+    SAR: { ar: 'ريال', en: 'SAR' },
     KWD: { ar: 'دينار كويتي', en: 'KWD' },
     AED: { ar: 'درهم إماراتي', en: 'AED' },
     USD: { ar: 'دولار', en: 'USD' },

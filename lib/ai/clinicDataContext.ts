@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import { getClinicHours, toClinicWorkingHoursData } from '@/lib/services/clinicHours';
+import { currencyForCountry } from '@/lib/clinic/localization';
 
 /**
  * Clinic Operating Data — the SINGLE source of truth for the AI receptionist
@@ -177,7 +178,7 @@ async function fetchOperatingData(clinicId: string): Promise<ClinicOperatingData
         .maybeSingle(),
       supabaseAdmin
         .from('clinics')
-        .select('settings')
+        .select('country, settings')
         .eq('id', clinicId)
         .is('deleted_at', null)
         .maybeSingle(),
@@ -196,12 +197,19 @@ async function fetchOperatingData(clinicId: string): Promise<ClinicOperatingData
     const legacyCurrency = legacySettings && typeof legacySettings === 'object' && !Array.isArray(legacySettings)
       ? (legacySettings as Record<string, unknown>).currency
       : null;
+    const legacyCountry = legacySettings && typeof legacySettings === 'object' && !Array.isArray(legacySettings)
+      ? (legacySettings as Record<string, unknown>).country
+      : null;
 
     return {
       services,
       providers,
       providerServiceIds,
-      currency: settingsRes.data?.currency || (typeof legacyCurrency === 'string' ? legacyCurrency : null) || 'ils',
+      currency: currencyForCountry(clinicRes.data?.country)
+        ?? currencyForCountry(typeof legacyCountry === 'string' ? legacyCountry : null)
+        ?? settingsRes.data?.currency
+        ?? (typeof legacyCurrency === 'string' ? legacyCurrency : null)
+        ?? 'ILS',
       hasServices: services.length > 0,
       hasProviders: providers.length > 0,
       usable: services.length > 0 || providers.length > 0,

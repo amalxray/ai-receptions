@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useClinicContext } from '@/lib/useClinicContext';
 import { fetchClinicDashboardResource, type DashboardSubscriptionData } from '@/lib/dashboard/dashboardData';
+import { tenantDashboardUrl } from '@/lib/services/dashboardPaths';
 
 const PLAN_NAMES_AR: Record<string, string> = {
   solo_39: 'طبيب',
@@ -11,7 +12,6 @@ const PLAN_NAMES_AR: Record<string, string> = {
   center_119: 'مركز',
 };
 
-const UPGRADE_HREF = `mailto:support@ai-receptions.com?subject=${encodeURIComponent('ترقية الاشتراك')}`;
 const SubscriptionExpiredContext = createContext<boolean | null>(null);
 
 export function useSubscriptionExpired(): boolean | null {
@@ -21,7 +21,7 @@ export function useSubscriptionExpired(): boolean | null {
 export default function SubscriptionBanner({ children }: { children: React.ReactNode }) {
   const locale = useLocale();
   const t = useTranslations('dashboard');
-  const { clinicId, authHeaders, loading } = useClinicContext();
+  const { clinicId, clinicSlug, authHeaders, loading } = useClinicContext();
   const [data, setData] = useState<DashboardSubscriptionData | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -57,6 +57,9 @@ export default function SubscriptionBanner({ children }: { children: React.React
   const status = subscription?.status;
   const trialEnd = subscription?.trial_end ? new Date(subscription.trial_end).getTime() : NaN;
   const expired = status === 'expired' || (status === 'trialing' && Number.isFinite(trialEnd) && trialEnd <= now);
+  const upgradeHref = clinicSlug
+    ? `${tenantDashboardUrl(clinicSlug, 'subscription')}?upgrade=1`
+    : '/dashboard/subscription?upgrade=1';
 
   const planName = locale === 'en'
     ? ({ solo_39: t('subscription.doctor'), clinic_69: t('subscription.clinic'), center_119: t('subscription.center') }[data?.plan?.id ?? ''] ?? data?.plan?.name ?? t('subscription.currentPlan'))
@@ -69,7 +72,7 @@ export default function SubscriptionBanner({ children }: { children: React.React
           {expired ? (
             <div role="status" className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-red-900 sm:flex-row sm:items-center sm:justify-between">
               <p className="font-bold">⚠️ {t('subscription.expiredTrial')}</p>
-              <a href={UPGRADE_HREF} className="inline-flex w-fit items-center justify-center rounded-full bg-red-700 px-5 py-2 text-sm font-bold text-white transition hover:bg-red-800">
+              <a href={upgradeHref} className="inline-flex w-fit items-center justify-center rounded-full bg-red-700 px-5 py-2 text-sm font-bold text-white transition hover:bg-red-800">
                 {t('subscription.upgrade')}
               </a>
             </div>
@@ -78,7 +81,7 @@ export default function SubscriptionBanner({ children }: { children: React.React
               <p className="font-bold">
                 🎁 {t('subscription.trialEndsIn', { days: Number.isFinite(trialEnd) ? Math.max(0, Math.ceil((trialEnd - now) / 86_400_000)) : '—' })}
               </p>
-              <a href={UPGRADE_HREF} className="inline-flex w-fit items-center justify-center rounded-full bg-emerald-700 px-5 py-2 text-sm font-bold text-white transition hover:bg-emerald-800">
+              <a href={upgradeHref} className="inline-flex w-fit items-center justify-center rounded-full bg-emerald-700 px-5 py-2 text-sm font-bold text-white transition hover:bg-emerald-800">
                 {t('subscription.upgrade')}
               </a>
             </div>

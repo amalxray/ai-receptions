@@ -150,5 +150,28 @@ describe('accounting Phase B — read queries', () => {
     expect(mockAdmin.supabaseAdmin.from).toHaveBeenCalledWith('receivable_aging');
     expect(chain.eq).toHaveBeenCalledWith('clinic_id', CLINIC_A);
   });
+
+  it('attaches each invoice snapshot currency to its aging row', async () => {
+    const invoiceId = 'invoice-sa';
+    const makeQuery = (result: { data: unknown[]; error: null }) => {
+      const query: any = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        then(resolve: (value: typeof result) => void) {
+          resolve(result);
+        },
+      };
+      return query;
+    };
+    mockAdmin.supabaseAdmin.from
+      .mockReturnValueOnce(makeQuery({ data: [{
+        invoice_id: invoiceId, balance_amount: 70, age_days: 10, bucket: '1-30',
+      }], error: null }))
+      .mockReturnValueOnce(makeQuery({ data: [{ id: invoiceId, currency: 'SAR' }], error: null }));
+
+    const summary = await getAgingSummary(CLINIC_A);
+    expect(summary.rows[0]).toMatchObject({ invoice_id: invoiceId, currency: 'SAR' });
+  });
 });
 });

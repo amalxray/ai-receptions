@@ -6,6 +6,7 @@ import DashboardSection from '@/components/dashboard/DashboardSection';
 import EmptyState from '@/components/dashboard/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
 import { useClinicContext } from '@/lib/useClinicContext';
+import { formatMoney as formatClinicMoney } from '@/lib/clinic/formatting';
 
 type InvoiceRow = {
   id: string;
@@ -13,6 +14,7 @@ type InvoiceRow = {
   patient_name: string | null;
   invoice_number: string;
   total: number;
+  currency?: string | null;
   status: 'paid' | 'issued' | 'partially_paid' | 'voided' | string;
   issued_at: string;
 };
@@ -23,6 +25,7 @@ type PaymentRow = {
   patient_name: string | null;
   invoice_number: string | null;
   amount: number;
+  currency?: string | null;
   method: string;
   created_at: string;
   status: 'recorded' | 'voided' | string;
@@ -37,8 +40,7 @@ type VoidTarget = {
   activePaymentIds: string[];
 };
 
-const formatMoney = (amount: number) =>
-  new Intl.NumberFormat('ar-IL', { style: 'currency', currency: 'ILS', maximumFractionDigits: 2 }).format(amount);
+const formatMoney = (amount: number, currency = 'ILS') => formatClinicMoney(amount, currency, 'ar');
 
 const formatDate = (value: string) => {
   if (!value) return '—';
@@ -316,7 +318,7 @@ export default function RevenuesPage() {
                   <tr key={invoice.id} className="border-t border-slate-800 text-slate-200">
                     <td className="px-4 py-3 font-medium">{invoice.invoice_number}</td>
                     <td className="px-4 py-3">{invoice.patient_name || '—'}</td>
-                    <td className="px-4 py-3">{formatMoney(Number(invoice.total || 0))}</td>
+                    <td className="px-4 py-3">{formatMoney(Number(invoice.total || 0), invoice.currency ?? 'ILS')}</td>
                     <td className="px-4 py-3">
                       <span className={`rounded-full px-2.5 py-1 text-xs ${invoice.status === 'paid' ? 'bg-emerald-400/10 text-emerald-200' : invoice.status === 'voided' ? 'bg-slate-700 text-slate-300' : 'bg-amber-400/10 text-amber-200'}`}>
                         {invoiceStatusLabel(invoice.status)}
@@ -369,7 +371,7 @@ export default function RevenuesPage() {
                   <td className="px-4 py-3 font-medium">{payment.receipt_number || '—'}</td>
                   <td className="px-4 py-3">{payment.patient_name || '—'}</td>
                   <td className="px-4 py-3">{payment.invoice_number || '—'}</td>
-                  <td className="px-4 py-3">{formatMoney(Number(payment.amount || 0))}</td>
+                  <td className="px-4 py-3">{formatMoney(Number(payment.amount || 0), payment.currency ?? 'ILS')}</td>
                   <td className="px-4 py-3">{paymentMethodLabel(payment.method)}</td>
                   <td className="px-4 py-3">{formatDate(payment.created_at)}</td>
                   <td className="px-4 py-3">{payment.status === 'voided' ? 'ملغاة' : 'مسجلة'}</td>

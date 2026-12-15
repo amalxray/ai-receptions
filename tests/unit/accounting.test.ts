@@ -174,13 +174,13 @@ describe('accounting service — tenant-scoped reads', () => {
 
   it('joins patient and invoice labels and caps the payment query results', async () => {
     const paymentQuery = createQuery({ data: [{
-      id: 'payment-1', clinic_invoices: { invoice_number: 'INV-1', patients: { full_name: 'A Patient' } },
+      id: 'payment-1', clinic_invoices: { invoice_number: 'INV-1', currency: 'SAR', patients: { full_name: 'A Patient' } },
     }], error: null });
     mockAdmin.supabaseAdmin.from.mockReturnValue(paymentQuery);
 
     const rows = await listPayments(CLINIC_A, null, 8);
 
-    expect(rows[0]).toMatchObject({ patient_name: 'A Patient', invoice_number: 'INV-1' });
+    expect(rows[0]).toMatchObject({ patient_name: 'A Patient', invoice_number: 'INV-1', currency: 'SAR' });
     expect(paymentQuery.limit).toHaveBeenCalledWith(8);
   });
 

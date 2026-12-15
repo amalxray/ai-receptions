@@ -6,6 +6,7 @@ import DashboardSection from '@/components/dashboard/DashboardSection';
 import EmptyState from '@/components/dashboard/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
 import { useClinicContext } from '@/lib/useClinicContext';
+import { formatMoney as formatClinicMoney } from '@/lib/clinic/formatting';
 
 type AgingRow = {
   patient_id: string;
@@ -14,12 +15,12 @@ type AgingRow = {
   balance_amount: number;
   age_days: number;
   bucket: string;
+  currency?: string | null;
 };
 
 type PatientRow = { id: string; name: string };
 
-const formatMoney = (amount: number) =>
-  new Intl.NumberFormat('ar-IL', { style: 'currency', currency: 'ILS', maximumFractionDigits: 2 }).format(amount);
+const formatMoney = (amount: number, currency = 'ILS') => formatClinicMoney(amount, currency, 'ar');
 
 export default function DebtsPage() {
   const { clinicId, clinicSlug, authHeaders, loading: clinicLoading, error: clinicError } = useClinicContext();
@@ -72,7 +73,14 @@ export default function DebtsPage() {
   }, [authHeaders, clinicId, clinicLoading]);
 
   const patientNames = useMemo(() => new Map(patients.map((patient) => [patient.id, patient.name])), [patients]);
-  const totalOutstanding = agingRows.reduce((sum, row) => sum + Number(row.balance_amount || 0), 0);
+  const totalOutstandingByCurrency = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const row of agingRows) {
+      const currency = row.currency ?? 'ILS';
+      totals.set(currency, (totals.get(currency) ?? 0) + Number(row.balance_amount || 0));
+    }
+    return Array.from(totals);
+  }, [agingRows]);
 
   return (
     <DashboardSection
@@ -90,7 +98,10 @@ export default function DebtsPage() {
       ) : (
         <>
           <p className="mb-4 text-sm text-slate-300">
-            إجمالي المتأخرات: <strong className="text-rose-200">{formatMoney(totalOutstanding)}</strong>
+            إجمالي المتأخرات:{' '}
+            {totalOutstandingByCurrency.map(([currency, total]) => (
+              <strong key={currency} className="ml-2 text-rose-200">{formatMoney(total, currency)}</strong>
+            ))}
           </p>
           <div className="overflow-x-auto rounded-2xl border border-slate-800">
             <table className="w-full min-w-[680px] text-right text-sm">
@@ -115,7 +126,7 @@ export default function DebtsPage() {
                       </Link>
                     </td>
                     <td className="px-4 py-3">{row.invoice_number || row.invoice_id}</td>
-                    <td className="px-4 py-3 font-semibold text-rose-200">{formatMoney(Number(row.balance_amount || 0))}</td>
+                    <td className="px-4 py-3 font-semibold text-rose-200">{formatMoney(Number(row.balance_amount || 0), row.currency ?? 'ILS')}</td>
                     <td className="px-4 py-3">{Number(row.age_days)} يوم</td>
                     <td className="px-4 py-3">الفاتورة تجاوزت تاريخ الاستحقاق وما زال عليها رصيد</td>
                   </tr>
