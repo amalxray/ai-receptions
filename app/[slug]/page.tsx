@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getActivityPublicSpace, type ActivityPublicSpace } from '@/lib/services/activityPublicSpace';
 import { brandMetadataIcons, PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
 import { requestCache } from '@/lib/server/requestCache';
+import { logEvent } from '@/lib/server/logging';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getClinicSubscriptionAccess } from '@/lib/subscription/access';
 import { buildClinicSocialMetadata } from '@/lib/seo/clinicSocialMetadata';
@@ -225,11 +226,20 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
       .select('id, name, price, price_min, price_max, duration_minutes, description')
       .eq('clinic_id', space.clinicId)
       .eq('active', true)
-      .order('sort_order', { ascending: true })
+      .order('name', { ascending: true })
       .limit(6),
     getClinicSubscriptionAccess(space.clinicId),
   ]);
-  const { data: services } = servicesResult;
+  const { data: services, error: servicesError } = servicesResult;
+  if (servicesError) {
+    logEvent('public_clinic_services_load_failed', {
+      clinic_id: space.clinicId,
+      activity_type: space.activityType,
+      table: servicesTable,
+      error: servicesError.message,
+    }, 'error');
+    throw new Error('PUBLIC_CLINIC_SERVICES_LOAD_FAILED');
+  }
   const publicSpace = { ...space, subscriptionExpired: subscriptionAccess.expired };
   const faqItems = buildClinicFaqItems({
     name: displayName,
