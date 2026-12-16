@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock3, ExternalLink, Globe2, MessageSquareText, Star, Stethoscope } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Skeleton from '@/components/ui/Skeleton';
 
 type GeoStatus = {
@@ -55,6 +56,7 @@ function StatusItem({
 }
 
 export default function GEOStatusCard({ clinicId, clinicSlug, authHeaders }: GEOStatusCardProps) {
+  const t = useTranslations('dashboard.geoStatus');
   const [status, setStatus] = useState<GeoStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,11 +69,11 @@ export default function GEOStatusCard({ clinicId, clinicSlug, authHeaders }: GEO
       try {
         const headers = await authHeaders();
         const response = await fetch(`/api/clinic/geo-status?clinic_id=${encodeURIComponent(clinicId)}`, { headers });
+        if (!response.ok) throw new Error(t('loadError'));
         const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body?.error ?? 'تعذر تحميل حالة الحضور الرقمي.');
         if (mounted) setStatus(body.data as GeoStatus);
       } catch (err) {
-        if (mounted) setError(err instanceof Error ? err.message : 'تعذر تحميل حالة الحضور الرقمي.');
+        if (mounted) setError(err instanceof Error ? err.message : t('loadError'));
       } finally {
         if (mounted) setLoading(false);
       }
@@ -79,7 +81,7 @@ export default function GEOStatusCard({ clinicId, clinicSlug, authHeaders }: GEO
 
     if (clinicId) void load();
     return () => { mounted = false; };
-  }, [clinicId, authHeaders]);
+  }, [clinicId, authHeaders, t]);
 
   const publicUrl = clinicSlug ? `https://${clinicSlug}.dentairec.com` : null;
 
@@ -87,8 +89,8 @@ export default function GEOStatusCard({ clinicId, clinicSlug, authHeaders }: GEO
     <section className="rounded-[1.75rem] border border-slate-800 bg-slate-950/70 p-5">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-white">جاهزية الحضور الرقمي</h2>
-          <p className="mt-1 text-sm text-slate-400">تعكس مؤشرات Schema وFAQ والتقييمات البيانات والإعدادات المتوفرة، ولا تضمن ظهورها في محركات البحث.</p>
+          <h2 className="text-base font-semibold text-white">{t('title')}</h2>
+          <p className="mt-1 text-sm text-slate-400">{t('description')}</p>
         </div>
         {publicUrl ? (
           <a
@@ -97,7 +99,7 @@ export default function GEOStatusCard({ clinicId, clinicSlug, authHeaders }: GEO
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-sm font-medium text-cyan-200 transition hover:border-cyan-400/60"
           >
-            تحقق من صفحتك العامة
+            {t('checkPublicPage')}
             <ExternalLink size={15} />
           </a>
         ) : null}
@@ -110,42 +112,42 @@ export default function GEOStatusCard({ clinicId, clinicSlug, authHeaders }: GEO
       ) : error || !status ? (
         <div className="rounded-xl border border-rose-900/60 bg-rose-950/30 p-4 text-sm text-rose-200" role="status">
           <AlertTriangle className="mr-2 inline-block h-4 w-4" />
-          {error ?? 'تعذر التحقق من مؤشرات الحضور الرقمي.'}
+          {error ?? t('verifyError')}
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatusItem
             icon={<Globe2 size={16} className="text-cyan-300" />}
-            label="الرابط العام"
-            value={status.publicPageAvailable ? 'مُعدّ' : 'غير مُعدّ'}
+            label={t('publicLink')}
+            value={status.publicPageAvailable ? t('configured') : t('notConfigured')}
             tone={status.publicPageAvailable ? 'success' : 'pending'}
           />
           <StatusItem
             icon={<Stethoscope size={16} className="text-cyan-300" />}
-            label="Schema الطبي"
-            value={status.schemaType || 'غير مُفعّل'}
+            label={t('medicalSchema')}
+            value={status.schemaType || t('notEnabled')}
             tone={status.schemaType ? 'success' : 'pending'}
-            detail={status.schemaType === 'MedicalBusiness' ? 'يُستخدم نوع Schema المناسب لهذا النشاط.' : undefined}
+            detail={status.schemaType === 'MedicalBusiness' ? t('medicalBusinessDetail') : undefined}
           />
           <StatusItem
             icon={<MessageSquareText size={16} className="text-cyan-300" />}
-            label="FAQPage"
-            value={status.faqCount > 0 ? `${status.faqCount} أسئلة مخصصة` : 'لا توجد أسئلة مخصصة'}
+            label={t('faqPage')}
+            value={status.faqCount > 0 ? t('customQuestions', { count: status.faqCount }) : t('noCustomQuestions')}
             tone={status.faqCount > 0 ? 'success' : 'pending'}
-            detail={status.faqCount === 0 ? 'تُنشئ الصفحة أسئلة عامة تلقائيًا.' : undefined}
+            detail={status.faqCount === 0 ? t('autoGeneratedQuestions') : undefined}
           />
           {status.reviews ? (
             <StatusItem
               icon={<Star size={16} className="text-amber-300" />}
-              label="التقييمات المنشورة"
-              value={status.reviews.total > 0 ? `⭐ ${status.reviews.average.toFixed(1)} (${status.reviews.total})` : 'لا توجد تقييمات منشورة'}
+              label={t('publishedReviews')}
+              value={status.reviews.total > 0 ? `⭐ ${status.reviews.average.toFixed(1)} (${status.reviews.total})` : t('noPublishedReviews')}
               tone={status.reviews.total > 0 ? 'success' : 'pending'}
             />
           ) : (
             <StatusItem
               icon={<Star size={16} className="text-amber-300" />}
-              label="التقييمات المنشورة"
-              value="تعذّر التحقق"
+              label={t('publishedReviews')}
+              value={t('couldNotVerify')}
               tone="warning"
             />
           )}
