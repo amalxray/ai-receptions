@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Music } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useClinicContext } from '@/lib/useClinicContext';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
   getNotificationChimeType,
@@ -28,9 +27,8 @@ const CHIME_OPTIONS: { type: NotificationChimeType; key: string; arLabel: string
 
 export default function DashboardHeader() {
   const locale = useLocale();
-  const { clinicSlug } = useClinicContext();
   const t = useTranslations('dashboard');
-  const englishHala = locale === 'en' && clinicSlug === 'hala-clinic';
+  const isEnglish = locale === 'en';
   const router = useRouter();
   const [email, setEmail] = useState<string>('');
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -103,8 +101,8 @@ export default function DashboardHeader() {
   return (
     <div className="flex flex-col gap-4 rounded-[2rem] border border-slate-800 bg-slate-950/80 p-5 text-right sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <p className="text-sm uppercase tracking-[0.2em] text-cyan-300/80">{englishHala ? t('shell.accountLabel') : 'المستخدم'}</p>
-        <p className="mt-2 text-sm text-slate-300">{email || (englishHala ? t('shell.welcome') : 'مرحباً بك')}</p>
+        <p className="text-sm uppercase tracking-[0.2em] text-cyan-300/80">{isEnglish ? t('shell.accountLabel') : 'المستخدم'}</p>
+        <p className="mt-2 text-sm text-slate-300">{email || (isEnglish ? t('shell.welcome') : 'مرحباً بك')}</p>
       </div>
       <div className="flex items-center gap-3">
         {/* #35 — live in-app clinic notifications (badge + glass dropdown) */}
@@ -114,10 +112,10 @@ export default function DashboardHeader() {
             <button
               type="button"
               onClick={() => setIsSoundMenuOpen((open) => !open)}
-              aria-label={englishHala ? t('shell.notificationSound') : 'اختيار نغمة الإشعارات'}
+              aria-label={isEnglish ? t('shell.notificationSound') : 'اختيار نغمة الإشعارات'}
               aria-haspopup="menu"
               aria-expanded={isSoundMenuOpen}
-              title={englishHala ? t('shell.notificationSound') : 'اختيار نغمة الإشعارات'}
+              title={isEnglish ? t('shell.notificationSound') : 'اختيار نغمة الإشعارات'}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition-all hover:border-slate-700 hover:bg-slate-800/80 hover:text-white focus:outline-none"
             >
               <Music className="h-5 w-5" />
@@ -125,7 +123,7 @@ export default function DashboardHeader() {
             {isSoundMenuOpen && (
               <div
                 role="menu"
-                aria-label={englishHala ? t('shell.notificationSounds') : 'نغمة الإشعارات'}
+                aria-label={isEnglish ? t('shell.notificationSounds') : 'نغمة الإشعارات'}
                 className="absolute left-0 z-50 mt-2 w-44 overflow-hidden rounded-xl border border-slate-800 bg-slate-950/95 p-1.5 text-right shadow-2xl backdrop-blur-xl"
               >
                 {CHIME_OPTIONS.map((option) => (
@@ -141,7 +139,7 @@ export default function DashboardHeader() {
                         : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                     }`}
                   >
-                    <span>{englishHala ? t(`shell.chime.${option.key}`) : option.arLabel}</span>
+                    <span>{isEnglish ? t(`shell.chime.${option.key}`) : option.arLabel}</span>
                     {chimeType === option.type && (
                       <span aria-hidden="true" className="text-xs">✓</span>
                     )}
@@ -159,7 +157,7 @@ export default function DashboardHeader() {
           disabled={isSigningOut}
           className="inline-flex items-center justify-center rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-500/90 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isSigningOut ? (englishHala ? t('shell.signingOut') : 'جاري الخروج...') : (englishHala ? t('shell.signOut') : 'تسجيل الخروج')}
+          {isSigningOut ? (isEnglish ? t('shell.signingOut') : 'جاري الخروج...') : (isEnglish ? t('shell.signOut') : 'تسجيل الخروج')}
         </button>
       </div>
     </div>

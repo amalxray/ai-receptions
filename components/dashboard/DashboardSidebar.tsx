@@ -12,24 +12,24 @@ import DashboardNav from '@/components/dashboard/DashboardNav';
  * getActivityLabels) so centers/labs never see dental-clinic wording.
  */
 export default function DashboardSidebar() {
-  const { clinicName, activityType, clinicSlug, loading } = useClinicContext();
+  const { clinicName, activityType, loading } = useClinicContext();
   const locale = useLocale();
   const t = useTranslations('dashboard');
-  const englishHala = locale === 'en' && clinicSlug === 'hala-clinic';
+  const isEnglish = locale === 'en';
   const labels = getActivityLabels(activityType);
 
   return (
     <div>
       <div>
-        <p className="text-sm uppercase tracking-[0.2em] text-cyan-300/80">{englishHala ? t('shell.dashboardLabel') : 'لوحة التحكم'}</p>
-        <h1 className="mt-2 text-2xl font-semibold text-white">{englishHala ? t('shell.brandTitle') : labels.dashboardTitle}</h1>
-        <p className="mt-1 text-sm leading-6 text-slate-400">{englishHala ? t('shell.brandSubtitle') : `${labels.dashboardSubtitle}.`}</p>
+        <p className="text-sm uppercase tracking-[0.2em] text-cyan-300/80">{isEnglish ? t('shell.dashboardLabel') : 'لوحة التحكم'}</p>
+        <h1 className="mt-2 text-2xl font-semibold text-white">{isEnglish ? t('shell.brandTitle') : labels.dashboardTitle}</h1>
+        <p className="mt-1 text-sm leading-6 text-slate-400">{isEnglish ? t('shell.brandSubtitle') : `${labels.dashboardSubtitle}.`}</p>
       </div>
 
       <div className="mt-5 rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
-        <p className="text-xs text-slate-500">{englishHala ? t('shell.accountLabel') : 'المؤسسة'}</p>
+        <p className="text-xs text-slate-500">{isEnglish ? t('shell.accountLabel') : 'المؤسسة'}</p>
         <p className="mt-1 text-sm font-semibold text-slate-200">
-          {loading ? (englishHala ? t('shell.loadingClinic') : 'جارٍ التحميل…') : clinicName ?? (englishHala ? t('shell.clinicUnknown') : 'غير محددة')}
+          {loading ? (isEnglish ? t('shell.loadingClinic') : 'جارٍ التحميل…') : clinicName ?? (isEnglish ? t('shell.clinicUnknown') : 'غير محددة')}
         </p>
       </div>
 

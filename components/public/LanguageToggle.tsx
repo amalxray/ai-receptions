@@ -3,8 +3,8 @@
 import React from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 
-export function shouldShowLanguageToggle(slug: string): boolean {
-  return slug === 'hala-clinic';
+export function shouldShowLanguageToggle(_slug: string): boolean {
+  return true;
 }
 
 export type LanguageToggleRuntime = {

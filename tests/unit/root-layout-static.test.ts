@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const rootLayout = readFileSync(resolve(__dirname, '../../app/layout.tsx'), 'utf8');
-const staticProvider = readFileSync(
-  resolve(__dirname, '../../components/i18n/StaticArabicProvider.tsx'),
+const localeProvider = readFileSync(
+  resolve(__dirname, '../../components/public/PublicClinicLocaleProvider.tsx'),
   'utf8'
 );
 const dashboardLayout = readFileSync(
@@ -13,15 +13,14 @@ const dashboardLayout = readFileSync(
 );
 
 describe('layout i18n boundaries', () => {
-  it('keeps the root layout static and Arabic-only', () => {
+  it('keeps request-specific i18n out of the root layout and uses the client locale provider', () => {
     expect(rootLayout).not.toMatch(/\bgetLocale\b|\bgetMessages\b/);
     expect(rootLayout).not.toMatch(/\bheaders\s*\(|\bcookies\s*\(/);
-    expect(rootLayout).toContain('StaticArabicProvider');
+    expect(rootLayout).toContain('PublicClinicLocaleProvider');
     expect(rootLayout).toContain('<html lang="ar" dir="rtl"');
-    expect(staticProvider).toContain("'use client';");
-    expect(staticProvider).toContain('NextIntlClientProvider');
-    expect(staticProvider).toContain('locale="ar"');
-    expect(staticProvider).toContain('messages={arMessages}');
+    expect(localeProvider).toContain("'use client';");
+    expect(localeProvider).toContain('NextIntlClientProvider');
+    expect(localeProvider).toContain('NEXT_LOCALE');
   });
 
   it('keeps dynamic i18n in the dashboard layout', () => {

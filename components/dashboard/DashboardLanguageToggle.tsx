@@ -3,8 +3,8 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { useClinicContext } from '@/lib/useClinicContext';
 
-export function shouldShowDashboardLanguageToggle(clinicSlug: string | null | undefined): boolean {
-  return clinicSlug === 'hala-clinic';
+export function shouldShowDashboardLanguageToggle(_clinicSlug: string | null | undefined): boolean {
+  return true;
 }
 
 export function writeDashboardLocaleCookie(
