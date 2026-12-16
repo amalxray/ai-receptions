@@ -45,6 +45,21 @@ const PublicLocationMap = dynamic(() => import('@/components/public/PublicLocati
 const WEEKDAY_NAMES_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const WEEKDAY_NAMES_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+function uniqueLocationParts(...parts: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const part of parts) {
+    const value = part?.trim().replace(/\s+/g, ' ');
+    const normalized = value?.toLocaleLowerCase();
+    if (!value || !normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    result.push(value);
+  }
+
+  return result;
+}
+
 /** Gallery categories (Phase 2) — kept local: the service module imports
  * node crypto + supabase admin and must never reach the client bundle. */
 const GALLERY_CATEGORIES = [
@@ -335,8 +350,7 @@ function ActivitySpaceChromeContent({
     : null;
   const displayName = welcomeClinicName
     ?? displayPublicClinicName(space.name, space.activityType, activityTypeLabel);
-  const locationBits = [space.city, space.area].filter(Boolean) as string[];
-  const hasAddress = Boolean(space.address);
+  const locationParts = uniqueLocationParts(space.city, space.area, space.address);
   const displayHeadline = displayPublicClinicName(headline, space.activityType);
   /** Section visibility toggle (default: visible when unset) — owner-controlled. */
   const on = (key: string) => space.sections?.[key] !== false;
@@ -528,16 +542,17 @@ function ActivitySpaceChromeContent({
               <h1 className={`${headingCls} bg-gradient-to-l from-cyan-700 via-teal-700 to-emerald-700 bg-clip-text text-transparent`}>{displayName}</h1>
             </StaggerReveal>
             <StaggerReveal delay={140}>
-              <p className="mx-auto mb-3 inline-block rounded-full border border-brand-cyan/30 bg-brand-cyan/10 px-4 py-1 text-xs font-semibold uppercase tracking-widest text-brand-cyan">
-                {activityTypeLabel}
-              </p>
+              {space.activityType !== 'clinic' && (
+                <p className="mx-auto mb-3 inline-block rounded-full border border-brand-cyan/30 bg-brand-cyan/10 px-4 py-1 text-xs font-semibold uppercase tracking-widest text-brand-cyan">
+                  {activityTypeLabel}
+                </p>
+              )}
               {space.tagline && <p className="mt-3 text-lg font-medium text-brand-cyan/90">{space.tagline}</p>}
             </StaggerReveal>
             <StaggerReveal delay={200}>
-              {locationBits.length > 0 && (
+              {locationParts.length > 0 && (
                 <p className="mt-3 text-sm font-medium text-slate-500">
-                  📍 {locationBits.join(' — ')}
-                  {hasAddress && <span className="text-slate-400"> · {space.address}</span>}
+                  📍 {locationParts.join(' — ')}
                 </p>
               )}
             </StaggerReveal>
@@ -780,7 +795,7 @@ function ActivitySpaceChromeContent({
         )}
 
         <footer className="mt-6 border-t border-slate-200 py-10 text-center text-xs text-slate-500" style={{ order: space.sectionOrder.length + 1 }}>
-          © AI-Receptions · {t('publicSpace')} {activityTypeLabel} ·{' '}
+          © AI-Receptions · {displayName} ·{' '}
           <a href="/" className="text-brand-cyan/80 hover:text-brand-cyan hover:underline">
             {t('platformName')}
           </a>
@@ -838,10 +853,11 @@ export function ContactBlock({ space }: { space: ActivityPublicSpace }) {
   const displayName = welcomeClinicName
     ?? displayPublicClinicName(space.name, space.activityType, activityTypeLabel);
   const whatsappHref = buildPublicWhatsAppHref(space.socialLinks?.whatsapp);
+  const locationParts = uniqueLocationParts(space.city, space.area, space.address);
   const mapsUrl = clinicMapsUrl({
     name: displayName,
     city: space.city,
-    address: [space.area, space.address].filter(Boolean).join('، '),
+    address: uniqueLocationParts(space.area, space.address).join('، '),
     latitude: space.latitude,
     longitude: space.longitude,
     google_maps_url: space.google_maps_url,
@@ -853,11 +869,11 @@ export function ContactBlock({ space }: { space: ActivityPublicSpace }) {
         <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-cyan-500/15 to-emerald-400/20 text-2xl">📍</span>
         <div>
           <p className="font-bold text-slate-800">{displayName}</p>
-      {[space.city, space.area, space.address].filter(Boolean).length > 0 && (
-        <p className="mt-1 text-sm text-slate-500">
-          {[space.city, space.area, space.address].filter(Boolean).join(' — ')}
-        </p>
-      )}
+          {locationParts.length > 0 && (
+            <p className="mt-1 text-sm text-slate-500">
+              {locationParts.join(' — ')}
+            </p>
+          )}
         </div>
       </div>
       {space.phone && (
