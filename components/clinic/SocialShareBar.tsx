@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { Facebook, Instagram, MessageCircle, Share2, Twitter } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import {
   normalizeSocialShareSettings,
   type SocialShareItem,
@@ -28,12 +29,11 @@ const itemVariants = {
   },
 };
 
-const labels: Record<SocialShareItem, string> = {
+const labels: Record<Exclude<SocialShareItem, 'share'>, string> = {
   facebook: 'فيسبوك',
   x: 'X',
   instagram: 'إنستغرام',
   whatsapp: 'واتساب',
-  share: 'مشاركة',
 };
 
 export default function SocialShareBar({
@@ -43,8 +43,13 @@ export default function SocialShareBar({
   className,
   variant = 'default',
 }: SocialShareBarProps) {
+  const t = useTranslations('publicPage');
   const resolved = normalizeSocialShareSettings(settings);
   const items = resolved.order.filter((item) => resolved.enabled[item]);
+  const itemLabels: Record<SocialShareItem, string> = {
+    ...labels,
+    share: t('share'),
+  };
   if (items.length === 0) return null;
 
   const compact = variant === 'compact';
@@ -84,7 +89,7 @@ export default function SocialShareBar({
         role="tooltip"
         className="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-950/90 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
       >
-        {labels[item]}
+        {itemLabels[item]}
       </span>
     );
 
@@ -106,8 +111,8 @@ export default function SocialShareBar({
           href={instagramHref}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={labels[item]}
-          title={labels[item]}
+          aria-label={itemLabels[item]}
+          title={itemLabels[item]}
           className={buttonClass}
           variants={itemVariants}
           whileHover={{ scale: 1.1 }}
@@ -147,8 +152,8 @@ export default function SocialShareBar({
       <motion.button
         key={item}
         type="button"
-        aria-label={labels[item]}
-        title={labels[item]}
+        aria-label={itemLabels[item]}
+        title={itemLabels[item]}
         className={buttonClass}
         variants={itemVariants}
         whileHover={{ scale: 1.1 }}
@@ -164,7 +169,7 @@ export default function SocialShareBar({
   return (
     <motion.div
       role="group"
-      aria-label={`مشاركة صفحة ${clinicName}`}
+      aria-label={t('shareGroup')}
       className={[
         'mx-auto mt-5 inline-flex items-center justify-center gap-2 rounded-full border border-slate-200/90 bg-white/75 shadow-lg shadow-slate-900/10 backdrop-blur-md',
         compact ? 'p-1.5' : 'p-2',

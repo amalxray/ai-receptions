@@ -47,6 +47,10 @@
     "imaging-requests": "طلبات الأشعة",
     "referring-clinics": "العيادات المحوّلة"
   },
+  "navStats": {
+    "patientsCount": "{count} مريض",
+    "todayAppointments": "{count} اليوم"
+  },
   "geoStatus": {
     "title": "جاهزية الحضور الرقمي",
     "description": "تعكس مؤشرات Schema وFAQ والتقييمات البيانات والإعدادات المتوفرة، ولا تضمن ظهورها في محركات البحث.",

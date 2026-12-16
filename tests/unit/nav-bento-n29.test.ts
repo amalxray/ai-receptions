@@ -6,7 +6,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import ar from '@/messages/ar.json';
+import en from '@/messages/en.json';
 import dashboardAr from '@/messages/dashboard/ar.json';
+import dashboardEn from '@/messages/dashboard/en.json';
 import DashboardNav, { getActivityNavigation } from '@/components/dashboard/DashboardNav';
 import DashboardTopNav from '@/components/dashboard/DashboardTopNav';
 import NavBentoGrid, { type BentoGroup } from '@/components/dashboard/NavBentoGrid';
@@ -45,6 +47,13 @@ const renderInArabicIntl = (element: React.ReactNode) => renderToStaticMarkup(
   createElement(
     NextIntlClientProvider,
     { locale: 'ar', timeZone: 'Asia/Jerusalem', messages: { ...ar, dashboard: { ...ar.dashboard, ...dashboardAr } } },
+    element
+  )
+);
+const renderInEnglishIntl = (element: React.ReactNode) => renderToStaticMarkup(
+  createElement(
+    NextIntlClientProvider,
+    { locale: 'en', timeZone: 'Asia/Jerusalem', messages: { ...en, dashboard: { ...en.dashboard, ...dashboardEn } } },
     element
   )
 );
@@ -306,6 +315,33 @@ describe('N29 — SSR scenarios', () => {
     expect(html).toContain('الوحدة الحالية');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('/dashboard/amal-xray/patients');
+  });
+
+  it('localizes patient and appointment count chips in English', () => {
+    const ops = groupNavLinks(getActivityNavigation('clinic')).find((group) => group.id === 'ops');
+    const group: BentoGroup = {
+      id: 'ops',
+      label: ops?.label ?? '',
+      icon: ops?.icon ?? '',
+      items: (ops?.items ?? []).map((item) => ({
+        module: item.module,
+        label: item.label,
+        href: `/dashboard/amal-xray/${item.module}`,
+        active: false,
+        locked: false,
+      })),
+    };
+    const html = renderInEnglishIntl(
+      createElement(NavBentoGrid, {
+        group,
+        variant: 'panel',
+        stats: { patientsCount: 2, todayAppointments: 1 },
+      })
+    );
+    expect(html).toContain('2 Patients');
+    expect(html).toContain('1 Today');
+    expect(html).not.toContain('2 مريض');
+    expect(html).not.toContain('1 اليوم');
   });
 
   it('(د) a locked module still renders — as a 🔒 upsell card, not a hole', () => {

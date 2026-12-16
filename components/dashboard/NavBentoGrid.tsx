@@ -311,7 +311,13 @@ function SortableButton({
     bar: fallbackTone.bar,
     chip: fallbackTone.chip,
   };
-  const chip = stats ? statForModule(item.module, stats) : null;
+  const chip = stats
+    ? statForModule(item.module, stats, (key, count) => (
+        key === 'patientsCount'
+          ? t('navStats.patientsCount', { count })
+          : t('navStats.todayAppointments', { count })
+      ))
+    : null;
 
   return (
     <motion.div
