@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react';
 import { ScanFace, Radiation, Bone, Stethoscope, Sparkles } from 'lucide-react';
 import BookIn30Button from '@/components/public/BookIn30Button';
+import { formatMoney } from '@/lib/clinic/formatting';
 import { useLocale, useTranslations } from 'next-intl';
 
 interface Service {
@@ -22,6 +23,8 @@ interface Props {
   sectionKey?: string;
   className?: string;
   style?: CSSProperties;
+  /** Worked out server-side from clinics.country via currencyForCountry. */
+  currency?: string;
 }
 
 function iconFor(name: string) {
@@ -32,13 +35,22 @@ function iconFor(name: string) {
   return Sparkles;
 }
 
-function priceDisplay(s: Service, locale: string, onRequest: string): string {
-  if (s.price_min != null && s.price_max != null) return `${s.price_min}-${s.price_max} ₪`;
-  if (s.price != null) return `${s.price} ₪`;
+function priceDisplay(
+  s: Service,
+  locale: string,
+  currency: string | undefined,
+  onRequest: string
+): string {
+  const money = (amount: number) =>
+    formatMoney(amount, currency ?? 'SAR', locale as 'ar' | 'en');
+  if (s.price_min != null && s.price_max != null) {
+    return `${money(s.price_min)} – ${money(s.price_max)}`;
+  }
+  if (s.price != null) return money(s.price);
   return locale === 'en' ? onRequest : 'حسب الطلب';
 }
 
-export default function PublicServicesCard({ clinicId, services, activityType, sectionKey = 'clinic_services', className, style }: Props) {
+export default function PublicServicesCard({ clinicId, services, activityType, sectionKey = 'clinic_services', className, style, currency }: Props) {
   const locale = useLocale();
   const t = useTranslations('publicPage');
   const displayServiceName = (name: string) => {
@@ -86,7 +98,7 @@ export default function PublicServicesCard({ clinicId, services, activityType, s
               <Icon className="mx-auto h-10 w-10 text-cyan-400 mb-3" />
               <h3 className="text-lg font-bold text-white mb-1">{displayServiceName(service.name)}</h3>
               <p className="text-3xl font-black text-cyan-400 mb-1">
-                {priceDisplay(service, locale, t('priceOnRequest'))}
+                {priceDisplay(service, locale, currency, t('priceOnRequest'))}
               </p>
               {duration && (
                 <p className="text-xs text-slate-400">{duration}</p>

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { getActivityPublicSpace, type ActivityPublicSpace } from '@/lib/services/activityPublicSpace';
+import { currencyForCountry } from '@/lib/clinic/localization';
 import { brandMetadataIcons, PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
 import { requestCache } from '@/lib/server/requestCache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -252,12 +253,14 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
       dangerouslySetInnerHTML={{ __html: jsonLd }}
     />
   );
+  const currency = currencyForCountry(space.country);
   const servicesCard = (
     <PublicServicesCard
       sectionKey="clinic_services"
       clinicId={space.clinicId}
       services={services ?? []}
       activityType={space.activityType}
+      currency={currency}
     />
   );
   // PHASE 2 — patient reviews block under the space (all activity types).
