@@ -47,6 +47,10 @@
     "imaging-requests": "Imaging requests",
     "referring-clinics": "Referring clinics"
   },
+  "navStats": {
+    "patientsCount": "{count} Patients",
+    "todayAppointments": "{count} Today"
+  },
   "geoStatus": {
     "title": "Digital Presence Readiness",
     "description": "Schema, FAQ, and review indicators reflect available data and settings; they do not guarantee search engine visibility.",
