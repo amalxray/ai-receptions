@@ -13,10 +13,10 @@ function messageShape(value: unknown): unknown {
 }
 
 describe('dashboard locale tenant gate', () => {
-  it('shows the dashboard language toggle only for Hala', () => {
+  it('shows the dashboard language toggle for every clinic', () => {
     expect(shouldShowDashboardLanguageToggle('hala-clinic')).toBe(true);
-    expect(shouldShowDashboardLanguageToggle('amal-x-ray-center')).toBe(false);
-    expect(shouldShowDashboardLanguageToggle(null)).toBe(false);
+    expect(shouldShowDashboardLanguageToggle('amal-x-ray-center')).toBe(true);
+    expect(shouldShowDashboardLanguageToggle(null)).toBe(true);
   });
 
   it('reads NEXT_LOCALE on Hala dashboard routes', async () => {
@@ -35,7 +35,7 @@ describe('dashboard locale tenant gate', () => {
     expect(cookieRead).toBe(true);
   });
 
-  it('does not read NEXT_LOCALE on an Amal dashboard route', async () => {
+  it('reads NEXT_LOCALE on any clinic dashboard route', async () => {
     let cookieRead = false;
     const locale = await resolveRequestLocale(
       'www.dentairec.com',
@@ -47,8 +47,8 @@ describe('dashboard locale tenant gate', () => {
       'amal-x-ray-center'
     );
 
-    expect(locale).toBe('ar');
-    expect(cookieRead).toBe(false);
+    expect(locale).toBe('en');
+    expect(cookieRead).toBe(true);
   });
 
   it('writes the dashboard locale cookie before reloading', () => {

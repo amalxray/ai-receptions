@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { headers } from 'next/headers';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 import DashboardAuthGuard from '@/components/auth/DashboardAuthGuard';
@@ -24,8 +23,7 @@ import { SupabaseConfigProvider } from '@/lib/useSupabaseConfig';
  */
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const locale = await getLocale();
-  const dashboardClinicSlug = headers().get('x-dashboard-clinic-slug');
-  const englishHala = locale === 'en' && dashboardClinicSlug === 'hala-clinic';
+  const isEnglish = locale === 'en';
   const t = await getTranslations('dashboard');
   const messages = await getMessages();
   return (
@@ -37,9 +35,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
                 {!isSupabaseConfigured && (
                   <div className="mb-4 rounded-[2rem] border border-amber-500/30 bg-amber-500/10 p-4 text-start text-sm text-amber-100 shadow-lg shadow-amber-900/20">
-                    <p className="font-semibold text-amber-200">{englishHala ? t('shell.demoModeTitle') : 'التطبيق يعمل في وضع العرض التجريبي المحلي.'}</p>
+                    <p className="font-semibold text-amber-200">{isEnglish ? t('shell.demoModeTitle') : 'التطبيق يعمل في وضع العرض التجريبي المحلي.'}</p>
                     <p className="mt-1 text-slate-200">
-                      {englishHala ? <>{t('shell.demoModeDetails')} <span className="font-semibold">.env.local</span> {t('shell.demoModeRestart')}</> : <>لتشغيل الإصدار الحقيقي، أضف مفاتيح Supabase في <span className="font-semibold">.env.local</span> ثم أعد تشغيل التطبيق.</>}
+                      {isEnglish ? <>{t('shell.demoModeDetails')} <span className="font-semibold">.env.local</span> {t('shell.demoModeRestart')}</> : <>لتشغيل الإصدار الحقيقي، أضف مفاتيح Supabase في <span className="font-semibold">.env.local</span> ثم أعد تشغيل التطبيق.</>}
                     </p>
                   </div>
                 )}
@@ -52,7 +50,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                 <p
                   className="my-2 text-start font-heading text-xs text-slate-400 opacity-70"
                 >
-                  {englishHala ? t('shell.quote') : '﴿لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ﴾'}
+                  {isEnglish ? t('shell.quote') : '﴿لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ﴾'}
                 </p>
 
                 <section className="space-y-6">{children}</section>

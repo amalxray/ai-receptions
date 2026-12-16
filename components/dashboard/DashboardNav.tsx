@@ -170,7 +170,7 @@ export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' |
         ? [...group.items.filter((item) => item.module !== 'marketing'), marketing]
         : group.items.filter((item) => item.module !== 'marketing'),
     })) : grouped;
-    if (locale !== 'en' || clinicSlug !== 'hala-clinic') return positioned;
+    if (locale !== 'en') return positioned;
     return positioned.map((group) => ({
       ...group,
       label: t(`navGroups.${group.id}`),
@@ -306,7 +306,7 @@ export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' |
               active: item.module === activeModule,
               locked,
               lockTitle: locked
-                ? locale === 'en' && clinicSlug === 'hala-clinic'
+                ? locale === 'en'
                   ? t('shell.lockedModule')
                   : feature ? `متاح في باقة ${getRequiredPlanNameAr(feature)}` : undefined
                 : undefined,

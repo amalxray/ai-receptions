@@ -31,6 +31,7 @@ import {
   AnimatePresence,
   MotionConfig,
   motion,
+  type MotionStyle,
   type Transition,
 } from 'framer-motion';
 
@@ -102,7 +103,7 @@ export function MorphingDialogTrigger({
         }
       }}
       className={className}
-      style={style}
+      style={style as MotionStyle}
     >
       {children}
     </motion.div>
@@ -146,7 +147,7 @@ export function MorphingDialogContent({
       aria-modal="true"
       onClick={(e) => e.stopPropagation()}
       className={className}
-      style={style}
+      style={style as MotionStyle}
     >
       {children}
     </motion.div>
@@ -184,7 +185,7 @@ export function MorphingDialogImage({
       loading={loading}
       onError={onError}
       className={className}
-      style={style}
+      style={style as MotionStyle}
     />
   );
 }

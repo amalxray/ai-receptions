@@ -9,11 +9,11 @@ export function isSupportedLocale(locale: string | undefined): locale is Support
 }
 
 export function isI18nEnabledForHost(hostname: string): boolean {
-  return tenantSlugFromHostname(hostname) === 'hala-clinic';
+  return tenantSlugFromHostname(hostname) !== null;
 }
 
 export function isI18nEnabledForDashboard(slug: string | undefined): boolean {
-  return slug === 'hala-clinic';
+  return Boolean(slug);
 }
 
 export async function resolveRequestLocale(
