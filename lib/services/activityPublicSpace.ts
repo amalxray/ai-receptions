@@ -92,6 +92,7 @@ export type ActivityPublicSpace = {
     id: string;
     media_type: 'image' | 'video';
     public_url: string;
+    cover_url: string | null;
     title: string | null;
     caption: string | null;
     alt_text: string | null;
@@ -241,7 +242,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     domainCatalogPromise,
     supabaseAdmin
       .from('clinic_public_media')
-      .select('id, media_type, public_url, title, caption, alt_text, category')
+      .select('id, media_type, public_url, cover_url, title, caption, alt_text, category')
       .eq('clinic_id', clinic.id)
       .eq('enabled', true)
       .order('display_order', { ascending: true })
@@ -280,6 +281,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     id: m.id,
     media_type: m.media_type as 'image' | 'video',
     public_url: localStorageImageUrl(m.public_url) ?? m.public_url,
+    cover_url: m.cover_url ? localStorageImageUrl(m.cover_url) ?? m.cover_url : null,
     title: m.title ?? null,
     caption: m.caption ?? null,
     alt_text: m.alt_text ?? null,
