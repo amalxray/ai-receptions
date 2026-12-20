@@ -50,7 +50,7 @@ export function resolvePaddlePlanId(input: {
   if (typeof requested === 'string' && ACCEPTED_PLAN_IDS.has(requested as PaddlePlanId)) {
     return requested as PaddlePlanId;
   }
-  return (input.priceId && PRICE_PLAN_MAP[input.priceId])
-    ?? (input.productId && PRODUCT_PLAN_MAP[input.productId])
+  return (input.priceId ? PRICE_PLAN_MAP[input.priceId] : undefined)
+    ?? (input.productId ? PRODUCT_PLAN_MAP[input.productId] : undefined)
     ?? null;
 }
