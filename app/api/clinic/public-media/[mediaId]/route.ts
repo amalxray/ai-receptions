@@ -20,6 +20,7 @@ const patchSchema = z.object({
   category: z.enum(['clinic', 'team', 'equipment', 'cases', 'other']).optional(),
   enabled: z.boolean().optional(),
   display_order: z.number().int().min(0).max(999).optional(),
+  cover_path: z.string().min(1).max(600).optional(),
 });
 
 type Ctx = { params: { mediaId: string } };

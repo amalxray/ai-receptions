@@ -21,6 +21,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useClinicContext } from '@/lib/useClinicContext';
 import { VideoPoster } from '@/components/public/ClickToPlayVideo';
 import { optimizeImageForUpload } from '@/lib/media/optimizeImageForUpload';
+import { extractVideoCover } from '@/lib/media/extractVideoCover';
 
 /**
  * CLINIC PUBLIC MEDIA MANAGER — owner upload/preview/reorder/visibility/delete.
@@ -51,6 +52,7 @@ type MediaItem = {
   id: string;
   media_type: 'image' | 'video';
   public_url: string;
+  cover_url: string | null;
   title: string | null;
   caption: string | null;
   alt_text: string | null;
@@ -183,9 +185,18 @@ export default function PublicMediaManager() {
     try {
       const headers = await authHeaders();
       let uploadedCount = 0;
+      let failedCovers = 0;
       for (let index = 0; index < validFiles.length; index += 1) {
         const file = validFiles[index];
         try {
+          let coverFile: File | null = null;
+          if (file.type.startsWith('video/')) {
+            try {
+              coverFile = await extractVideoCover(file);
+            } catch {
+              failedCovers += 1;
+            }
+          }
           const signedResponse = await fetch('/api/media/presigned', {
             method: 'POST',
             headers: { ...headers, 'Content-Type': 'application/json' },
@@ -209,6 +220,35 @@ export default function PublicMediaManager() {
             setUploadProgress(Math.round(((index + percent / 100) / validFiles.length) * 100));
           });
 
+          let coverPath: string | undefined;
+          if (coverFile) {
+            try {
+              const coverHeaders = await authHeaders();
+              const coverSignedResponse = await fetch('/api/media/presigned', {
+                method: 'POST',
+                headers: { ...coverHeaders, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  clinic_id: clinicId,
+                  filename: coverFile.name,
+                  contentType: coverFile.type,
+                  fileSize: coverFile.size,
+                }),
+              });
+              const coverSignedBody = (await coverSignedResponse.json().catch(() => null)) as {
+                signedUrl?: string;
+                path?: string;
+                error?: string;
+              } | null;
+              if (!coverSignedResponse.ok || !coverSignedBody?.signedUrl || !coverSignedBody.path) {
+                throw new Error(coverSignedBody?.error ?? `تعذر تجهيز رفع صورة الغلاف (${coverSignedResponse.status})`);
+              }
+              await uploadToSignedUrl(coverSignedBody.signedUrl, coverFile, () => undefined);
+              coverPath = coverSignedBody.path;
+            } catch {
+              failedCovers += 1;
+            }
+          }
+
           const saveResponse = await fetch(
             `/api/clinic/public-media?clinic_id=${encodeURIComponent(clinicId)}`,
             {
@@ -221,6 +261,7 @@ export default function PublicMediaManager() {
                 title: title.trim() || null,
                 alt_text: altText.trim() || null,
                 category: uploadCategory,
+                ...(coverPath ? { cover_path: coverPath } : {}),
               }),
             }
           );
@@ -242,12 +283,64 @@ export default function PublicMediaManager() {
         setSuccess(`تم رفع ${uploadedCount} ملف${uploadedCount === 1 ? '' : 'ات'} بنجاح`);
         await load();
       }
-      if (failedFiles.length > 0) setError(`تعذر رفع بعض الملفات: ${failedFiles.join('، ')}`);
+      const uploadErrors = failedFiles.length > 0 ? `تعذر رفع بعض الملفات: ${failedFiles.join('، ')}` : '';
+      const coverErrors = failedCovers > 0
+        ? `تم رفع الفيديو، لكن تعذر إنشاء غلاف لعدد ${failedCovers} فيديو. يمكنك المحاولة من زر «توليد الغلاف» بجانب الفيديو.`
+        : '';
+      if (uploadErrors || coverErrors) setError([uploadErrors, coverErrors].filter(Boolean).join(' '));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر رفع الملف');
     } finally {
       setBusy(false);
       setUploadProgress(null);
+    }
+  };
+
+  const generateCover = async (item: MediaItem) => {
+    if (!clinicId || item.media_type !== 'video') return;
+    setBusy(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const videoResponse = await fetch(item.public_url);
+      if (!videoResponse.ok) throw new Error('تعذر تحميل الفيديو لإنشاء الغلاف.');
+      const coverFile = await extractVideoCover(await videoResponse.blob());
+      const headers = await authHeaders();
+      const signedResponse = await fetch('/api/media/presigned', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clinic_id: clinicId,
+          filename: coverFile.name,
+          contentType: coverFile.type,
+          fileSize: coverFile.size,
+        }),
+      });
+      const signedBody = (await signedResponse.json().catch(() => null)) as {
+        signedUrl?: string;
+        path?: string;
+        error?: string;
+      } | null;
+      if (!signedResponse.ok || !signedBody?.signedUrl || !signedBody.path) {
+        throw new Error(signedBody?.error ?? `تعذر تجهيز رفع الغلاف (${signedResponse.status})`);
+      }
+      await uploadToSignedUrl(signedBody.signedUrl, coverFile, () => undefined);
+      const patchResponse = await fetch(
+        `/api/clinic/public-media/${item.id}?clinic_id=${encodeURIComponent(clinicId)}`,
+        {
+          method: 'PATCH',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cover_path: signedBody.path }),
+        }
+      );
+      const patchBody = (await patchResponse.json().catch(() => null)) as { error?: string } | null;
+      if (!patchResponse.ok) throw new Error(patchBody?.error ?? 'تعذر حفظ الغلاف');
+      setSuccess('تم إنشاء غلاف الفيديو وحفظه');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تعذر إنشاء غلاف الفيديو');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -386,7 +479,7 @@ export default function PublicMediaManager() {
           title="اسحب لإعادة الترتيب"
         >
           {item.media_type === 'video' ? (
-            <VideoPoster title={item.title ?? undefined} className="pointer-events-none h-full w-full" />
+            <VideoPoster title={item.title ?? undefined} poster={item.cover_url} className="pointer-events-none h-full w-full" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={item.public_url} alt={item.alt_text || item.title || 'صورة'} loading="lazy" className="pointer-events-none h-full w-full object-cover" />
@@ -403,6 +496,11 @@ export default function PublicMediaManager() {
           <p className="mt-0.5 text-xs text-slate-400">
             {item.media_type === 'image' ? 'صورة' : 'فيديو'} · الشرائح {index + 1}
           </p>
+          {item.media_type === 'video' && !item.cover_url && (
+            <button type="button" onClick={() => void generateCover(item)} disabled={busy} className="mt-2 rounded-md bg-cyan-50 px-2 py-1 text-xs text-cyan-800 hover:bg-cyan-100 disabled:opacity-50">
+              🎞 توليد الغلاف
+            </button>
+          )}
           <label className="mt-2 block">
             <span className="sr-only">تصنيف</span>
             <select

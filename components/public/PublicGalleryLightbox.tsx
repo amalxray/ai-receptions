@@ -16,12 +16,14 @@ import {
   MorphingDialogContainer,
 } from '@/components/ui/morphing-dialog';
 import ClickToPlayVideo, { VideoPoster } from '@/components/public/ClickToPlayVideo';
+import ShareVideoButton from '@/components/public/ShareVideoButton';
 import { publicGalleryImageSrc, publicGalleryImageSrcSet } from '@/lib/media/publicGalleryImages';
 
 export type LightboxMedia = {
   id: string;
   media_type: 'image' | 'video';
   public_url: string;
+  cover_url?: string | null;
   title: string | null;
   caption?: string | null;
   alt_text: string | null;
@@ -49,7 +51,7 @@ export default function PublicGalleryLightbox({
             className={`group relative flex-none snap-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm aspect-[4/3] ${itemClassName}`}
           >
             {item.media_type === 'video' ? (
-              <VideoPoster title={item.title ?? undefined} className="h-full w-full transition-transform duration-500 group-hover:scale-105" />
+              <VideoPoster title={item.title ?? undefined} poster={item.cover_url} className="h-full w-full transition-transform duration-500 group-hover:scale-105" />
             ) : (
               <MorphingDialogImage
                 src={publicGalleryImageSrc(item.public_url, 400)}
@@ -83,11 +85,15 @@ export default function PublicGalleryLightbox({
             >
               <div className="p-4">
                 {item.media_type === 'video' ? (
-                  <ClickToPlayVideo
-                    src={item.public_url}
-                    title={item.title ?? undefined}
-                    className="mx-auto aspect-video max-h-[80vh] w-full max-w-2xl rounded-lg"
-                  />
+                  <>
+                    <ClickToPlayVideo
+                      src={item.public_url}
+                      title={item.title ?? undefined}
+                      poster={item.cover_url}
+                      className="mx-auto aspect-video max-h-[80vh] w-full max-w-2xl rounded-lg"
+                    />
+                    <ShareVideoButton src={item.public_url} title={item.title} />
+                  </>
                 ) : (
                   <MorphingDialogImage
                     src={item.public_url}
