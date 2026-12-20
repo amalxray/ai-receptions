@@ -30,7 +30,7 @@ type PaddleWindow = Window & {
   Paddle?: {
     Environment: { set: (environment: 'sandbox' | 'production') => void };
     Initialize: (options: { token: string }) => void;
-    Checkout: { open: (options: { items: Array<{ priceId: string; quantity: number }>; customer?: { email: string } }) => void };
+    Checkout: { open: (options: { items: Array<{ priceId: string; quantity: number }>; customData?: { clinicId: string } }) => void };
   };
 };
 
@@ -49,6 +49,7 @@ export default function PricingSection() {
   const [paddleScriptReady, setPaddleScriptReady] = useState(false);
   const [paddleInitialized, setPaddleInitialized] = useState(false);
   const [checkoutTier, setCheckoutTier] = useState<PaddleCheckoutTier | null>(null);
+  const [clinicId, setClinicId] = useState<string | null>(null);
   const reducedMotion = useReducedMotion();
   const tiers = (pricing.tiers as PricingTier[]).map((tier) => {
     const defaults = DEFAULT_TIERS.find((item) => item.id === tier.id);
@@ -64,6 +65,10 @@ export default function PricingSection() {
       features: defaults.features,
     };
   });
+
+  useEffect(() => {
+    setClinicId(new URLSearchParams(window.location.search).get('clinic_id'));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +113,10 @@ export default function PricingSection() {
   }, [paddleInitialized, paddleScriptReady, paddleToken]);
 
   async function openPaddleCheckout(tier: PaddleCheckoutTier) {
+    if (!clinicId) {
+      window.alert('افتح الدفع من رابط العيادة الذي يحتوي على clinic_id.');
+      return;
+    }
     setCheckoutTier(tier);
     try {
       const response = await fetch('/api/paddle/checkout-eligibility', {
@@ -122,7 +131,10 @@ export default function PricingSection() {
 
       const paddle = (window as PaddleWindow).Paddle;
       if (!paddle || !paddleInitialized) throw new Error('Paddle Checkout غير جاهز بعد');
-      paddle.Checkout.open({ items: [{ priceId: payload.priceId, quantity: 1 }] });
+      paddle.Checkout.open({
+        items: [{ priceId: payload.priceId, quantity: 1 }],
+        customData: { clinicId },
+      });
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'تعذر فتح الدفع');
     } finally {

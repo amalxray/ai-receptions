@@ -7,6 +7,7 @@
 
 export const PADDLE_ENV = 'sandbox' as const;
 export const PADDLE_CLIENT_TOKEN = process.env.PADDLE_CLIENT_TOKEN ?? '';
+export const PADDLE_WEBHOOK_SECRET = (process.env.PADDLE_WEBHOOK_SECRET ?? '').trim();
 export const PADDLE_API_BASE_URL = 'https://sandbox-api.paddle.com';
 
 export const PADDLE_PRICES = {
@@ -22,6 +23,12 @@ export const PADDLE_PRICES = {
     regular: 'pri_01ma9kqyzwztqxj9xzz73hb801',
     founding: 'pri_01ma9kqz5bzdnh246akqdzs559',
   },
+} as const;
+
+export const PADDLE_YEARLY_PRICES = {
+  basic_yearly: (process.env.PADDLE_PRICE_BASIC_YEARLY ?? '').trim(),
+  advanced_yearly: (process.env.PADDLE_PRICE_ADVANCED_YEARLY ?? '').trim(),
+  center_yearly: (process.env.PADDLE_PRICE_CENTER_YEARLY ?? '').trim(),
 } as const;
 
 function validatePaddleSandboxConfig() {
