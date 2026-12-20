@@ -12,27 +12,49 @@ function openShareWindow(url: string) {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-async function copyText(value: string) {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(value);
-      return true;
-    }
-  } catch {
-    // Fall through to the legacy clipboard API.
-  }
+function getPageShareUrl(fallbackUrl: string) {
+  if (typeof window === 'undefined') return fallbackUrl;
+  return `${window.location.origin}${window.location.pathname}`;
+}
 
+function copyWithExecCommand(value: string) {
   const textarea = document.createElement('textarea');
   textarea.value = value;
   textarea.setAttribute('readonly', '');
   textarea.style.position = 'fixed';
+  textarea.style.top = '0';
+  textarea.style.left = '0';
   textarea.style.opacity = '0';
   document.body.appendChild(textarea);
+  textarea.focus();
   textarea.select();
   textarea.setSelectionRange(0, textarea.value.length);
-  const copied = document.execCommand('copy');
-  textarea.remove();
-  return copied;
+
+  try {
+    return document.execCommand('copy');
+  } finally {
+    textarea.remove();
+  }
+}
+
+async function copyText(value: string) {
+  if (!value.trim()) return false;
+
+  try {
+    if (navigator.clipboard?.writeText) {
+      await Promise.race([
+        navigator.clipboard.writeText(value),
+        new Promise<never>((_, reject) => {
+          window.setTimeout(() => reject(new Error('Clipboard API timeout')), 1_000);
+        }),
+      ]);
+      return true;
+    }
+  } catch {
+    // Fall through to the synchronous legacy clipboard API.
+  }
+
+  return copyWithExecCommand(value);
 }
 
 export default function ShareVideoButton({ src, title }: ShareVideoButtonProps) {
@@ -66,9 +88,21 @@ export default function ShareVideoButton({ src, title }: ShareVideoButtonProps) 
   const closeMenu = () => setOpen(false);
 
   const handleCopy = async () => {
-    const copied = await copyText(src);
-    showMessage(copied ? 'تم نسخ الرابط' : 'تعذر نسخ الرابط');
-    closeMenu();
+    const url = getPageShareUrl(src).trim();
+    if (!url) {
+      showMessage('تعذر نسخ الرابط: الرابط فارغ');
+      closeMenu();
+      return;
+    }
+
+    try {
+      const copied = await copyText(url);
+      showMessage(copied ? 'تم نسخ الرابط' : 'تعذر نسخ الرابط');
+    } catch {
+      showMessage('تعذر نسخ الرابط');
+    } finally {
+      closeMenu();
+    }
   };
 
   const handleSystemShare = async () => {
@@ -101,8 +135,7 @@ export default function ShareVideoButton({ src, title }: ShareVideoButtonProps) 
     }
   };
 
-  const encodedUrl = encodeURIComponent(src);
-  const encodedWhatsAppText = encodeURIComponent(`شاهد هذا الفيديو: ${src}`);
+  const socialShare = () => getPageShareUrl(src);
 
   return (
     <div className="relative mt-3" dir="rtl" onClick={(event) => event.stopPropagation()}>
@@ -130,7 +163,7 @@ export default function ShareVideoButton({ src, title }: ShareVideoButtonProps) 
             role="menuitem"
             title="مشاركة الفيديو على فيسبوك"
             aria-label="مشاركة الفيديو على فيسبوك"
-            onClick={() => { openShareWindow(`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`); closeMenu(); }}
+            onClick={() => { openShareWindow(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(socialShare())}`); closeMenu(); }}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-blue-50"
           >
             <Facebook className="h-4 w-4 text-blue-600" aria-hidden="true" />
@@ -141,7 +174,7 @@ export default function ShareVideoButton({ src, title }: ShareVideoButtonProps) 
             role="menuitem"
             title="مشاركة الفيديو على واتساب"
             aria-label="مشاركة الفيديو على واتساب"
-            onClick={() => { openShareWindow(`https://wa.me/?text=${encodedWhatsAppText}`); closeMenu(); }}
+            onClick={() => { openShareWindow(`https://wa.me/?text=${encodeURIComponent(`شاهد هذا الفيديو: ${socialShare()}`)}`); closeMenu(); }}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-emerald-50"
           >
             <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -163,7 +196,7 @@ export default function ShareVideoButton({ src, title }: ShareVideoButtonProps) 
             role="menuitem"
             title="مشاركة الفيديو على X"
             aria-label="مشاركة الفيديو على X"
-            onClick={() => { openShareWindow(`https://twitter.com/intent/tweet?url=${encodedUrl}`); closeMenu(); }}
+            onClick={() => { openShareWindow(`https://twitter.com/intent/tweet?url=${encodeURIComponent(socialShare())}`); closeMenu(); }}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
           >
             <Twitter className="h-4 w-4 text-slate-900" aria-hidden="true" />
@@ -174,7 +207,7 @@ export default function ShareVideoButton({ src, title }: ShareVideoButtonProps) 
             role="menuitem"
             title="مشاركة الفيديو على تيليجرام"
             aria-label="مشاركة الفيديو على تيليجرام"
-            onClick={() => { openShareWindow(`https://t.me/share/url?url=${encodedUrl}`); closeMenu(); }}
+            onClick={() => { openShareWindow(`https://t.me/share/url?url=${encodeURIComponent(socialShare())}`); closeMenu(); }}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-sky-50"
           >
             <Send className="h-4 w-4 text-sky-500" aria-hidden="true" />
