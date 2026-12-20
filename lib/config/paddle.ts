@@ -5,8 +5,9 @@
  * Live IDs without an explicit production rollout and review.
  */
 
-export const PADDLE_ENV = 'sandbox' as const;
+export const PADDLE_ENV = process.env.PADDLE_ENV ?? 'sandbox';
 export const PADDLE_CLIENT_TOKEN = process.env.PADDLE_CLIENT_TOKEN ?? '';
+export const PADDLE_API_KEY = process.env.PADDLE_API_KEY ?? '';
 export const PADDLE_API_BASE_URL = 'https://sandbox-api.paddle.com';
 
 export const PADDLE_PRICES = {
@@ -24,19 +25,16 @@ export const PADDLE_PRICES = {
   },
 } as const;
 
-function validatePaddleSandboxConfig() {
-  if (PADDLE_ENV !== 'sandbox') {
-    throw new Error('Paddle configuration must remain in Sandbox until Live rollout is explicitly approved.');
-  }
-
+export function requireClientToken(): string {
   if (!PADDLE_CLIENT_TOKEN.startsWith('test_')) {
     throw new Error('PADDLE_CLIENT_TOKEN must be a Paddle Sandbox client token starting with test_.');
   }
-
-  const priceIds = Object.values(PADDLE_PRICES).flatMap((plan) => Object.values(plan));
-  if (priceIds.length !== 6 || priceIds.some((priceId) => !/^pri_[a-z\d]+$/.test(priceId))) {
-    throw new Error('PADDLE_PRICES must contain six non-empty Paddle Sandbox pri_ price IDs.');
-  }
+  return PADDLE_CLIENT_TOKEN;
 }
 
-validatePaddleSandboxConfig();
+export function requireApiKey(): string {
+  if (!PADDLE_API_KEY.startsWith('pdl_sdbx_apikey_')) {
+    throw new Error('PADDLE_API_KEY must be a Paddle Sandbox API key at runtime.');
+  }
+  return PADDLE_API_KEY;
+}

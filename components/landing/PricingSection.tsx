@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Script from 'next/script';
 import { BlurFade } from '@/components/ui/blur-fade';
 import { Magnetic } from '@/components/ui/magnetic';
 import { ShineBorder } from '@/components/ui/shine-border';
 import { FOUNDING_SLOTS_TOTAL, landingCopy } from '@/lib/landing/landing-copy';
 import { useLandingCopy } from '@/components/landing/LandingContent';
+import { supabase } from '@/lib/supabase';
 
 type TierId = 'basic' | 'advanced' | 'center';
 
@@ -42,6 +44,7 @@ const DEFAULT_TIERS = landingCopy.pricing.tiers as PricingTier[];
  * registration flow remains the authority for eligibility and account state.
  */
 export default function PricingSection() {
+  const router = useRouter();
   const copy = useLandingCopy();
   const pricing = copy.pricing;
   const [remaining, setRemaining] = useState(FOUNDING_SLOTS_TOTAL);
@@ -86,10 +89,10 @@ export default function PricingSection() {
     fetch('/api/paddle/config')
       .then(async (response) => {
         if (!response.ok) throw new Error('Paddle Sandbox configuration unavailable');
-        return response.json() as Promise<{ clientToken?: string; environment?: string }>;
+        return response.json() as Promise<{ clientToken?: string; env?: string }>;
       })
       .then((payload) => {
-        if (!cancelled && payload.environment === 'sandbox' && payload.clientToken?.startsWith('test_')) {
+        if (!cancelled && payload.env === 'sandbox' && payload.clientToken?.startsWith('test_')) {
           setPaddleToken(payload.clientToken);
         }
       })
@@ -110,12 +113,23 @@ export default function PricingSection() {
   async function openPaddleCheckout(tier: PaddleCheckoutTier) {
     setCheckoutTier(tier);
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) {
+        router.push('/register');
+        return;
+      }
+
       const response = await fetch('/api/paddle/checkout-eligibility', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ tier }),
       });
       const payload = await response.json() as { priceId?: string; mode?: 'founding' | 'regular'; error?: string };
+      if (response.status === 401) {
+        router.push('/register');
+        return;
+      }
       if (!response.ok || !payload.priceId?.startsWith('pri_')) {
         throw new Error(payload.error || 'تعذر تجهيز الاشتراك');
       }
