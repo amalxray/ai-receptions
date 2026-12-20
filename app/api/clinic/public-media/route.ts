@@ -24,6 +24,7 @@ const uploadedMediaSchema = z.object({
   caption: z.string().max(500).nullable().optional(),
   alt_text: z.string().max(500).nullable().optional(),
   category: z.string().max(20).optional(),
+  cover_path: z.string().min(1).max(600).optional(),
 });
 
 export async function GET(req: Request) {

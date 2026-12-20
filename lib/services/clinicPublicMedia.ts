@@ -27,6 +27,7 @@ export type PublicMediaItem = {
   id: string;
   media_type: MediaType;
   public_url: string;
+  cover_url: string | null;
   title: string | null;
   caption: string | null;
   alt_text: string | null;
@@ -45,6 +46,7 @@ export type MediaMetaPatch = {
   category?: MediaCategory;
   enabled?: boolean;
   display_order?: number;
+  cover_path?: string;
 };
 
 export const MEDIA_BUCKET = 'clinic-public-media';
@@ -108,6 +110,29 @@ export function buildMediaStoragePath(clinicId: string, ext: string): string {
 export function mediaPublicUrl(path: string): string {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   return `${base}/storage/v1/object/public/${MEDIA_BUCKET}/${path}`;
+}
+
+async function validateCoverPath(
+  clinicId: string,
+  path: string
+): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+  const prefix = `clinic/${clinicId}/public-media/`;
+  const filename = path.startsWith(prefix) ? path.slice(prefix.length) : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.jpg$/i.test(filename)) {
+    return { ok: false, message: 'مسار صورة الغلاف غير صالح لهذه العيادة' };
+  }
+  const { data: objects, error } = await supabaseAdmin.storage
+    .from(MEDIA_BUCKET)
+    .list(prefix.slice(0, -1), { limit: 100, search: filename });
+  if (error) return { ok: false, message: `تعذر التحقق من صورة الغلاف: ${error.message}` };
+  const uploaded = objects?.find((object) => object.name === filename);
+  if (!uploaded) return { ok: false, message: 'صورة الغلاف غير موجودة في التخزين' };
+  const mimeType = String(uploaded.metadata?.mimetype ?? '');
+  const fileSize = Number(uploaded.metadata?.size);
+  if (mimeType !== 'image/jpeg' || !Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MEDIA_IMAGE_MAX_BYTES) {
+    return { ok: false, message: 'ملف الغلاف يجب أن يكون صورة JPEG صالحة ضمن حد الحجم' };
+  }
+  return { ok: true, url: mediaPublicUrl(path) };
 }
 
 export async function countClinicPublicVideos(clinicId: string): Promise<number> {
@@ -197,6 +222,7 @@ export async function createClinicMediaRecordFromUpload(
     caption?: string | null;
     alt_text?: string | null;
     category?: string;
+    cover_path?: string;
   }
 ): Promise<{ ok: true; item: PublicMediaItem } | { ok: false; message: string }> {
   const prefix = `clinic/${clinicId}/public-media/`;
@@ -244,6 +270,16 @@ export async function createClinicMediaRecordFromUpload(
     return { ok: false, message: CLINIC_PUBLIC_VIDEO_LIMIT_MESSAGE };
   }
 
+  let coverUrl: string | null = null;
+  if (input.cover_path) {
+    if (validation.mediaType !== 'video') {
+      return { ok: false, message: 'يمكن ربط صورة غلاف بملفات الفيديو فقط' };
+    }
+    const cover = await validateCoverPath(clinicId, input.cover_path);
+    if ('message' in cover) return { ok: false, message: cover.message };
+    coverUrl = cover.url;
+  }
+
   const category = MEDIA_CATEGORIES.includes(input.category as MediaCategory)
     ? (input.category as MediaCategory)
     : 'other';
@@ -254,6 +290,7 @@ export async function createClinicMediaRecordFromUpload(
       media_type: validation.mediaType,
       storage_path: input.path,
       public_url: mediaPublicUrl(input.path),
+      cover_url: coverUrl,
       title: input.title?.trim() || null,
       caption: input.caption?.trim() || null,
       alt_text: input.alt_text?.trim() || null,
@@ -278,6 +315,22 @@ export async function updateClinicMedia(
   mediaId: string,
   patch: MediaMetaPatch
 ): Promise<{ ok: boolean; message?: string }> {
+  let coverUrl: string | undefined;
+  if (patch.cover_path) {
+    const { data: row, error: readError } = await supabaseAdmin
+      .from('clinic_public_media')
+      .select('media_type')
+      .eq('clinic_id', clinicId)
+      .eq('id', mediaId)
+      .maybeSingle();
+    if (readError) return { ok: false, message: readError.message };
+    if (!row) return { ok: false, message: 'Media not found' };
+    if (row.media_type !== 'video') return { ok: false, message: 'صورة الغلاف متاحة للفيديوهات فقط' };
+    const cover = await validateCoverPath(clinicId, patch.cover_path);
+    if (!cover.ok) return cover;
+    coverUrl = cover.url;
+  }
+
   const { error } = await supabaseAdmin
     .from('clinic_public_media')
     .update({
@@ -291,6 +344,7 @@ export async function updateClinicMedia(
       ...(patch.display_order !== undefined && Number.isInteger(patch.display_order)
         ? { display_order: patch.display_order }
         : {}),
+      ...(coverUrl !== undefined ? { cover_url: coverUrl } : {}),
     })
     .eq('clinic_id', clinicId)
     .eq('id', mediaId);
