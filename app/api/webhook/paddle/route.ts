@@ -49,6 +49,8 @@ function customDataOf(data: Record<string, unknown>) {
 
 function statusOf(eventType: string, data: Record<string, unknown>): DbStatus {
   if (eventType === 'subscription.canceled') return 'canceled';
+  // transaction.completed describes the transaction, not necessarily the
+  // subscription lifecycle. The caller preserves an existing trialing row.
   if (eventType === 'transaction.completed') return 'active';
   const status = stringValue(data.status);
   if (status === 'trialing' || status === 'active' || status === 'past_due' || status === 'canceled' || status === 'unpaid') return status;
@@ -56,11 +58,43 @@ function statusOf(eventType: string, data: Record<string, unknown>): DbStatus {
   return 'active';
 }
 
-function periodOf(data: Record<string, unknown>) {
-  const period = record(data.current_billing_period) ?? record(data.current_period);
+function addDays(value: string, days: number): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return new Date(Date.now() + days * 86400000).toISOString();
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString();
+}
+
+function periodOf(data: Record<string, unknown>, status: DbStatus) {
+  const item = record(Array.isArray(data.items) ? data.items[0] : null);
+  const period = record(data.current_billing_period)
+    ?? record(data.current_period)
+    ?? record(data.billing_period);
+  const startedAt = stringValue(data.started_at)
+    ?? stringValue(data.startedAt)
+    ?? stringValue(data.created_at)
+    ?? stringValue(data.createdAt)
+    ?? new Date().toISOString();
+  const nextBilledAt = stringValue(data.next_billed_at)
+    ?? stringValue(data.nextBilledAt)
+    ?? stringValue(item?.next_billed_at)
+    ?? stringValue(item?.nextBilledAt);
+  const firstBilledAt = stringValue(data.first_billed_at)
+    ?? stringValue(data.firstBilledAt);
+  const trialDates = record(data.trial_dates) ?? record(item?.trial_dates);
+  const trialEnd = stringValue(trialDates?.ends_at) ?? stringValue(trialDates?.endsAt);
+  const start = stringValue(period?.starts_at)
+    ?? stringValue(period?.startsAt)
+    ?? startedAt;
+  const end = stringValue(period?.ends_at)
+    ?? stringValue(period?.endsAt)
+    ?? (status === 'trialing' ? nextBilledAt : null)
+    ?? firstBilledAt
+    ?? addDays(start, 30);
   return {
-    start: stringValue(period?.starts_at) ?? stringValue(period?.startsAt),
-    end: stringValue(period?.ends_at) ?? stringValue(period?.endsAt),
+    start,
+    end,
+    trialEnd: status === 'trialing' ? trialEnd ?? nextBilledAt ?? end : null,
   };
 }
 
@@ -90,10 +124,15 @@ async function syncSubscription(eventType: string, data: Record<string, unknown>
     return;
   }
 
-  const status = statusOf(eventType, data);
-  const period = periodOf(data);
   const existing = await supabaseAdmin.from('subscriptions').select('id').eq('clinic_id', clinicId).is('deleted_at', null).maybeSingle();
   if (existing.error) throw existing.error;
+  let status = statusOf(eventType, data);
+  if (eventType === 'transaction.completed' && existing.data) {
+    const current = await supabaseAdmin.from('subscriptions').select('status, trial_end').eq('id', existing.data.id).maybeSingle();
+    if (current.error) throw current.error;
+    if (current.data?.status === 'trialing') status = 'trialing';
+  }
+  const period = periodOf(data, status);
   const payload = {
     clinic_id: clinicId,
     plan_id: planId,
@@ -102,7 +141,7 @@ async function syncSubscription(eventType: string, data: Record<string, unknown>
     billing_customer_id: stringValue(data.customer_id),
     current_period_start: period.start,
     current_period_end: period.end,
-    trial_end: status === 'trialing' ? period.end : null,
+    trial_end: status === 'trialing' ? period.trialEnd : null,
     cancel_at_period_end: eventType === 'subscription.canceled',
     deleted_at: null,
   };
