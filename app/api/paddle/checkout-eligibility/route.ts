@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { PADDLE_PRICES } from '@/lib/config/paddle';
+import { PADDLE_PRICES, requireApiKey, requireClientToken } from '@/lib/config/paddle';
+import { supabase } from '@/lib/supabase';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const requestSchema = z.object({
   tier: z.enum(['basic', 'advanced', 'center']),
-  // Optional for an already-known tenant. New signups do not have a clinic row yet.
-  clinicSlug: z.string().trim().min(1).max(120).optional(),
 });
 
 const protectedClinicSlug = 'amal-x-ray-center';
@@ -15,25 +14,41 @@ const foundingLimit = 19;
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  requireClientToken();
+  requireApiKey();
+
+  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  if (!token) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 });
+
+  const { data: authData, error: authError } = await supabase.auth.getUser(token);
+  if (authError || !authData.user) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 });
+
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: 'INVALID_PADDLE_CHECKOUT_REQUEST' }, { status: 400 });
   }
+  const { tier } = parsed.data;
 
-  const { tier, clinicSlug } = parsed.data;
-  let existingClinic: { id: string; slug: string; is_founding_member: boolean | null } | null = null;
+  const { data: membership, error: membershipError } = await supabaseAdmin
+    .from('clinic_users')
+    .select('clinic_id')
+    .eq('user_id', authData.user.id)
+    .is('deleted_at', null)
+    .limit(1)
+    .maybeSingle();
 
-  if (clinicSlug) {
-    const { data, error } = await supabaseAdmin
-      .from('clinics')
-      .select('id, slug, is_founding_member')
-      .eq('slug', clinicSlug)
-      .is('deleted_at', null)
-      .maybeSingle();
-
-    if (error) return NextResponse.json({ error: 'CLINIC_LOOKUP_FAILED' }, { status: 503 });
-    existingClinic = data;
+  if (membershipError || !membership) {
+    return NextResponse.json({ error: 'CLINIC_MEMBERSHIP_REQUIRED' }, { status: 403 });
   }
+
+  const { data: existingClinic, error: clinicError } = await supabaseAdmin
+    .from('clinics')
+    .select('id, slug, is_founding_member')
+    .eq('id', membership.clinic_id)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (clinicError || !existingClinic) return NextResponse.json({ error: 'CLINIC_LOOKUP_FAILED' }, { status: 503 });
 
   if (existingClinic?.slug === protectedClinicSlug || existingClinic?.is_founding_member === true) {
     return NextResponse.json({ priceId: PADDLE_PRICES[tier].regular, mode: 'regular' });
