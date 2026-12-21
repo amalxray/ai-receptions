@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
 import { getSearchConsoleSummary } from '@/lib/services/googleSearchConsole';
+import { logEvent } from '@/lib/server/logging';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,8 +37,47 @@ export async function GET(req: Request) {
     if (message === 'INVALID_DATE_RANGE' || message === 'DATE_RANGE_TOO_LARGE') {
       return NextResponse.json({ error: message }, { status: 400 });
     }
+
+    if (message === 'SEARCH_CONSOLE_OAUTH_NOT_CONNECTED') {
+      logEvent('search_console_read_failed', { reason: 'oauth_not_connected' }, 'warn');
+      return NextResponse.json({
+        error: 'SEARCH_CONSOLE_OAUTH_NOT_CONNECTED',
+        message: 'لم يتم تفويض حساب Google لقراءة Search Console بعد.',
+      }, { status: 409 });
+    }
+
+    if (error instanceof Error && error.name === 'SearchConsoleReadError') {
+      const details = error as Error & {
+        status: number | null;
+        reason: string | null;
+      };
+      logEvent('search_console_google_api_failed', {
+        http_status: details.status,
+        google_reason: details.reason,
+        property: 'https://www.dentairec.com/',
+      }, 'error');
+
+      if (details.status === 403) {
+        return NextResponse.json({
+          error: 'SEARCH_CONSOLE_PERMISSION_DENIED',
+          message: 'الحساب المفوض ليس له صلاحية قراءة على خاصية Dentairec في Search Console.',
+        }, { status: 502 });
+      }
+      if (details.status === 401) {
+        return NextResponse.json({
+          error: 'SEARCH_CONSOLE_AUTH_EXPIRED',
+          message: 'انتهت صلاحية تفويض Google؛ يلزم إعادة التفويض للحساب المالك.',
+        }, { status: 502 });
+      }
+      return NextResponse.json({
+        error: 'SEARCH_CONSOLE_GOOGLE_API_ERROR',
+        message: 'تعذر استدعاء Google Search Console حالياً؛ راجع السجل التقني للإكمال.',
+      }, { status: 502 });
+    }
+
+    logEvent('search_console_read_failed', { reason: message }, 'error');
     return NextResponse.json(
-      { error: 'SEARCH_CONSOLE_READ_FAILED', message },
+      { error: 'SEARCH_CONSOLE_READ_FAILED', message: 'تعذر قراءة بيانات Search Console حالياً.' },
       { status: 502 },
     );
   }

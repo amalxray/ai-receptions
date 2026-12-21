@@ -93,4 +93,38 @@ describe('Search Console read service', () => {
     expect(result.daily).toEqual([]);
     expect(result.totals.clicks).toBe(0);
   });
+
+  it('maps Google API permission errors for route diagnostics', async () => {
+    mocks.query
+      .mockReset()
+      .mockRejectedValue({
+        status: 403,
+        response: {
+          status: 403,
+          data: {
+            error: {
+              code: 403,
+              status: 'PERMISSION_DENIED',
+              details: [{ reason: 'PERMISSION_DENIED' }],
+            },
+          },
+        },
+      });
+
+    await expect(
+      getSearchConsoleSummary('2026-12-15', '2026-12-21'),
+    ).rejects.toMatchObject({
+      name: 'SearchConsoleReadError',
+      code: 'SEARCH_CONSOLE_GOOGLE_API_ERROR',
+      status: 403,
+      reason: 'PERMISSION_DENIED',
+    });
+  });
+
+  it('distinguishes missing OAuth credentials', async () => {
+    mocks.getOAuthClient.mockResolvedValueOnce(null);
+    await expect(
+      getSearchConsoleSummary('2026-12-15', '2026-12-21'),
+    ).rejects.toThrow('SEARCH_CONSOLE_OAUTH_NOT_CONNECTED');
+  });
 });
