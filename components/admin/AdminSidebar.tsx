@@ -60,6 +60,7 @@ const NAV: NavGroup[] = [
     title: 'نمو المنصة',
     items: [
       { href: '/admin/analytics', label: '📊 التحليلات', icon: BarChart3 },
+      { href: '/admin/seo', label: 'بحث Google', icon: Globe },
       { href: '/admin/marketing', label: '📣 تسويق المنصة', icon: Megaphone },
       { href: '/admin/prospects', label: 'العيادات المحتملة', icon: Target },
     ],
