@@ -5,6 +5,7 @@ import {
   getMissingSearchConsoleOAuthSettings,
   isSearchConsoleOAuthConfigured,
 } from '@/lib/services/googleSearchConsoleOAuth';
+import { logEvent } from '@/lib/server/logging';
 
 export async function GET(req: Request) {
   const gate = await requirePlatformAdmin(req);
@@ -15,6 +16,16 @@ export async function GET(req: Request) {
       missing_settings: getMissingSearchConsoleOAuthSettings(),
     });
   }
-  const status = await getSearchConsoleOAuthStatus();
-  return NextResponse.json({ configured: true, ...status });
+  try {
+    const status = await getSearchConsoleOAuthStatus();
+    return NextResponse.json({ configured: true, ...status });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    logEvent('search_console_oauth_status_failed', { reason: message }, 'error');
+    return NextResponse.json({
+      configured: false,
+      error: 'SEARCH_CONSOLE_OAUTH_STATUS_FAILED',
+      message: 'تعذر التحقق من حالة تفويض Search Console حالياً.',
+    }, { status: 502 });
+  }
 }

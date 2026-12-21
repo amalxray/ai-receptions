@@ -53,7 +53,9 @@ export default function SeoAdminPage() {
       if (!searchResponse.ok || !ga4Response.ok) {
         setError(searchResponse.ok
           ? ga4Response.body.error ?? 'تعذر تحميل GA4'
-          : searchResponse.body.error ?? 'تعذر تحميل Search Console');
+          : searchResponse.body.message
+            ?? searchResponse.body.error
+            ?? 'تعذر تحميل Search Console');
       }
     }).catch((reason) => {
       if (!cancelled) setError(reason instanceof Error ? reason.message : 'تعذر تحميل بيانات SEO');

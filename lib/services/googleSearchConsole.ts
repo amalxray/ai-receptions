@@ -23,6 +23,58 @@ function numberValue(value: number | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
+export type SearchConsoleReadErrorDetails = {
+  code: string;
+  status: number | null;
+  reason: string | null;
+};
+
+export class SearchConsoleReadError extends Error {
+  readonly status: number | null;
+  readonly reason: string | null;
+  readonly code: string;
+
+  constructor(details: SearchConsoleReadErrorDetails) {
+    super(details.code);
+    this.name = 'SearchConsoleReadError';
+    this.code = details.code;
+    this.status = details.status;
+    this.reason = details.reason;
+  }
+}
+
+function googleReadError(error: unknown): SearchConsoleReadErrorDetails {
+  if (!error || typeof error !== 'object') {
+    return { code: 'SEARCH_CONSOLE_GOOGLE_API_ERROR', status: null, reason: null };
+  }
+  const candidate = error as {
+    code?: number | string;
+    status?: number;
+    response?: {
+      status?: number;
+      data?: {
+        error?: {
+          code?: number;
+          message?: string;
+          status?: string;
+          details?: Array<{ reason?: string }>;
+        };
+      };
+    };
+  };
+  const responseStatus = candidate.response?.status ?? candidate.status
+    ?? (typeof candidate.code === 'number' ? candidate.code : null);
+  const googleError = candidate.response?.data?.error;
+  const reason = googleError?.details?.find((detail) => detail.reason)?.reason
+    ?? googleError?.status
+    ?? null;
+  return {
+    code: 'SEARCH_CONSOLE_GOOGLE_API_ERROR',
+    status: responseStatus,
+    reason,
+  };
+}
+
 export function validateSearchConsoleDateRange(startDate: string, endDate: string): void {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
     throw new Error('INVALID_DATE_RANGE');
@@ -49,35 +101,42 @@ export async function getSearchConsoleSummary(
   if (!auth) throw new Error('SEARCH_CONSOLE_OAUTH_NOT_CONNECTED');
   const webmasters = google.webmasters({ version: 'v3', auth });
 
-  const [queryResponse, pageResponse, dailyResponse] = await Promise.all([
-    webmasters.searchanalytics.query({
-      siteUrl: PROPERTY_URL,
-      requestBody: {
-        startDate,
-        endDate,
-        dimensions: ['query'],
-        rowLimit: limit,
-      },
-    }),
-    webmasters.searchanalytics.query({
-      siteUrl: PROPERTY_URL,
-      requestBody: {
-        startDate,
-        endDate,
-        dimensions: ['page'],
-        rowLimit: limit,
-      },
-    }),
-    webmasters.searchanalytics.query({
-      siteUrl: PROPERTY_URL,
-      requestBody: {
-        startDate,
-        endDate,
-        dimensions: ['date'],
-        rowLimit: 366,
-      },
-    }),
-  ]);
+  let queryResponse;
+  let pageResponse;
+  let dailyResponse;
+  try {
+    [queryResponse, pageResponse, dailyResponse] = await Promise.all([
+      webmasters.searchanalytics.query({
+        siteUrl: PROPERTY_URL,
+        requestBody: {
+          startDate,
+          endDate,
+          dimensions: ['query'],
+          rowLimit: limit,
+        },
+      }),
+      webmasters.searchanalytics.query({
+        siteUrl: PROPERTY_URL,
+        requestBody: {
+          startDate,
+          endDate,
+          dimensions: ['page'],
+          rowLimit: limit,
+        },
+      }),
+      webmasters.searchanalytics.query({
+        siteUrl: PROPERTY_URL,
+        requestBody: {
+          startDate,
+          endDate,
+          dimensions: ['date'],
+          rowLimit: 366,
+        },
+      }),
+    ]);
+  } catch (error) {
+    throw new SearchConsoleReadError(googleReadError(error));
+  }
 
   const queryRows = queryResponse.data.rows ?? [];
   const pageRows = pageResponse.data.rows ?? [];
