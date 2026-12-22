@@ -90,10 +90,28 @@ describe('Growth Intelligence page', () => {
     mocks.from.mockReturnValue(queryBuilder);
 
     const page = await GrowthIntelligencePage({});
-    const text = collectText(page.props.children);
+    const text = collectText(page.props.children).replace(/\s+/g, ' ');
 
     expect(mocks.from).toHaveBeenCalledWith('growth_search_opportunities');
     expect(text).toContain('Growth Intelligence');
+    expect(text).toContain(
+      '\u0630\u0643\u0627\u0621 \u0627\u0644\u0646\u0645\u0648 \u0648\u0627\u0644\u0627\u0643\u062a\u0633\u0627\u0628',
+    );
+    expect(text).toContain(
+      '\u0628\u064a\u0627\u0646\u0627\u062a \u0642\u064f\u064a\u0633\u062a \u0641\u0639\u0644\u064a\u0627\u064b',
+    );
+    expect(text).toContain(
+      '\u0628\u064a\u0627\u0646\u0627\u062a \u0645\u0646 \u0645\u0635\u062f\u0631 \u062e\u0627\u0631\u062c\u064a',
+    );
+    expect(text).toContain(
+      '\u0644\u0645 \u064a\u062a\u0645 \u0627\u0644\u062a\u062d\u0642\u0642 \u0628\u0639\u062f',
+    );
+    expect(text).toContain('\u0641\u0631\u0635 \u0646\u064a\u0629 \u0627\u0644\u0634\u0631\u0627\u0621');
+    expect(text).toContain(
+      '\u0638\u0647\u0648\u0631 \u0627\u0644\u0645\u0646\u0635\u0627\u062a \u0627\u0644\u0630\u0643\u064a\u0629',
+    );
+    expect(text).toContain('\u0645\u0633\u0627\u0631 \u0627\u0644\u062a\u062d\u0648\u064a\u0644');
+    expect(text).toContain('\u0639\u0627\u0644\u064a\u0629 \u00b7 \u0645\u0648\u062b\u0651\u0642');
     expect(text).toContain('buyer-intent-query-1');
     expect(text).toContain('buyer-intent-query-20');
   });
