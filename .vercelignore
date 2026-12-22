@@ -8,6 +8,8 @@ LM_Studio.AppImage
 # silently dropped the patients page, its API routes and the payments panel
 # from deployments (the 404 + missing "إضافة دفعة" root cause).
 /Patients/
+# The Next.js route calls a separate inference service; its model is deployed there.
+/ai-inference/models/best_model_upgraded.onnx
 /.worktrees/
 /artifacts/
 /.next/
