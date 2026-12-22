@@ -55,6 +55,7 @@ describe('Google WIF and GA4', () => {
     expect(mocks.fromJSON).toHaveBeenCalledWith(expect.objectContaining({
       type: 'external_account',
       audience: '//iam.googleapis.com/projects/978109978083/locations/global/workloadIdentityPools/dentairec-vercel/providers/dentairec-production',
+      scopes: ['https://www.googleapis.com/auth/analytics.readonly'],
       service_account_impersonation_url:
         'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/dentairec-analytics@ai-receptions-512806.iam.gserviceaccount.com:generateAccessToken',
     }));
