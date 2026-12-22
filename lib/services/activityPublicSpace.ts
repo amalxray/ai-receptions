@@ -11,7 +11,7 @@ import {
 import { resolveGoogleReviewSettings } from '@/lib/services/googleReviewSettings';
 import { normalizeActivityType, type ActivityType } from '@/lib/services/activityTypes';
 import { clinicSpaceUrl } from '@/lib/vercel/domains';
-import { resolveTenantPublicUrl } from '@/lib/vercel/tenantLinks';
+import { resolveTenantPublicUrl, resolveTenantPublicUrls, tenantSpaceFallbackUrl } from '@/lib/vercel/tenantLinks';
 
 /**
  * Digital Healthcare Space — activity public-space resolver (Phase C/E).
@@ -406,7 +406,8 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
 
 // ---------------------------------------------------------------------------
 // Discovery / SEO — activity-space entries (Phase C generalization).
-// PP-8 foundations preserved: discovery opt-in flag + active subscription.
+// Public visibility is controlled by the owner's explicit discovery opt-in;
+// paid feature eligibility is enforced separately by booking/chat APIs.
 // entity_kind evolves beyond 'doctor' to the three official activity domains.
 // ---------------------------------------------------------------------------
 
@@ -434,7 +435,7 @@ function readDiscoveryFlag(settings: unknown): boolean {
   return s.public_profile?.discovery_enabled === true;
 }
 
-/** Public spaces eligible for Discovery/sitemap (opt-in + active subscription). */
+/** Public spaces eligible for Discovery/sitemap (explicit owner opt-in). */
 export async function getActivitySpaceEntries(
   options: { includeArticles?: boolean } = {},
 ): Promise<ActivitySpaceSeoEntry[]> {
@@ -446,26 +447,7 @@ export async function getActivitySpaceEntries(
   if (error) throw new Error(error.message);
 
   const rows = (data ?? []) as unknown as SpaceRow[];
-  const clinicIds = rows.map((r) => r.id);
-  const subscribed = new Set<string>();
-  if (clinicIds.length > 0) {
-    const { data: subRows, error: subError } = await supabaseAdmin
-      .from('subscriptions')
-      .select('clinic_id, status')
-      .in('clinic_id', clinicIds)
-      .is('deleted_at', null)
-      .order('updated_at', { ascending: false });
-    if (subError) throw new Error(subError.message);
-    const latest = new Map<string, string>();
-    for (const s of (subRows ?? []) as { clinic_id: string; status: string }[]) {
-      if (!latest.has(s.clinic_id)) latest.set(s.clinic_id, s.status);
-    }
-    for (const [cid, status] of Array.from(latest.entries())) {
-      if (status === 'active' || status === 'trialing') subscribed.add(cid);
-    }
-  }
-
-  const eligibleRows = rows.filter((r) => subscribed.has(r.id) && readDiscoveryFlag(r.settings));
+  const eligibleRows = rows.filter((r) => readDiscoveryFlag(r.settings));
   const articlesByClinic = new Map<string, ActivitySpaceSeoEntry['articles']>();
   if (options.includeArticles && eligibleRows.length > 0) {
     const { data: articleRows, error: articlesError } = await supabaseAdmin
@@ -507,9 +489,12 @@ export type EligibleCenter = {
   phone: string | null;
   description: string | null;
   images: string[];
+  pageUrl: string;
 };
 
-type EligibleCenterRow = {
+export type EligibleClinic = Omit<EligibleCenter, 'activityType'> & { activityType: 'clinic' };
+
+type EligibleActivitySpaceRow = {
   id: string;
   name: string;
   slug: string;
@@ -521,72 +506,84 @@ type EligibleCenterRow = {
   settings: unknown;
 };
 
-type PublicCenterMediaRow = {
+type PublicActivitySpaceMediaRow = {
   clinic_id: string;
   media_type: string;
   public_url: string;
 };
 
-/** Centers eligible for the public directory, with only public-profile fields. */
-export async function getEligibleCenters(): Promise<EligibleCenter[]> {
-  const eligibleSlugs = (await getActivitySpaceEntries())
-    .filter((entry) => entry.kind === 'imaging_center' || entry.kind === 'dental_lab')
-    .map((entry) => entry.slug);
-  if (eligibleSlugs.length === 0) return [];
-
+async function getEligibleActivitySpaces<T extends ActivityType>(
+  activityTypes: readonly T[],
+): Promise<Array<Omit<EligibleCenter, 'activityType'> & { activityType: T }>> {
   const { data, error } = await supabaseAdmin
     .from('clinics')
     .select('id, name, slug, activity_type, city, area, address_detail, phone, settings')
-    .in('slug', eligibleSlugs)
-    .is('deleted_at', null);
+    .is('deleted_at', null)
+    .limit(400);
   if (error) throw new Error(error.message);
 
-  const rows = (data ?? []) as unknown as EligibleCenterRow[];
-  const centers = rows.filter(
-    (row): row is EligibleCenterRow & { activity_type: 'imaging_center' | 'dental_lab' } =>
-      row.activity_type === 'imaging_center' || row.activity_type === 'dental_lab'
+  const rows = (data ?? []) as unknown as EligibleActivitySpaceRow[];
+  const spaces = rows.filter(
+    (row): row is EligibleActivitySpaceRow & { activity_type: T } =>
+      activityTypes.includes(normalizeActivityType(row.activity_type) as T) &&
+      readDiscoveryFlag(row.settings)
   );
-  if (centers.length === 0) return [];
+  if (spaces.length === 0) return [];
 
-  const clinicIds = centers.map((center) => center.id);
-  const { data: mediaData, error: mediaError } = await supabaseAdmin
-    .from('clinic_public_media')
-    .select('clinic_id, media_type, public_url')
-    .in('clinic_id', clinicIds)
-    .eq('enabled', true)
-    .eq('media_type', 'image')
-    .order('display_order', { ascending: true })
-    .limit(24 * centers.length);
+  const clinicIds = spaces.map((space) => space.id);
+  const [mediaResult, pageUrls] = await Promise.all([
+    supabaseAdmin
+      .from('clinic_public_media')
+      .select('clinic_id, media_type, public_url')
+      .in('clinic_id', clinicIds)
+      .eq('enabled', true)
+      .eq('media_type', 'image')
+      .order('display_order', { ascending: true })
+      .limit(24 * spaces.length),
+    resolveTenantPublicUrls(spaces.map((space) => space.slug)),
+  ]);
+  const { data: mediaData, error: mediaError } = mediaResult;
   if (mediaError) throw new Error(mediaError.message);
 
   const imagesByClinic = new Map<string, string[]>();
-  for (const media of (mediaData ?? []) as PublicCenterMediaRow[]) {
+  for (const media of (mediaData ?? []) as PublicActivitySpaceMediaRow[]) {
     const images = imagesByClinic.get(media.clinic_id) ?? [];
     const imageUrl = localStorageImageUrl(media.public_url);
     if (imageUrl) images.push(imageUrl);
     imagesByClinic.set(media.clinic_id, images);
   }
 
-  return centers.map((center) => {
-    const settings = (center.settings ?? {}) as {
+  return spaces.map((space) => {
+    const settings = (space.settings ?? {}) as {
       show_phone?: unknown;
       public_profile?: { show_phone?: unknown } | null;
     };
-    const publicProfile = readPublicProfile(center.settings, center.activity_type);
+    const publicProfile = readPublicProfile(space.settings, space.activity_type);
     return {
-      id: center.id,
-      name: center.name,
-      slug: center.slug,
-      activityType: center.activity_type,
-      city: center.city ?? null,
-      area: center.area ?? null,
-      address: center.address_detail ?? null,
+      id: space.id,
+      name: space.name,
+      slug: space.slug,
+      activityType: normalizeActivityType(space.activity_type),
+      city: space.city ?? null,
+      area: space.area ?? null,
+      address: space.address_detail ?? null,
       phone:
         publicProfile.show_phone === true || settings.show_phone === true
-          ? center.phone ?? null
+          ? space.phone ?? null
           : null,
       description: publicProfile.description ?? publicProfile.about ?? null,
-      images: imagesByClinic.get(center.id) ?? [],
-    };
+      images: imagesByClinic.get(space.id) ?? [],
+      pageUrl: pageUrls.get(space.slug) ?? tenantSpaceFallbackUrl(space.slug),
+    } as Omit<EligibleCenter, 'activityType'> & { activityType: T };
   });
+}
+
+/** Centers eligible for the public directory, with only public-profile fields. */
+export async function getEligibleCenters(): Promise<EligibleCenter[]> {
+  return getEligibleActivitySpaces(['imaging_center', 'dental_lab']);
+}
+
+/** Clinics eligible for public discovery, independent of paid feature access. */
+export async function getEligibleClinics(): Promise<EligibleClinic[]> {
+  return getEligibleActivitySpaces(['clinic']);
 }

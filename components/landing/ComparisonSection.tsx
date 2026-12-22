@@ -4,8 +4,8 @@ import { BlurFade } from '@/components/ui/blur-fade';
 import { BorderBeam } from '@/components/ui/border-beam';
 import { motion } from 'framer-motion';
 
-const WITHOUT = ['مكالمات ضايعة بعد الدوام', 'مرضى يبحثون عن عيادة أخرى', 'معلومات ناقصة قبل الموعد', 'تذكير يدوي يُنسى', 'تحليلات شبه معدومة'];
-const WITH = ['رد 24/7 على كل مكالمة ورسالة', 'حجز فوري في جدولك', 'جمع كامل لمعلومات المريض', 'تذكير تلقائي يقلل الغياب', 'تقارير واضحة عن مصدر مرضاك'];
+const WITHOUT = ['تكرار الإجابة عن الأسئلة الشائعة', 'تنسيق طلبات المواعيد يدوياً', 'توزع معلومات العيادة بين قنوات مختلفة', 'إعداد الإشعارات يدوياً لكل قناة', 'صعوبة متابعة حالة الطلبات'];
+const WITH = ['مساعد محادثة يستند إلى معلومات العيادة', 'طلبات مواعيد مرتبطة بالخدمات والجدول', 'معلومات العيادة في صفحة قابلة للمشاركة', 'تذكيرات عبر القنوات التي تهيئها العيادة', 'متابعة المحادثات والحجوزات المتاحة في لوحة التحكم'];
 
 export default function ComparisonSection() {
   return (
@@ -13,7 +13,7 @@ export default function ComparisonSection() {
       <BlurFade inView>
         <div className="mb-16 text-center">
           <span className="mb-4 inline-block rounded-full border border-cyan-200 bg-cyan-50 px-4 py-1 text-sm font-semibold text-cyan-700">🎯 الفرق</span>
-          <h2 className="text-3xl font-black text-slate-950 md:text-5xl">لماذا التحول إلى AI-Receptions؟</h2>
+          <h2 className="text-3xl font-black text-slate-950 md:text-5xl">كيف يساعد Dentairec فريق العيادة؟</h2>
         </div>
       </BlurFade>
 

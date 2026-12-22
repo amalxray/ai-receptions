@@ -22,7 +22,7 @@ const tajawal = Tajawal({
 export const metadata: Metadata = {
   metadataBase: new URL(getAppBaseUrl()),
   title: 'AI-Receptions — موظفة الاستقبال الرقمية لعيادتك',
-  description: 'نظام استقبال ذكي لعيادات الأسنان مع محادثة AI، حجز 24/7، وأمان كامل.',
+  description: 'مساعد محادثة لعيادات الأسنان يجيب عن استفسارات المرضى وفق معلومات العيادة ويوجه طلبات المواعيد بحسب إعداداتها.',
   // Bing Webmaster verification → renders <meta name="msvalidate.01" content="…">
   // PWA - installable app: web manifest, iOS standalone meta and icons.
   manifest: '/manifest.json',
@@ -74,7 +74,7 @@ function OrganizationJsonLd() {
     url: base,
     logo: `${base}/icons/icon-512.png`,
     description:
-      'منصة موظفة استقبال ذكية للعيادات ومراكز التصوير الطبي في فلسطين — حجز مواعيد تلقائي وإدارة مرضى 24/7.',
+      'منصة استقبال رقمي لعيادات الأسنان، تتيح مساعد محادثة يجيب عن استفسارات المرضى وفق معلومات العيادة ويوجه طلبات المواعيد بحسب إعداداتها.',
     areaServed: { '@type': 'AdministrativeArea', name: 'فلسطين' },
     knowsLanguage: ['ar', 'en'],
   };

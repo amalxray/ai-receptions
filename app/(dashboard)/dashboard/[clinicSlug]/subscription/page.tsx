@@ -23,6 +23,7 @@ import {
 import { resolvePendingSelectedPlan } from '@/lib/subscription/pendingPlan';
 import type { EntitlementResource } from '@/lib/subscription/entitlements';
 import { subscriptionCheckoutEndpoint } from '@/lib/analytics/registrationFlow';
+import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
 
 type SubscriptionPublic = {
   plan_id: string;
@@ -165,16 +166,14 @@ export default function SubscriptionPage() {
     void load();
 
     // Webhook race: the user can return from Checkout BEFORE the Stripe webhook
-    // reaches the server. Poll the real API (no cache) until the subscription
-    // becomes active or the poll budget is spent — never a permanent Starter.
+    // reaches the server. Poll the real API until the subscription is active or
+    // the poll budget is spent; payment measurement runs server-side.
     if (q.sessionId) {
       let attempts = 0;
       const timer = window.setInterval(async () => {
         attempts += 1;
         const status = await load();
-        if (status === 'active' || attempts >= 6) {
-          window.clearInterval(timer);
-        }
+        if (status === 'active' || attempts >= 6) window.clearInterval(timer);
       }, 4000);
       return () => window.clearInterval(timer);
     }
@@ -220,6 +219,10 @@ export default function SubscriptionPage() {
       }
       const body = await res.json();
       if (body?.url) {
+        trackMarketingEvent('begin_checkout', {
+          plan_id: planId,
+          payment_gateway: provider,
+        });
         window.location.assign(body.url); // Stripe Checkout; activation is confirmed by the webhook, not the redirect
         return;
       }

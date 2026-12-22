@@ -30,7 +30,7 @@ export async function createLead(lead: Omit<Lead, 'id'>): Promise<Lead> {
 }
 
 /**
- * Create a PUBLIC landing-page lead (e.g. founding-members offer).
+ * Create a PUBLIC website contact lead.
  *
  * SECURITY:
  * - Uses the server-side service-role client (supabaseAdmin) so RLS does not

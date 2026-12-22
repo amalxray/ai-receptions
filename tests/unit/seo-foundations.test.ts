@@ -96,6 +96,9 @@ describe('PP-8C — sitemap.xml (indexable-only surface)', () => {
     const result = await sitemap();
     const urls = result.map((e) => e.url);
     expect(urls).toContain('https://clinics.example.com/');
+    expect(urls).toContain('https://clinics.example.com/solutions');
+    expect(urls).toContain('https://clinics.example.com/solutions/after-hours-reception');
+    expect(urls).toContain('https://clinics.example.com/solutions/dental-appointment-booking');
     expect(urls).not.toContain('https://clinics.example.com/book');
     expect(urls).toContain('https://clinics.example.com/d/dr-indexable');
     // Activity spaces are listed on their canonical tenant SUBDOMAIN (Phase E);
@@ -105,7 +108,7 @@ describe('PP-8C — sitemap.xml (indexable-only surface)', () => {
     expect(urls).not.toContain('https://demo-clinic.dentairec.com/articles/empty-article');
     expect(urls).not.toContain('https://clinics.example.com/demo-clinic');
     // Entity entries are ADDITIVE to the static platform surfaces (/book,
-    // /discover, /ask + subpages, published articles) — the contract is
+    // /discover, /solutions, /ask + subpages, published articles) — the contract is
     // "indexable only", not a frozen entry count.
     expect(urls.length).toBeGreaterThanOrEqual(3);
     // Legacy /c/{slug} compatibility pages are noindex → never listed.

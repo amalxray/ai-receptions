@@ -72,7 +72,7 @@ describe('lead API permission gates', () => {
       name: 'عيادة النور',
       email: 'clinic@example.com',
       phone: '+970590000000',
-      source: 'landing_page_founding_offer',
+      source: 'landing_page_contact',
       status: 'new',
     });
 
@@ -83,7 +83,7 @@ describe('lead API permission gates', () => {
         name: 'عيادة النور',
         email: 'clinic@example.com',
         phone: '+970590000000',
-        source: 'landing_page_founding_offer',
+        source: 'landing_page_contact',
         metadata: {
           market_country: 'PS',
           market_city: 'رام الله',
@@ -102,12 +102,46 @@ describe('lead API permission gates', () => {
       name: 'عيادة النور',
       email: 'clinic@example.com',
       phone: '+970590000000',
-      source: 'landing_page_founding_offer',
+      source: 'landing_page_contact',
       metadata: {
         market_country: 'PS',
         market_city: 'رام الله',
         need: 'ai_reception',
         attribution: { utm_source: 'google', utm_campaign: 'clinic-growth' },
+      },
+    });
+  });
+
+  it('accepts a legacy public-form source and stores it as a generic contact lead', async () => {
+    mockLeads.createPublicLead.mockResolvedValueOnce({
+      id: 'lead-2',
+      name: 'Clinic Owner',
+      email: '',
+      phone: '+970590000001',
+      source: 'landing_page_contact',
+      status: 'new',
+    });
+
+    const response = await POST(new NextRequest('https://app.test/api/leads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Clinic Owner',
+        phone: '+970590000001',
+        source: 'landing_page_founding_offer',
+        metadata: { market_city: '', attribution: {} },
+      }),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(mockLeads.createPublicLead).toHaveBeenCalledWith({
+      name: 'Clinic Owner',
+      email: '',
+      phone: '+970590000001',
+      source: 'landing_page_contact',
+      metadata: {
+        market_city: '',
+        attribution: {},
       },
     });
   });

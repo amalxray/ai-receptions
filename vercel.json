@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/storage-usage-alerts",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/ga4-purchase-outbox",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

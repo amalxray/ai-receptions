@@ -3,6 +3,7 @@ import Link from 'next/link';
 import ShareButtons from '@/components/ask/ShareButtons';
 import ArticleContentProse from '@/components/ask/ArticleContentProse';
 import CommercialArticleCta from '@/components/ask/CommercialArticleCta';
+import PatientArticleCta from '@/components/ask/PatientArticleCta';
 import { notFound } from 'next/navigation';
 import { getPublishedArticle, incrementArticleViews } from '@/lib/services/askContent';
 import { getAppBaseUrl } from '@/lib/communications/links';
@@ -53,8 +54,8 @@ export default async function AskArticlePage({ params }: { params: { slug: strin
             headline: String(article.title),
             description: article.excerpt ?? undefined,
             image: img ?? undefined,
-            author: { '@type': 'Organization', name: 'سنّي' },
-            publisher: { '@type': 'Organization', name: 'سنّي', logo: { '@type': 'ImageObject', url: `${BASE}/icons/icon-192.png` } },
+            author: { '@type': 'Organization', name: 'Dentairec', url: BASE },
+            publisher: { '@type': 'Organization', name: 'Dentairec', url: BASE, logo: { '@type': 'ImageObject', url: `${BASE}/icons/icon-192.png` } },
             datePublished: article.published_at ?? undefined,
             dateModified: article.updated_at ?? article.published_at ?? undefined,
           }),
@@ -106,7 +107,9 @@ export default async function AskArticlePage({ params }: { params: { slug: strin
       <div className="mt-8"><ShareButtons url={`/ask/article/${params.slug}`} title={`${String(article.title)} | سنّي`} /></div>
       {commercialIntent ? (
         <CommercialArticleCta articleSlug={params.slug} />
-      ) : null}
+      ) : (
+        <PatientArticleCta articleSlug={params.slug} />
+      )}
       <p className="mt-6 text-sm"><Link href="/ask" className="text-cyan-400">💬 استشارة ذكية جديدة</Link></p>
     </main>
   );

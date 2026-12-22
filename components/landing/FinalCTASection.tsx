@@ -16,11 +16,11 @@ export default function FinalCTASection() {
       </div>
       <div className="relative z-10 mx-auto max-w-4xl px-4 text-center">
         <BlurFade inView>
-          <h2 className="text-4xl font-black leading-tight text-slate-950 sm:text-5xl lg:text-6xl">✨ جاهز توقف النزيف؟</h2>
+          <h2 className="text-4xl font-black leading-tight text-slate-950 sm:text-5xl lg:text-6xl">✨ جرّب Dentairec مع عيادتك</h2>
         </BlurFade>
         <BlurFade delay={0.2} inView>
-          <p className="mx-auto mt-5 max-w-2xl text-2xl font-bold text-slate-800">ابدأ مجاناً اليوم.</p>
-          <p className="mx-auto mt-2 max-w-2xl text-lg text-slate-600">لا بطاقة. لا التزام. لا مخاطرة.</p>
+          <p className="mx-auto mt-5 max-w-2xl text-2xl font-bold text-slate-800">تجربة مجانية لمدة 30 يوماً ضمن الخطة التجريبية.</p>
+          <p className="mx-auto mt-2 max-w-2xl text-lg text-slate-600">لا تحتاج إلى بطاقة ائتمانية لبدء التسجيل.</p>
         </BlurFade>
         <BlurFade delay={0.4} inView>
           <div className="mt-10 flex flex-wrap justify-center gap-4">
@@ -34,7 +34,7 @@ export default function FinalCTASection() {
         </BlurFade>
         <BlurFade delay={0.6} inView>
           <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-semibold text-slate-600">
-            {['إلغاء في أي وقت', '5 دقائق', 'دعم كامل'].map((item) => <span key={item}><span className="mr-1 text-emerald-600">✓</span>{item}</span>)}
+            {['مساعد محادثة للعيادة', 'طلبات مواعيد وفق الإعدادات', 'تواصل معنا للاستفسار'].map((item) => <span key={item}><span className="mr-1 text-emerald-600">✓</span>{item}</span>)}
           </div>
         </BlurFade>
       </div>

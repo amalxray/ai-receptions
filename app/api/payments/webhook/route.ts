@@ -4,6 +4,12 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import { getStripeConfig, verifyStripeSignature } from '@/lib/payments/stripe';
+import { enqueueVerifiedPurchase } from '@/lib/analytics/verifiedPurchase';
+import { dispatchVerifiedPurchase } from '@/lib/analytics/ga4MeasurementProtocol';
+import {
+  deleteGa4PurchaseContext,
+  getGa4PurchaseClientId,
+} from '@/lib/analytics/ga4PurchaseContext';
 import {
   handleConnectAccountUpdated,
   handlePortalDispute,
@@ -11,6 +17,7 @@ import {
   handlePortalIntentSucceeded,
 } from '@/lib/services/portalPayments';
 import { handlePortalRefundEvent } from '@/lib/services/portalRefunds';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 export const runtime = 'nodejs';
 
@@ -43,6 +50,8 @@ export async function POST(req: Request) {
       await handlePortalRefundEvent(event.data?.object);
     } else if (event.type === 'checkout.session.completed') {
       await handleCheckoutCompleted(event.data?.object);
+    } else if (event.type === 'checkout.session.async_payment_succeeded') {
+      await recordStripePurchaseFromWebhook(event.data?.object);
     } else if (event.type === 'invoice.payment_failed') {
       await handlePaymentFailed(event.data?.object);
     } else if (event.type === 'customer.subscription.deleted') {
@@ -74,7 +83,10 @@ async function handleCheckoutCompleted(checkout: any) {
     .eq('clinic_id', clinicId)
     .is('deleted_at', null)
     .maybeSingle();
-  if (existing?.stripe_checkout_session_id === sessionId && existing?.status === 'active') return;
+  if (existing?.stripe_checkout_session_id === sessionId && existing?.status === 'active') {
+    await recordStripePurchaseFromWebhook(checkout);
+    return;
+  }
 
   const isYearly = checkout?.metadata?.billing_interval === 'year';
   const now = new Date();
@@ -98,11 +110,68 @@ async function handleCheckoutCompleted(checkout: any) {
   };
 
   if (existing) {
-    await supabaseAdmin.from('subscriptions').update(payload).eq('id', existing.id);
+    const { error } = await supabaseAdmin.from('subscriptions').update(payload).eq('id', existing.id);
+    if (error) throw new Error(`STRIPE_SUBSCRIPTION_UPDATE_FAILED: ${error.message}`);
   } else {
-    await supabaseAdmin.from('subscriptions').insert(payload);
+    const { error } = await supabaseAdmin.from('subscriptions').insert(payload);
+    if (error) throw new Error(`STRIPE_SUBSCRIPTION_INSERT_FAILED: ${error.message}`);
   }
   logEvent('stripe_checkout_completed', { clinic_id: clinicId, session_id: sessionId });
+  await recordStripePurchaseFromWebhook(checkout);
+}
+
+async function recordStripePurchaseFromWebhook(checkout: any) {
+  const clinicId: unknown = checkout?.client_reference_id;
+  const sessionId: unknown = checkout?.id;
+  const planId: unknown = checkout?.metadata?.plan_id;
+  const amountMinor: unknown = checkout?.amount_total;
+  const currency: unknown = checkout?.currency;
+
+  if (checkout?.payment_status !== 'paid') return;
+  if (
+    typeof clinicId !== 'string' ||
+    typeof sessionId !== 'string' ||
+    typeof planId !== 'string' ||
+    typeof amountMinor !== 'number' ||
+    !Number.isSafeInteger(amountMinor) ||
+    typeof currency !== 'string'
+  ) {
+    logEvent('stripe_purchase_webhook_missing_payment_details', { session_id: sessionId ?? null }, 'error');
+    return;
+  }
+
+  const { data: subscription, error } = await supabaseAdmin
+    .from('subscriptions')
+    .select('plan_id, status, stripe_checkout_session_id')
+    .eq('clinic_id', clinicId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw new Error(`STRIPE_PURCHASE_SUBSCRIPTION_LOOKUP_FAILED: ${error.message}`);
+  if (
+    subscription?.status !== 'active' ||
+    subscription.stripe_checkout_session_id !== sessionId ||
+    subscription.plan_id !== planId
+  ) {
+    logEvent('stripe_purchase_webhook_subscription_mismatch', { clinic_id: clinicId, session_id: sessionId }, 'error');
+    return;
+  }
+
+  const clientId = await getGa4PurchaseClientId('stripe', sessionId);
+  await enqueueVerifiedPurchase({
+    provider: 'stripe',
+    transactionId: sessionId,
+    clinicId,
+    planId,
+    amountMinor,
+    currency,
+    clientId,
+  });
+  await recordGrowthAcquisitionEvent({
+    type: 'paid_subscription',
+    sourceKey: `paid_subscription:${sessionId}`,
+  });
+  await deleteGa4PurchaseContext('stripe', sessionId);
+  await dispatchVerifiedPurchase('stripe', sessionId);
 }
 
 async function handlePaymentFailed(invoice: any) {

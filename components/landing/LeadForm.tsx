@@ -22,6 +22,7 @@ export default function LeadForm() {
     e.preventDefault();
     setStatus('submitting');
     try {
+      const attribution = captureCurrentMarketingAttribution();
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -32,17 +33,17 @@ export default function LeadForm() {
           country,
           city,
           need,
-          attribution: captureCurrentMarketingAttribution(),
+          attribution,
         })),
       });
       if (res.ok) {
         trackMarketingEvent('contact_request_submitted', {
           country,
           need,
-          lead_source: 'landing_page_founding_offer',
+          lead_source: attribution.source ?? 'landing_page',
         });
         setStatus('success');
-        setMessage('تم استلام مكانك! رح نتواصل معك قريباً.');
+        setMessage('تم استلام طلب التواصل.');
       } else {
         setStatus('error');
         setMessage('حدث خطأ، حاول مرة أخرى.');
@@ -66,10 +67,10 @@ export default function LeadForm() {
           className="rounded-3xl border border-[#E2E8F0] bg-white/90 p-8 shadow-xl shadow-slate-900/5 backdrop-blur-sm"
         >
           <motion.h2 initial={{ opacity: 0, y: reducedMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reducedMotion ? 0 : 0.05 }} className="text-center font-heading text-3xl font-extrabold text-slate-900">
-            احجز مكانك بين أول 100
+            اطلب عرضاً توضيحياً لعيادتك
           </motion.h2>
           <motion.p initial={{ opacity: 0, y: reducedMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reducedMotion ? 0 : 0.1 }} className="mt-3 text-center text-sm text-slate-600">
-            اترك بياناتك ورح نرجع نتواصل معك لعرض توضيحي وثبت سعرك مدى الحياة.
+            أرسل بيانات عيادتك واحتياجك، وسيتواصل معك فريق Dentairec لشرح الحلول المناسبة.
           </motion.p>
 
           <form onSubmit={handleSubmit} className="mt-8 grid gap-4 [&_label]:text-slate-800">
@@ -167,7 +168,7 @@ export default function LeadForm() {
               className="w-full"
               disabled={status === 'submitting' || status === 'success'}
             >
-              {status === 'submitting' ? 'جارٍ الإرسال...' : 'احجز مكانك ←'}
+              {status === 'submitting' ? 'جارٍ الإرسال...' : 'أرسل طلب التواصل ←'}
             </LandingButton>
           </form>
         </motion.div>

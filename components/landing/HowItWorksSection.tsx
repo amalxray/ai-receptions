@@ -2,6 +2,7 @@
 
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { useRef } from 'react';
+import Link from 'next/link';
 import { MessageCircle, Bot, CalendarCheck, type LucideIcon } from 'lucide-react';
 import { BlurFade } from '@/components/ui/blur-fade';
 import { Magnetic } from '@/components/ui/magnetic';
@@ -17,9 +18,9 @@ type Step = {
 };
 
 const STEPS: Step[] = [
-  { n: '1', Icon: MessageCircle, title: 'المريض يراسل', desc: 'عبر الموقع أو واتساب — بأي وقت وبلغته.', color: 'from-cyan-400 to-blue-500', glow: 'rgba(34,211,238,0.5)' },
-  { n: '2', Icon: Bot, title: 'AI يفهم ويرد', desc: 'يفهم المشكلة، يسأل، ويقترح أقرب طبيب.', color: 'from-violet-400 to-purple-500', glow: 'rgba(139,92,246,0.5)' },
-  { n: '3', Icon: CalendarCheck, title: 'الحجز يتم', desc: 'تأكيد فوري في جدولك — بدون تدخل يدوي.', color: 'from-emerald-400 to-green-500', glow: 'rgba(16,185,129,0.5)' },
+  { n: '1', Icon: MessageCircle, title: 'المريض يفتح المحادثة', desc: 'من صفحة العيادة أو موقعها؛ وتحتاج القنوات الإضافية إلى إعداد مستقل.', color: 'from-cyan-400 to-blue-500', glow: 'rgba(34,211,238,0.5)' },
+  { n: '2', Icon: Bot, title: 'المساعد يجيب', desc: 'يستخدم معلومات العيادة المنشورة ويعرض خيارات الموعد إذا كانت الخدمة مهيأة.', color: 'from-violet-400 to-purple-500', glow: 'rgba(139,92,246,0.5)' },
+  { n: '3', Icon: CalendarCheck, title: 'يُرسل طلب الموعد', desc: 'يُسجل الطلب وفق إعدادات العيادة؛ وقد يحتاج إلى تأكيد من فريقها.', color: 'from-emerald-400 to-green-500', glow: 'rgba(16,185,129,0.5)' },
 ];
 
 export default function HowItWorksSection() {
@@ -39,8 +40,8 @@ export default function HowItWorksSection() {
           <span className="mb-4 inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/10 px-4 py-1 text-sm font-semibold text-cyan-300">
             كيف يعمل
           </span>
-          <h2 className="text-3xl font-black text-white md:text-5xl">من الرسالة إلى الحجز</h2>
-          <p className="mt-3 max-w-2xl text-lg text-slate-400">ثلاث خطوات فقط — كل شيء تلقائي. أنت تتفرغ لمرضاك، والنظام لجميع الباقي.</p>
+          <h2 className="text-3xl font-black text-white md:text-5xl">من الاستفسار إلى طلب الموعد</h2>
+          <p className="mt-3 max-w-2xl text-lg text-slate-400">يعتمد ما يراه المريض على معلومات العيادة وخدماتها وإعدادات الحجز.</p>
         </BlurFade>
 
         {/* Vertical glowing timeline — desktop: alternating, mobile: stacked */}
@@ -90,9 +91,9 @@ export default function HowItWorksSection() {
         <BlurFade delay={0.4} inView>
           <div className="mt-16 flex justify-center">
             <Magnetic>
-              <a href="mailto:support@ai-receptions.com?subject=%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83%20%D9%81%D9%8A%20AI-Receptions" target="_blank" rel="noopener noreferrer" aria-label="ابدأ الآن مجاناً">
+              <Link href="/register" aria-label="ابدأ الآن مجاناً">
                 <ShimmerButton className="px-8 py-4 text-lg">ابدأ الآن مجاناً</ShimmerButton>
-              </a>
+              </Link>
             </Magnetic>
           </div>
         </BlurFade>

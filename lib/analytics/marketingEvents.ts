@@ -7,7 +7,11 @@ type MarketingEvent =
   | 'registration_started'
   | 'registration_completed'
   | 'contact_request_submitted'
-  | 'commercial_article_cta_click';
+  | 'commercial_article_cta_click'
+  | 'patient_discovery_cta_click'
+  | 'patient_booking_request_submitted'
+  | 'buyer_intent_cta_click'
+  | 'begin_checkout';
 
 export function trackMarketingEvent(
   eventName: MarketingEvent,

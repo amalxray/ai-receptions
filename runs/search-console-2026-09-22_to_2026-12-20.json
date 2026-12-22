@@ -1,0 +1,42 @@
+{
+  "property": "https://www.dentairec.com/",
+  "source": "Google Search Console Performance report UI",
+  "searchType": "Web",
+  "requestedPeriod": {
+    "startDate": "2026-09-22",
+    "endDate": "2026-12-20",
+    "daysInclusive": 90
+  },
+  "observedAvailability": {
+    "lastUpdatedLabel": "3 hours before extraction",
+    "chartStartDate": "2026-12-20",
+    "chartEndDate": "2026-12-20",
+    "processingNotice": true
+  },
+  "aggregate": {
+    "clicks": 0,
+    "impressions": 21,
+    "ctr": 0,
+    "averagePosition": 6.2
+  },
+  "queries": {
+    "tableRowsReturned": 0,
+    "rows": [],
+    "note": "The Queries table showed headers but no rows in the UI. This does not mean there were zero queries; the aggregate report has 21 impressions."
+  },
+  "pages": {
+    "tableRowsReturned": 0,
+    "rows": [],
+    "note": "The Pages table showed headers but no rows in the UI. This does not mean there were zero page impressions; the aggregate report has 21 impressions."
+  },
+  "queryPagePairs": {
+    "available": false,
+    "rows": []
+  },
+  "notes": [
+    "The selected custom range spans 90 calendar days inclusive, ending on the latest date shown by the chart.",
+    "The chart and date breakdown exposed data for 2026-12-20 only, not a populated 90-day series.",
+    "The Search Console overview displayed a data-processing notice advising to check again in about a day.",
+    "No query, page, or query-to-page metrics were inferred from the aggregate totals."
+  ]
+}

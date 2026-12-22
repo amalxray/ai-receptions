@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { buildSalesPrompt, type SalesChatMessage } from '@/lib/ai/prompts/salesPrompt';
+import { buildSalesPrompt, SALES_PLANS, type SalesChatMessage } from '@/lib/ai/prompts/salesPrompt';
 import { generateWithFailover } from '@/lib/ai/resilience';
 import { ensureAIProviders } from '@/lib/ai/providers/registry';
 import { logEvent } from '@/lib/server/logging';
@@ -24,14 +24,35 @@ const ACTUAL_BOOKING_REQUEST = /(?:أريد|بدي|أحتاج)\s+(?:(?:أن|ان
 const BOOKING_DETAILS = /(?:للمريض|اسم المريض|بتاريخ|في الساعة|موعد يوم|موعد الساعة|(?:اليوم|غداً|بكرا)\s+(?:الساعة|موعد))/i;
 const MECHANISM_QUESTION = /(?:كيف|ما|هل|شو)\s+.*(?:يحجز|الحجز|الحجوزات|يعمل|تعمل|يتم)/i;
 const PRICE_REQUEST = /(?:سعر|أسعار|تكلفة|اشتراك|بكم|قديش|price|pricing|cost|fee|how\s+much)/i;
+const AFTER_HOURS_NEED = /بعد الدوام|خارج الدوام|بعد الإغلاق|تأخر الرد|ما\s*(?:حدا|حد|أحد)\s*يرد|لا\s*يرد/i;
+const APPOINTMENT_NEED = /حجز|موعد|مواعيد|جدول/i;
+const RECEPTION_NEED = /استقبال|موظف(?:ة)?\s*استقبال|ضغط\s*(?:على\s*)?الفريق/i;
 
 const BOOKING_REDIRECT_MESSAGE = 'أنا بوت مبيعات للمنصة ولا أحجز مواعيد المرضى. استخدم مساعد الاستقبال عبر /ask لإتمام الحجز.';
-const SALES_PRICE_MESSAGE = 'عرض التأسيس لأول 100 مشترك — الأسعار تثبت مدى الحياة:\n\n• الأساسية: $99 بدل $39/شهر\n• المتقدمة: $179 بدل $69/شهر\n• المركز: $299 بدل $119/شهر\n\nإذا كانت 5 مكالمات مرضى تضيع يومياً بعد الدوام، فأنت قد تخسر آلاف الدولارات شهرياً؛ اشتراك $39 أقل من تكلفة مريض واحد ضائع. وبالمقارنة، الحجز المنفصل (100-150$) والمحاسبة (150-200$) وحملة بسيطة (300-500$) وحدها تتجاوز السعر بكثير — بينما تحصل هنا على SEO وAEO واستقبال ذكي 24/7. ابدأ الآن من /register. ما أكبر تحدٍ يواجهك في إدارة عيادتك حالياً؟';
-const SALES_FALLBACK_MESSAGE = SALES_PRICE_MESSAGE;
+const SALES_PRICE_MESSAGE = [
+  'الأسعار الشهرية المعروضة بحسب الخطة:',
+  ...SALES_PLANS.map((plan) => `• ${plan.name}: ${plan.monthlyPrice}/شهر.`),
+  'التجربة مجانية لمدة 30 يوماً ضمن حدود الخطة التجريبية وبدون بطاقة ائتمانية. ابدأ التسجيل: /register.',
+].join('\n');
 
-function hasCompletePriceAndPsychologyReply(message: string): boolean {
-  return ['$39', '$69', '$119'].every((price) => message.includes(price))
-    && /(?:خس|مريض|ROI|عائد|استثمار)/i.test(message);
+function hasCompletePriceReply(message: string): boolean {
+  const includesAllPrices = SALES_PLANS.every((plan) => message.includes(plan.monthlyPrice));
+  const includesUnsupportedOffer = /(?:عرض التأسيس|سعر تأسيسي|السعر الأصلي|\$99|\$179|\$299|مدى الحياة|مقاعد تأسيسية)/i.test(message);
+  return includesAllPrices && !includesUnsupportedOffer;
+}
+
+function salesFallbackFor(message: string): string {
+  if (PRICE_REQUEST.test(message)) return SALES_PRICE_MESSAGE;
+  if (AFTER_HOURS_NEED.test(message)) {
+    return 'إذا كانت استفسارات المرضى تصل بعد الدوام، يستطيع مساعد المحادثة الإجابة بالاعتماد على معلومات عيادتك المنشورة وتوجيه المريض لطلب موعد وفق إعداداتك. لا يعني ذلك استقبال المكالمات الهاتفية تلقائياً. هل هذا هو التحدي الأبرز لديكم؟';
+  }
+  if (APPOINTMENT_NEED.test(message)) {
+    return 'يمكن للمريض بدء طلب موعد عبر صفحة العيادة ومساعد المحادثة. يعتمد عرض الخدمات والأوقات وحالة التأكيد على إعدادات العيادة. هل تريد تنظيم استقبال الطلبات أم ضبط التوفر؟';
+  }
+  if (RECEPTION_NEED.test(message)) {
+    return 'يساعد Dentairec في الرد على الأسئلة المتكررة عبر المحادثة وتوجيه المرضى إلى طلب موعد اعتماداً على معلومات العيادة. لا يحل ذلك محل جميع مهام موظف الاستقبال أو المكالمات. أي جزء يستهلك وقت فريقك أكثر؟';
+  }
+  return 'أفهم أنك تبحث عن حل عملي لعيادتك. يربط Dentairec صفحة العيادة بمساعد محادثة يستند إلى المعلومات التي تنشرها العيادة ويساعد على تنظيم طلبات المواعيد. ما الأولوية لديكم: الرد على الاستفسارات أم تنظيم الطلبات؟';
 }
 
 function responseForBookingRequest() {
@@ -51,6 +72,7 @@ export async function POST(request: Request) {
     );
   }
 
+  let latestUserText = '';
   try {
     const body = await request.json();
     const parsed = requestSchema.safeParse(body);
@@ -65,6 +87,7 @@ export async function POST(request: Request) {
     }
 
     const text = latestUserMessage.content;
+    latestUserText = text;
     const isMechanismQuestion = MECHANISM_QUESTION.test(text) || /(?:آلية|طريقة|اشرح)/i.test(text);
     const isActualBookingRequest = ACTUAL_BOOKING_REQUEST.test(text) || BOOKING_DETAILS.test(text);
     if (isActualBookingRequest && !isMechanismQuestion) {
@@ -78,7 +101,7 @@ export async function POST(request: Request) {
 
     if (!process.env.GEMINI_API_KEY && !process.env.GROQ_API_KEY) {
       return NextResponse.json({
-        message: SALES_FALLBACK_MESSAGE,
+        message: salesFallbackFor(text),
         cta: { label: 'ابدأ الآن', href: '/register' },
         provider: 'fallback',
         degraded: true,
@@ -87,7 +110,7 @@ export async function POST(request: Request) {
 
     const isPriceRequest = PRICE_REQUEST.test(latestUserMessage.content);
     const result = await generateWithFailover({
-      prompt: `${buildSalesPrompt(messages)}${isPriceRequest ? '\n\nأولوية قصوى لهذا الدور: هذا سؤال سعر مباشر. ابدأ بالأسعار الثلاثة الدقيقة ($39 و$69 و$119) مع أسعارها الأصلية، ثم اذكر تأثير الخسارة وROI قبل أي سؤال توضيحي.' : ''}`,
+      prompt: `${buildSalesPrompt(messages)}${isPriceRequest ? '\n\nأولوية قصوى: أجب عن السعر مباشرة، واذكر الباقات الثلاث والتجربة المجانية فقط. لا تضف أرقام خسائر أو مقارنة تكاليف أو ROI.' : ''}`,
       maxTokens: 520,
       temperature: 0.55,
       preferredProviderId: 'gemini',
@@ -95,9 +118,9 @@ export async function POST(request: Request) {
     });
 
     const generatedMessage = result.text.trim();
-    const message = isPriceRequest && !hasCompletePriceAndPsychologyReply(generatedMessage)
-      ? SALES_PRICE_MESSAGE
-      : generatedMessage || SALES_FALLBACK_MESSAGE;
+    const message = isPriceRequest && !hasCompletePriceReply(generatedMessage)
+      ? salesFallbackFor(text)
+      : generatedMessage || salesFallbackFor(text);
 
     return NextResponse.json({
       message,
@@ -112,7 +135,7 @@ export async function POST(request: Request) {
     }, 'error');
 
     return NextResponse.json({
-      message: SALES_FALLBACK_MESSAGE,
+      message: salesFallbackFor(latestUserText),
       cta: { label: 'ابدأ الآن', href: '/register' },
       provider: 'fallback',
       degraded: true,

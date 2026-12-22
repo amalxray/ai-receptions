@@ -9,6 +9,7 @@
  * `requirePlatformAdmin`.
  */
 import { landingCopy } from '@/lib/landing/landing-copy';
+import { sanitizeLandingSectionContent } from '@/lib/landing/sanitizeLandingContent';
 import { describeLandingOrderDatabaseError, getLandingOrderDatabaseErrorFields, normalizeLandingPageOrder } from '@/lib/landing/landing-order';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { localStorageImageUrl } from '@/lib/media/localStorageImages';
@@ -157,7 +158,11 @@ function isUntouchedLegacySectionSeed(key: string, content: unknown): boolean {
   return false;
 }
 
-function resolveLegacyHeroRow(row: LandingSectionRow): LandingSectionRow {
+function resolveLandingSectionRow(row: LandingSectionRow): LandingSectionRow {
+  const sanitizedContent = sanitizeLandingSectionContent(row.section_key, row.content);
+  if (sanitizedContent !== row.content) {
+    return { ...row, legacySeed: true, content: sanitizedContent };
+  }
   return isUntouchedLegacySectionSeed(row.section_key, row.content)
     ? {
         ...row,
@@ -250,7 +255,7 @@ export async function getAllLandingSections(): Promise<LandingSectionRow[]> {
   if (error) throw new Error(error.message);
 
   const rows = ((data ?? []) as LandingSectionRow[]).map((row) => ({
-    ...resolveLegacyHeroRow(row),
+    ...resolveLandingSectionRow(row),
     is_visible: row.is_visible ?? true,
   }));
   const orderedKeys = await getLandingPageOrder();
@@ -270,7 +275,7 @@ export async function getLandingSection(key: string): Promise<LandingSectionRow 
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data ? ({
-    ...resolveLegacyHeroRow(data as LandingSectionRow),
+    ...resolveLandingSectionRow(data as LandingSectionRow),
     is_visible: data.is_visible ?? true,
   }) : null;
 }

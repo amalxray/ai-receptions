@@ -30,7 +30,7 @@ export function sanitizeMarketingAttribution(value: unknown): MarketingAttributi
     if (typeof item !== 'string') continue;
     const clean = item.trim().slice(0, 100);
     if (clean) attribution[key] = clean;
-    if (key === 'source' && !['ask_article', 'landing_page', 'pricing_page'].includes(clean)) {
+    if (key === 'source' && !['ask_article', 'landing_page', 'pricing_page', 'buyer_intent'].includes(clean)) {
       delete attribution.source;
     }
   }
@@ -55,7 +55,8 @@ export function resolveMarketingAttribution(search: string, stored: unknown): Ma
 export function withMarketingAttribution(href: string, search: string, stored: unknown): string {
   if (!href.startsWith('/') || href.startsWith('//')) return href;
   const url = new URL(href, 'https://dentairec.invalid');
-  if (url.pathname !== '/register' && url.pathname !== '/login') return href;
+  const isLeadFormLink = url.pathname === '/' && url.hash === '#founding';
+  if (url.pathname !== '/register' && url.pathname !== '/login' && !isLeadFormLink) return href;
 
   const attribution = resolveMarketingAttribution(search, stored);
   for (const [key, value] of Object.entries(attribution)) {

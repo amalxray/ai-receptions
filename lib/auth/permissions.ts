@@ -60,6 +60,18 @@ export function isPermissionKey(key: string): key is PermissionKey {
 
 export const ROLE_DEFAULTS: Record<string, PermissionKey[]> = {
   owner: ALL_PERMISSION_KEYS,
+  admin: [
+    'view_overview', 'view_appointments', 'manage_appointments',
+    'view_patients', 'manage_patients', 'delete_patients',
+    'view_medical_files', 'manage_medical_files',
+    'view_messages', 'send_messages', 'view_conversations',
+    'view_imaging_requests', 'manage_imaging_requests',
+    'view_leads', 'manage_leads',
+    'view_financial', 'view_financial_intelligence', 'manage_invoices', 'manage_payments', 'manage_expenses',
+    'view_analytics', 'view_reviews', 'manage_reviews', 'manage_team', 'manage_settings', 'manage_ads',
+    'manage_knowledge', 'view_public_page', 'manage_public_page',
+    'view_payroll', 'manage_payroll', 'view_advances', 'manage_advances', 'view_own_payslips',
+  ],
   manager: [
     'view_overview', 'view_appointments', 'manage_appointments',
     'view_patients', 'manage_patients', 'delete_patients',

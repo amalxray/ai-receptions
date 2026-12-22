@@ -27,6 +27,21 @@ vi.mock('@/lib/services/clinicAuthorization', () => mockAuth);
 const mockLogging = vi.hoisted(() => ({ logEvent: vi.fn() }));
 vi.mock('@/lib/server/logging', () => mockLogging);
 
+const purchaseDispatch = vi.hoisted(() => ({ dispatch: vi.fn(async () => 'sent') }));
+vi.mock('@/lib/analytics/ga4MeasurementProtocol', () => ({
+  dispatchVerifiedPurchase: purchaseDispatch.dispatch,
+}));
+const purchaseContext = vi.hoisted(() => ({
+  get: vi.fn(async () => '123456789.987654321'),
+  delete: vi.fn(async () => undefined),
+  store: vi.fn(async () => undefined),
+}));
+vi.mock('@/lib/analytics/ga4PurchaseContext', () => ({
+  getGa4PurchaseClientId: purchaseContext.get,
+  deleteGa4PurchaseContext: purchaseContext.delete,
+  storeGa4PurchaseContext: purchaseContext.store,
+}));
+
 type DbResult = { data?: unknown; error?: unknown };
 
 // Per-table FIFO result queue + a fresh chainable builder per `from()` call, so
@@ -104,6 +119,7 @@ import {
   activateLahzaSubscription,
   lahzaEventKey,
   periodEndFor,
+  wasLahzaEventProcessed,
 } from '@/lib/payments/lahzaActivation';
 
 const CLINIC_A = '11111111-1111-1111-1111-111111111111';
@@ -351,6 +367,11 @@ describe('Payroll-free billing helpers — period end', () => {
     expect(lahzaEventKey('charge.success', REFERENCE)).toBe(`charge.success:${REFERENCE}`);
     expect(lahzaEventKey('charge.success', null)).toBe('charge.success:none');
   });
+
+  it('allows a previously failed webhook event to retry', async () => {
+    mockDb.queue('lahza_webhook_events', { data: { id: 'evt-1', outcome: 'error' }, error: null });
+    expect(await wasLahzaEventProcessed('charge.success:retry')).toBe(false);
+  });
 });
 
 describe('activateLahzaSubscription — money guards & idempotency', () => {
@@ -495,6 +516,7 @@ describe('POST /api/payments/lahza/checkout', () => {
     });
     // The reference is OUR server-generated one, not something from the client.
     expect(String(intent.reference)).toMatch(/^sub-[a-z0-9]+-[0-9a-f]{24}$/);
+    expect(purchaseContext.store).toHaveBeenCalledWith('lahza', intent.reference, null);
   });
 
   it('reports a missing payment schema instead of a vague 500', async () => {
@@ -546,7 +568,12 @@ describe('POST /api/payments/lahza/webhook', () => {
 
   it('accepts a valid signature and activates after a successful verify', async () => {
     mockDb.queue('lahza_webhook_events', { data: null, error: null });      // dedup read
-    mockDb.queue('payment_checkout_intents', { data: intentRow(), error: null }, { data: null, error: null });
+    mockDb.queue(
+      'payment_checkout_intents',
+      { data: intentRow(), error: null },
+      { data: null, error: null },
+      { data: intentRow({ status: 'paid' }), error: null },
+    );
     mockDb.queue('subscriptions', { data: null, error: null }, { data: { id: 'sub-1' }, error: null });
     fetchMock.mockResolvedValue({ ok: true, json: async () => verifyResponse() });
 
@@ -556,6 +583,48 @@ describe('POST /api/payments/lahza/webhook', () => {
     expect(body.received).toBe(true);
     expect(body.status).toBe('activated');
     expect(mockDb.inserted('subscriptions')).toHaveLength(1);
+    expect(mockDb.inserted('ga4_purchase_outbox')).toMatchObject([
+      {
+        provider: 'lahza',
+        transaction_id: REFERENCE,
+        clinic_id: CLINIC_A,
+        plan_id: 'advanced',
+        value: 69,
+        currency: 'USD',
+        client_id: '123456789.987654321',
+      },
+    ]);
+    expect(purchaseDispatch.dispatch).toHaveBeenCalledWith('lahza', REFERENCE);
+  });
+
+  it('does not queue a purchase when Lahza verification does not confirm success', async () => {
+    mockDb.queue('lahza_webhook_events', { data: null, error: null });
+    mockDb.queue('payment_checkout_intents', { data: intentRow(), error: null });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => verifyResponse({ status: 'abandoned' }),
+    });
+
+    const res = await lahzaWebhook(webhookRequest(event(), { signature: 'valid' }));
+    expect(res.status).toBe(200);
+    expect(mockDb.inserted('ga4_purchase_outbox')).toHaveLength(0);
+    expect(purchaseDispatch.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('records a callback-settled payment only when its webhook arrives', async () => {
+    mockDb.queue('lahza_webhook_events', { data: null, error: null });
+    mockDb.queue(
+      'payment_checkout_intents',
+      { data: intentRow({ status: 'paid' }), error: null },
+      { data: intentRow({ status: 'paid' }), error: null },
+    );
+    fetchMock.mockResolvedValue({ ok: true, json: async () => verifyResponse() });
+
+    const res = await lahzaWebhook(webhookRequest(event(), { signature: 'valid' }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).status).toBe('already_active');
+    expect(mockDb.inserted('ga4_purchase_outbox')).toHaveLength(1);
+    expect(purchaseDispatch.dispatch).toHaveBeenCalledWith('lahza', REFERENCE);
   });
 
   it('acknowledges a duplicate delivery without re-activating', async () => {
@@ -631,6 +700,7 @@ describe('GET /api/payments/lahza/callback', () => {
     expect(location).toContain('status=success');
     expect(location).toContain(REFERENCE);
     expect(mockDb.inserted('subscriptions')).toHaveLength(1);
+    expect(mockDb.inserted('ga4_purchase_outbox')).toHaveLength(0);
   });
 
   it('lands with status=failed when the gateway says the payment did not succeed', async () => {

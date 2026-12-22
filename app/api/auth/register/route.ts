@@ -7,6 +7,7 @@ import { TRIAL_DAYS } from '@/lib/subscription/plans';
 import { addClinicSubdomain } from '@/lib/vercel/domains';
 import { persistClinicProvisioning } from '@/lib/services/clinicProvisioning';
 import { sanitizeMarketingAttribution } from '@/lib/analytics/marketingAttribution';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 const registerSchema = z.object({
   email: z.string().email('A valid email is required'),
@@ -171,6 +172,14 @@ export async function POST(req: Request) {
 
       if (clinicError) throw new Error(clinicError.message);
       if (!clinic) throw new Error('Clinic creation returned no row');
+      await recordGrowthAcquisitionEvent({
+        type: 'registration_completed',
+        sourceKey: `registration_completed:${clinic.id}`,
+        source: growthAttribution.source,
+        utmSource: growthAttribution.utm_source,
+        utmCampaign: growthAttribution.utm_campaign,
+        utmContent: growthAttribution.utm_content,
+      });
 
       // Every new clinic starts with the canonical 30-day trial plan.
       const trialStartedAt = new Date();
@@ -192,6 +201,14 @@ export async function POST(req: Request) {
         logEvent('trial_subscription_failed', { clinic_id: clinic.id, error: subError.message }, 'error');
         throw new Error('TRIAL_SUBSCRIPTION_FAILED');
       }
+      await recordGrowthAcquisitionEvent({
+        type: 'trial_started',
+        sourceKey: `trial_started:${clinic.id}`,
+        source: growthAttribution.source,
+        utmSource: growthAttribution.utm_source,
+        utmCampaign: growthAttribution.utm_campaign,
+        utmContent: growthAttribution.utm_content,
+      });
 
       // Create owner membership
       const { error: memberError } = await supabaseAdmin.from('clinic_users').insert({

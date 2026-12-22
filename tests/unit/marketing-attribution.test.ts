@@ -13,11 +13,13 @@ describe('marketing attribution and plan handoff', () => {
     expect(sanitizeMarketingAttribution({
       utm_source: 'google',
       utm_campaign: 'palestine-clinic-intent',
+      source: 'buyer_intent',
       email: 'person@example.com',
       utm_term: 'x'.repeat(120),
     })).toEqual({
       utm_source: 'google',
       utm_campaign: 'palestine-clinic-intent',
+      source: 'buyer_intent',
       utm_term: 'x'.repeat(100),
     });
   });
@@ -31,10 +33,31 @@ describe('marketing attribution and plan handoff', () => {
       .toBe('/register?plan=advanced&utm_source=google&utm_campaign=clinic-growth');
   });
 
+  it('keeps buyer-intent campaign source and content alongside a selected plan', () => {
+    const attribution = attributionFromSearch(
+      '?source=buyer_intent&utm_source=google&utm_campaign=palestine-clinics&utm_content=after-hours-reception',
+    );
+    expect(withMarketingAttribution('/register?plan=advanced', '', attribution)).toBe(
+      '/register?plan=advanced&utm_source=google&utm_campaign=palestine-clinics&utm_content=after-hours-reception&source=buyer_intent',
+    );
+  });
+
   it('does not append attribution to external or unrelated routes', () => {
     expect(withMarketingAttribution('https://example.com/register', '?utm_source=google', {}))
       .toBe('https://example.com/register');
     expect(withMarketingAttribution('/privacy', '?utm_source=google', {})).toBe('/privacy');
+  });
+
+  it('preserves campaign attribution when a buyer-intent visitor opens the lead form', () => {
+    expect(
+      withMarketingAttribution(
+        '/?source=buyer_intent&utm_content=after-hours-reception#founding',
+        '?utm_source=google&utm_campaign=palestine-clinics',
+        {},
+      ),
+    ).toBe(
+      '/?source=buyer_intent&utm_content=after-hours-reception&utm_source=google&utm_campaign=palestine-clinics#founding',
+    );
   });
 });
 

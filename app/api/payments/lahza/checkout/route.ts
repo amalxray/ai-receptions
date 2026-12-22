@@ -5,6 +5,8 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscription/plans';
 import { resolveCheckoutPlan } from '@/lib/subscription/planCatalog';
+import { getGa4ClientIdFromRequest } from '@/lib/analytics/ga4ClientId';
+import { storeGa4PurchaseContext } from '@/lib/analytics/ga4PurchaseContext';
 import {
   getLahzaConfig,
   initializeLahzaTransaction,
@@ -88,6 +90,7 @@ export async function POST(req: Request) {
 
     const reference = generateLahzaReference('sub');
     const callbackUrl = `${url.origin}/api/payments/lahza/callback`;
+    const ga4ClientId = getGa4ClientIdFromRequest(req);
 
     // Persist the intent BEFORE calling the gateway: if Lahza succeeds but our
     // insert failed, we would be left with an un-activatable payment.
@@ -126,6 +129,8 @@ export async function POST(req: Request) {
         { status: 500 }
       );
     }
+
+    await storeGa4PurchaseContext('lahza', reference, ga4ClientId);
 
     const session = await initializeLahzaTransaction({
       amountMinor,

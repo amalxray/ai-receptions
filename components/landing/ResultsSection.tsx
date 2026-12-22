@@ -1,57 +1,35 @@
 'use client';
 
+import Link from 'next/link';
 import { BlurFade } from '@/components/ui/blur-fade';
-import { motion } from 'framer-motion';
-import { TrendingUp, TrendingDown, Clock, Star, type LucideIcon } from 'lucide-react';
+import { Bot, CalendarCheck, FolderOpen, Bell, type LucideIcon } from 'lucide-react';
 
-/**
- * RESULTS SECTION — premium dark animated counters.
- */
-type Result = {
+type Capability = {
   Icon: LucideIcon;
-  /** Integer or decimal value to animate/display. */
-  value: number;
-  prefix?: string;
-  suffix: string;
-  label: string;
+  title: string;
   description: string;
-  gradient: string;
 };
 
-const RESULTS: Result[] = [
+const CAPABILITIES: Capability[] = [
   {
-    Icon: TrendingUp,
-    value: 40,
-    prefix: '+',
-    suffix: '%',
-    label: 'زيادة الحجوزات',
-    description: 'متوسط النمو في أول 3 أشهر',
-    gradient: 'from-[#10B981] to-emerald-300',
+    Icon: Bot,
+    title: 'مساعد المحادثة',
+    description: 'يجيب عن الاستفسارات باستخدام معلومات العيادة التي تنشرها.',
   },
   {
-    Icon: TrendingDown,
-    value: 70,
-    prefix: '-',
-    suffix: '%',
-    label: 'مكالمات فائتة أقل',
-    description: 'استجابة أسرع للمرضى في أي وقت',
-    gradient: 'from-[#EF4444] to-rose-300',
+    Icon: CalendarCheck,
+    title: 'طلبات المواعيد',
+    description: 'يعرض مسار الحجز بحسب الخدمات والجدول وسياسات العيادة.',
   },
   {
-    Icon: Clock,
-    value: 60,
-    suffix: '%',
-    label: 'توفير وقت الاستقبال',
-    description: 'وقت أكثر لرعاية المرضى وإدارة العيادة',
-    gradient: 'from-[#F59E0B] to-amber-300',
+    Icon: FolderOpen,
+    title: 'ملفات المرضى',
+    description: 'تنظيم معلومات المريض والملفات الطبية، بما فيها ملفات DICOM التي يرفعها الفريق.',
   },
   {
-    Icon: Star,
-    value: 4.9,
-    suffix: '/5',
-    label: 'رضا الأطباء',
-    description: 'بناءً على 50+ تقييم',
-    gradient: 'from-amber-400 to-orange-500',
+    Icon: Bell,
+    title: 'التذكيرات والتكاملات',
+    description: 'تُفعّل القنوات والتذكيرات المتاحة من إعدادات العيادة والتكاملات المرتبطة بها.',
   },
 ];
 
@@ -64,44 +42,38 @@ export default function ResultsSection() {
       </div>
       <div className="relative mx-auto max-w-6xl px-4">
         <BlurFade inView>
-          <div className="mb-16 text-center">
+          <div className="mb-12 text-center">
             <span className="mb-4 inline-block rounded-full border border-cyan-400/30 bg-cyan-500/10 px-4 py-1 text-sm font-semibold text-cyan-300">
-              النتائج
+              قدرات المنصة
             </span>
-            <h2 className="mb-4 text-4xl font-bold text-white md:text-5xl">نتائج حقيقية لأطبائنا</h2>
+            <h2 className="mb-4 text-4xl font-bold text-white md:text-5xl">ما الذي يقدمه Dentairec لعيادتك؟</h2>
             <p className="mx-auto max-w-2xl text-lg text-slate-400">
-              أرقام من عيادات حقيقية تستخدم AI-Receptions
+              تعرّف على الوظائف المتاحة، ثم تحقق من متطلبات تهيئة كل قناة وميزة لعيادتك.
             </p>
           </div>
         </BlurFade>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {RESULTS.map((item, idx) => (
-            <BlurFade key={item.label} delay={idx * 0.1} inView className="h-full">
-              <motion.div
-                whileHover={{ y: -5, scale: 1.02 }}
-                whileTap={{ scale: 0.99 }}
-                className="group relative h-full rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl transition-shadow duration-300 hover:border-cyan-400/40 hover:shadow-[0_0_30px_rgba(34,211,238,0.2)]"
-              >
-                <div className="mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-cyan-500/15 text-cyan-300 transition-transform duration-300 group-hover:scale-110">
-                  <item.Icon className="h-6 w-6" aria-hidden="true" />
+          {CAPABILITIES.map(({ Icon, title, description }, index) => (
+            <BlurFade key={title} delay={index * 0.08} inView className="h-full">
+              <article className="h-full rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl">
+                <div className="mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-cyan-500/15 text-cyan-300">
+                  <Icon className="h-6 w-6" aria-hidden="true" />
                 </div>
-                <div
-                  className={`mb-2 bg-gradient-to-br text-6xl font-black ${item.gradient} bg-clip-text text-transparent`}
-                  dir="ltr"
-                >
-                  {item.prefix}
-                  {Number.isInteger(item.value)
-                    ? item.value.toFixed(0)
-                    : item.value.toFixed(1)}
-                  <span>{item.suffix}</span>
-                </div>
-                <div className="mb-1 text-lg font-bold text-white">{item.label}</div>
-                <div className="text-sm text-slate-400">{item.description}</div>
-                <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.suffix === '/5' ? item.value * 20 : Math.abs(item.value)}><div style={{ width: `${item.suffix === '/5' ? item.value * 20 : Math.abs(item.value)}%` }} className={`h-full rounded-full bg-gradient-to-r ${item.gradient}`} /></div>
-              </motion.div>
+                <h3 className="mb-2 text-lg font-bold text-white">{title}</h3>
+                <p className="text-sm leading-6 text-slate-400">{description}</p>
+              </article>
             </BlurFade>
           ))}
+        </div>
+
+        <div className="mt-10 flex flex-wrap justify-center gap-4">
+          <Link href="/solutions" className="rounded-full border border-white/20 px-6 py-3 font-semibold text-white transition hover:border-cyan-300 hover:text-cyan-200">
+            استكشف الحلول
+          </Link>
+          <Link href="/register" className="rounded-full bg-cyan-400 px-6 py-3 font-bold text-slate-950 transition hover:bg-cyan-300">
+            ابدأ تجربة العيادة
+          </Link>
         </div>
       </div>
     </section>

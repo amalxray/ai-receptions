@@ -10,6 +10,7 @@ import { formatArabicDate, monthKey, startOfDay, toISODate } from '@/lib/booking
 import ReviewPromptModal from '@/components/public/ReviewPromptModal';
 import BookingConfirmationCard from '@/components/public/BookingConfirmationCard';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
+import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
 import { useLocale, useTranslations } from 'next-intl';
 
 type Service = { id: string; name: string; description: string | null; duration_minutes: number; price: number | null };
@@ -434,6 +435,9 @@ function BookingForm() {
         patient_name: submittedPatientName,
         status: 'tentative',
         booking_token: body.data.booking_token,
+      });
+      trackMarketingEvent('patient_booking_request_submitted', {
+        activity_type: clinic.status === 'ready' ? clinic.clinic.activity_type ?? 'clinic' : 'unknown',
       });
       setStep('success');
       setShowReviewModal(false);

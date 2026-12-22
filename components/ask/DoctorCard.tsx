@@ -95,7 +95,7 @@ export function DoctorCard({ clinic }: { clinic: PartnerClinic }) {
             href={clinic.booking_url} 
             className="flex-1 min-w-[calc(50%-4px)] text-center bg-gradient-to-r from-indigo-600 to-violet-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-lg hover:shadow-[0_0_30px_rgba(99,102,241,0.6)] hover:scale-105 transition-all duration-300"
           >
-            احجز الآن →
+            عرض العيادة وخيارات الحجز →
           </a>
         </div>
       </div>

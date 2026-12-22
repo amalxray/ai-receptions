@@ -5,16 +5,18 @@ import { isSubdomainIn, readVercelProjectDomainNames } from '@/lib/vercel/subdom
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getPublicProfileSeoEntries } from '@/lib/services/doctorPublicProfile';
 import { getActivitySpaceEntries } from '@/lib/services/activityPublicSpace';
+import { BUYER_INTENT_SOLUTIONS } from '@/lib/marketing/buyerIntentSolutions';
 
 /**
  * PP-8C / Digital Healthcare Space — sitemap.xml.
  *
  * Contains ONLY indexable public surfaces:
- *   - landing page
+ *   - landing page and buyer-intent solution pages
  *   - doctor public profiles (visibility = indexable, PP-8B) — PATH-based `/d/{slug}`
  *   - activity public spaces on their canonical tenant subdomain
- *     (`https://{slug}.dentairec.com`) that are discovery-opted-in and
- *     subscribed (Phase C generalization — clinic / imaging / dental lab)
+ *     (`https://{slug}.dentairec.com`) that are explicitly discovery-opted-in
+ *     (Phase C generalization — clinic / imaging / dental lab). Subscription
+ *     access is enforced by booking/chat APIs, not public-profile visibility.
  *
  * Legacy `/c/{slug}` is deliberately NOT listed (it is noindex + canonical to
  * the tenant subdomain since Phase E), and neither is the legacy apex path
@@ -29,7 +31,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = [
     { url: `${base}/`, changeFrequency: 'weekly', priority: 1 },
     { url: `${base}/discover`, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/solutions`, changeFrequency: 'monthly', priority: 0.8 },
   ];
+  for (const solution of BUYER_INTENT_SOLUTIONS) {
+    entries.push({
+      url: `${base}/solutions/${solution.slug}`,
+      changeFrequency: 'monthly',
+      priority: 0.7,
+    });
+  }
 
   // /ask public surfaces (Digital Care Assistant)
   const askBase = `${base}/ask`;
@@ -72,7 +82,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // Activity spaces are listed ONLY on their canonical tenant subdomain, and
-  // only when that host is actually registered on the Vercel project (P1): a
+  // only when the owner opted in to public discovery and the host is registered
+  // on the Vercel project (P1): a
   // subdomain that cannot complete a TLS handshake must never be advertised to
   // a crawler, and the legacy apex path 301-redirects there (so it cannot be
   // listed either). An un-provisioned tenant is simply absent until its host is

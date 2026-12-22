@@ -6,18 +6,58 @@ const SECRET = 'whsec_test_00000000000000000000000000000000';
 
 // Minimal but honest mock: `from()` returns a self-returning thenable chain so the
 // real handler's `.select().eq().is().maybeSingle()`/`update`/`insert` calls resolve.
-const mockState = vi.hoisted(() => ({ existing: null }));
+const mockState = vi.hoisted(() => ({
+  existing: null as Record<string, unknown> | null,
+  outbox: [] as Record<string, unknown>[],
+  clinicSettings: { growth_attribution: { source: 'buyer_intent', utm_content: 'after-hours-reception' } },
+}));
+const purchaseDispatch = vi.hoisted(() => ({ dispatch: vi.fn(async () => 'sent') }));
+vi.mock('@/lib/analytics/ga4MeasurementProtocol', () => ({
+  dispatchVerifiedPurchase: purchaseDispatch.dispatch,
+}));
+const purchaseContext = vi.hoisted(() => ({
+  get: vi.fn(async () => '123456789.987654321'),
+  delete: vi.fn(async () => undefined),
+}));
+vi.mock('@/lib/analytics/ga4PurchaseContext', () => ({
+  getGa4PurchaseClientId: purchaseContext.get,
+  deleteGa4PurchaseContext: purchaseContext.delete,
+}));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: {
-    from: vi.fn(() => {
-      const chain: any = {};
-      const resolved = () => ({ data: mockState.existing, error: null });
-      for (const m of ['select', 'eq', 'is', 'in', 'order', 'limit']) chain[m] = () => chain;
-      chain.single = () => resolved();
-      chain.maybeSingle = () => resolved();
-      chain.then = (res: (x: unknown) => void) => res(resolved());
-      chain.update = () => ({ eq: () => chain.select() as any });
-      chain.insert = () => ({ select: () => ({ single: () => resolved() }) });
+    from: vi.fn((table: string) => {
+      const chain: any = {
+        select: () => chain,
+        eq: () => chain,
+        is: () => chain,
+        in: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        single: () => resolve(),
+        maybeSingle: () => resolve(),
+        update: (payload: Record<string, unknown>) => {
+          if (table === 'subscriptions') mockState.existing = { ...mockState.existing, ...payload };
+          return chain;
+        },
+        insert: (payload: Record<string, unknown>) => {
+          if (table === 'subscriptions') mockState.existing = { ...payload, id: 'sub-1' };
+          if (table === 'ga4_purchase_outbox') {
+            if (mockState.outbox.some((row) => row.transaction_id === payload.transaction_id)) {
+              chain.insertError = { code: '23505', message: 'duplicate transaction' };
+            } else {
+              mockState.outbox.push(payload);
+              chain.insertError = null;
+            }
+          }
+          return chain;
+        },
+        then: (res: (x: unknown) => void) => res({ data: null, error: chain.insertError ?? null }),
+        insertError: null as { code: string; message: string } | null,
+      };
+      function resolve() {
+        if (table === 'clinics') return { data: { settings: mockState.clinicSettings }, error: null };
+        return { data: mockState.existing, error: null };
+      }
       return chain;
     }),
   },
@@ -27,11 +67,22 @@ vi.mock('@/lib/server/logging', () => ({ logEvent: vi.fn() }));
 function sign(raw: string, ts = Math.floor(Date.now() / 1000)) {
   return `t=${ts},v1=${createHmac('sha256', SECRET).update(`${ts}.${raw}`, 'utf8').digest('hex')}`;
 }
-function buildEvent() {
+function buildEvent(paymentStatus = 'paid') {
   return JSON.stringify({
     id: 'evt_test_1',
     type: 'checkout.session.completed',
-    data: { object: { id: 'cs_test_1', client_reference_id: 'clinic-demo', metadata: { plan_id: 'growth' }, customer: 'cus_1', subscription: 'sub_1' } },
+    data: {
+      object: {
+        id: 'cs_test_1',
+        client_reference_id: 'clinic-demo',
+        metadata: { plan_id: 'growth' },
+        customer: 'cus_1',
+        subscription: 'sub_1',
+        payment_status: paymentStatus,
+        amount_total: 6900,
+        currency: 'usd',
+      },
+    },
   });
 }
 
@@ -40,9 +91,18 @@ describe('Stripe webhook endpoint', () => {
     vi.clearAllMocks();
     process.env.STRIPE_WEBHOOK_SECRET = SECRET;
     mockState.existing = null;
+    mockState.outbox = [];
+    purchaseDispatch.dispatch.mockReset();
+    purchaseDispatch.dispatch.mockResolvedValue('sent');
+    purchaseContext.get.mockReset();
+    purchaseContext.get.mockResolvedValue('123456789.987654321');
+    purchaseContext.delete.mockReset();
+    purchaseContext.delete.mockResolvedValue(undefined);
+    delete process.env.NEXT_PUBLIC_GA_ID;
+    delete process.env.GA4_MEASUREMENT_PROTOCOL_API_SECRET;
   });
 
-  it('returns 200 for a valid checkout.session.completed event', async () => {
+  it('queues a GA4 purchase only after a paid webhook confirms the session', async () => {
     const raw = buildEvent();
     const req = new Request('http://localhost/api/payments/webhook', {
       method: 'POST',
@@ -53,6 +113,44 @@ describe('Stripe webhook endpoint', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.received).toBe(true);
+    expect(mockState.outbox).toHaveLength(1);
+    expect(mockState.outbox[0]).toMatchObject({
+      provider: 'stripe',
+      transaction_id: 'cs_test_1',
+      value: 69,
+      currency: 'USD',
+      client_id: '123456789.987654321',
+      acquisition_source: 'buyer_intent',
+      solution_slug: 'after-hours-reception',
+    });
+    expect(purchaseDispatch.dispatch).toHaveBeenCalledWith('stripe', 'cs_test_1');
+  });
+
+  it('does not queue a purchase for an unpaid checkout session', async () => {
+    const raw = buildEvent('unpaid');
+    const req = new Request('http://localhost/api/payments/webhook', {
+      method: 'POST',
+      headers: { 'stripe-signature': sign(raw) },
+      body: raw,
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(mockState.outbox).toHaveLength(0);
+  });
+
+  it('does not queue a transaction more than once when Stripe retries the webhook', async () => {
+    const raw = buildEvent();
+    const makeRequest = () => new Request('http://localhost/api/payments/webhook', {
+      method: 'POST',
+      headers: { 'stripe-signature': sign(raw) },
+      body: raw,
+    });
+
+    expect((await POST(makeRequest())).status).toBe(200);
+    expect((await POST(makeRequest())).status).toBe(200);
+    expect(mockState.outbox).toHaveLength(1);
+    expect(purchaseDispatch.dispatch).toHaveBeenCalledTimes(2);
   });
 
   it('returns 400 for an invalid signature', async () => {

@@ -57,6 +57,10 @@ describe('homepage section content schemas', () => {
     expect(testimonialsContentSchema.safeParse({ ...testimonial, items: [{ ...testimonial.items[0], image_url: 'http://insecure.example/photo.png' }] }).success).toBe(false);
   });
 
+  it('allows an empty testimonial list when no verified reviews are available', () => {
+    expect(testimonialsContentSchema.safeParse(landingCopy.testimonials).success).toBe(true);
+  });
+
   it('accepts only known, unique billing plan IDs for display packages', () => {
     const pricing = landingCopy.pricing;
     expect(pricingContentSchema.safeParse(pricing).success).toBe(true);

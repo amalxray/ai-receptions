@@ -20,6 +20,7 @@
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "demo:seed": "node scripts/demo-seed.mjs",
     "demo:reset": "node scripts/demo-reset.mjs",
+    "growth:intel:import": "node scripts/import-growth-search-intent.mjs",
     "seed:expense-categories": "node scripts/seed-expense-categories.mjs"
   },
   "dependencies": {

@@ -19,6 +19,7 @@ import {
   Settings,
   HardDrive,
   Target,
+  Radar,
   PanelRightClose,
   PanelRightOpen,
   Menu,
@@ -57,6 +58,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: '/admin/marketing', label: '📣 تسويق المنصة', icon: Megaphone },
       { href: '/admin/prospects', label: 'العيادات المحتملة', icon: Target },
+      { href: '/admin/growth-intelligence', label: 'ذكاء النمو والاكتساب', icon: Radar },
     ],
   },
   {

@@ -16,7 +16,7 @@ export function buildPublicLeadPayload(values: PublicLeadFormValues) {
     name: values.name.trim(),
     phone: values.phone.trim(),
     ...(email ? { email } : {}),
-    source: 'landing_page_founding_offer' as const,
+    source: 'landing_page_contact' as const,
     metadata: {
       market_country: values.country,
       market_city: values.city.trim(),

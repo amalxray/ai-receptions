@@ -215,10 +215,10 @@ export function lahzaEventKey(event: string, reference: string | null): string {
 export async function wasLahzaEventProcessed(eventKey: string): Promise<boolean> {
   const { data } = await supabaseAdmin
     .from('lahza_webhook_events')
-    .select('id')
+    .select('id, outcome')
     .eq('event_key', eventKey)
     .maybeSingle();
-  return !!data;
+  return Boolean(data && data.outcome !== 'error');
 }
 
 export async function markLahzaEventProcessed(
