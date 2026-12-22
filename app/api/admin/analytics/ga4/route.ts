@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
-import { getGa4Summary } from '@/lib/services/googleGa4';
+import { Ga4ReadError, getGa4Summary } from '@/lib/services/googleGa4';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,11 @@ export async function GET(req: Request) {
     return NextResponse.json({ data });
   } catch (error) {
     return NextResponse.json(
-      { error: 'GA4_READ_FAILED', message: error instanceof Error ? error.message : 'Unknown error' },
+      {
+        error: 'GA4_READ_FAILED',
+        stage: error instanceof Ga4ReadError ? error.stage : 'unknown',
+        message: error instanceof Error ? error.message : 'Unknown error',
+      },
       { status: 502 },
     );
   }
