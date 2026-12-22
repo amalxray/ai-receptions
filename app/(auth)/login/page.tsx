@@ -9,6 +9,8 @@ import { isSafeDashboardPath, isSafeAdminPath, isSafeInvitePath } from '@/lib/se
 import { PRODUCTION_BASE_URL } from '@/lib/communications/links';
 import { tenantSlugFromHostname } from '@/lib/vercel/domains';
 import { useTranslations } from 'next-intl';
+import { isPublicPlanId } from '@/lib/analytics/marketingAttribution';
+import { planSubscriptionHref } from '@/lib/analytics/registrationFlow';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -55,6 +57,8 @@ export default function LoginPage() {
       // `?next=` is honored only for safe internal paths (open-redirect guard):
       // dashboard destinations AND team-invitation links (/invite/{token}).
       const requested = new URLSearchParams(window.location.search).get('next');
+      const selectedPlanValue = new URLSearchParams(window.location.search).get('plan');
+      const selectedPlan = isPublicPlanId(selectedPlanValue) ? selectedPlanValue : null;
       const safeRequested =
         isSafeDashboardPath(requested) || isSafeInvitePath(requested) ? requested : null;
 
@@ -116,7 +120,9 @@ export default function LoginPage() {
               ? safeRequested
               : requestedSlug === tenantSlug
                 ? safeRequested
-                : `/dashboard/${encodeURIComponent(tenantSlug)}/overview`;
+                : selectedPlan
+                  ? planSubscriptionHref(tenantSlug, selectedPlan)
+                  : `/dashboard/${encodeURIComponent(tenantSlug)}/overview`;
           router.replace(destination);
           return;
         }
@@ -130,7 +136,12 @@ export default function LoginPage() {
           .maybeSingle();
         const clinic = Array.isArray(membership?.clinic) ? membership?.clinic[0] : membership?.clinic;
         if (clinic?.slug) {
-          router.replace(safeRequested ?? `/dashboard/${encodeURIComponent(clinic.slug)}/overview`);
+          router.replace(
+            safeRequested ??
+              (selectedPlan
+                ? planSubscriptionHref(clinic.slug, selectedPlan)
+                : `/dashboard/${encodeURIComponent(clinic.slug)}/overview`),
+          );
           return;
         }
       }

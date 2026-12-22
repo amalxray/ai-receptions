@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   destinationPath: 'medical/22222222-2222-2222-2222-222222222222/44444444-4444-4444-4444-444444444444/saved-panorama.png',
   authorizeReverseReferral: vi.fn(),
   authorizeClinicRequest: vi.fn(),
-  authorizeClinicRequest: vi.fn(),
   roleDenied: vi.fn(() => null),
   signMedicalFileUrl: vi.fn(),
   logEvent: vi.fn(),

@@ -39,6 +39,12 @@ const publicLeadSchema = z.object({
   email: z.string().trim().email('A valid email is required').max(254, 'Email is too long').optional().default(''),
   phone: z.string().trim().min(6, 'Phone is required').max(30, 'Phone is too long'),
   source: z.literal('landing_page_founding_offer'),
+  metadata: z.object({
+    market_country: z.enum(['PS', 'JO', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'other']).optional(),
+    market_city: z.string().trim().max(100).optional().default(''),
+    need: z.enum(['ai_reception', 'online_booking', 'clinic_management', 'imaging_workflow', 'other']).optional(),
+    attribution: z.record(z.string(), z.string().max(100)).optional().default({}),
+  }).strict().optional().default({}),
 });
 
 const clinicLeadSchema = z.object({
@@ -55,6 +61,12 @@ type PublicLeadInput = {
   email: string;
   phone: string;
   source: 'landing_page_founding_offer';
+  metadata: {
+    market_country?: string;
+    market_city: string;
+    need?: string;
+    attribution: Record<string, string>;
+  };
 };
 
 export async function GET(request: NextRequest) {
@@ -111,7 +123,16 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const lead = await createPublicLead(parsed.data as unknown as PublicLeadInput);
+      const { attribution: rawAttribution, ...leadMetadata } = parsed.data.metadata;
+      const attribution = Object.fromEntries(
+        Object.entries(rawAttribution).filter(([key]) =>
+          ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id', 'gclid', 'gbraid', 'wbraid', 'source'].includes(key)
+        )
+      );
+      const lead = await createPublicLead({
+        ...parsed.data,
+        metadata: { ...leadMetadata, attribution },
+      } as PublicLeadInput);
       // Never return internal DB fields to the public client.
       return NextResponse.json(
         { id: lead.id, name: lead.name, email: lead.email, phone: lead.phone, source: lead.source, status: lead.status },

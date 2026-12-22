@@ -22,6 +22,7 @@ import {
 } from '@/lib/subscription/upgradeCta';
 import { resolvePendingSelectedPlan } from '@/lib/subscription/pendingPlan';
 import type { EntitlementResource } from '@/lib/subscription/entitlements';
+import { subscriptionCheckoutEndpoint } from '@/lib/analytics/registrationFlow';
 
 type SubscriptionPublic = {
   plan_id: string;
@@ -160,6 +161,7 @@ export default function SubscriptionPage() {
     if (!clinicId) return;
     const q = readQuery();
     setQuery(q);
+    if (q.plan?.endsWith('_yearly')) setPeriod('yearly');
     void load();
 
     // Webhook race: the user can return from Checkout BEFORE the Stripe webhook
@@ -190,7 +192,7 @@ export default function SubscriptionPage() {
       // Paid plans go through a gateway (Lahza for local cards, Stripe for
       // international); free/trial plans resolve directly to a records row.
       const endpoint = paid
-        ? (provider === 'lahza' ? '/api/payments/lahza/checkout' : '/api/payments/checkout')
+        ? subscriptionCheckoutEndpoint(provider)
         : '/api/clinic/subscription';
       const res = await fetch(`${endpoint}?clinic_id=${encodeURIComponent(clinicId)}`, {
         method: 'POST',
@@ -301,6 +303,9 @@ export default function SubscriptionPage() {
     ? query.plan
     : null;
   const suggestedPlan = upgradeResource ? (upgradePlan ?? suggestedPlanFor(upgradeResource)) : null;
+  const selectedMarketingPlan = !query.upgrade && query.plan && SUBSCRIPTION_PLANS.some((p) => p.id === query.plan)
+    ? query.plan
+    : null;
 
   // Trial is a standalone card (no toggle applies to it); the three paid tiers
   // are driven by the monthly/yearly toggle only.
@@ -560,11 +565,15 @@ export default function SubscriptionPage() {
         {tierPlans.map((plan) => {
           const active = plan.id === appliedPlanId;
           const suggested = query.upgrade && suggestedPlan && plan.id === suggestedPlan;
+          const selected = selectedMarketingPlan === plan.id || selectedMarketingPlan === `${plan.id}_yearly`;
           return (
             <article
               key={plan.id}
-              className={`rounded-[1.5rem] border p-5 ${active ? 'border-cyan-500/70 bg-cyan-500/10' : suggested ? 'border-amber-500/70 bg-amber-500/5' : 'border-slate-800 bg-slate-950/70'}`}
+              className={`rounded-[1.5rem] border p-5 ${active ? 'border-cyan-500/70 bg-cyan-500/10' : selected ? 'border-violet-400/80 bg-violet-500/10' : suggested ? 'border-amber-500/70 bg-amber-500/5' : 'border-slate-800 bg-slate-950/70'}`}
             >
+              {selected && !active ? (
+                <span className="mb-2 inline-block rounded-full bg-violet-500/20 px-2 py-0.5 text-xs font-semibold text-violet-200">الباقة المختارة</span>
+              ) : null}
               {suggested && !active ? (
                 <span className="mb-2 inline-block rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-200">مقترحة للترقية</span>
               ) : null}

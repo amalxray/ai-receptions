@@ -12,8 +12,12 @@ function renderToggle(slug: string) {
   return renderToStaticMarkup(
     createElement(
       NextIntlClientProvider,
-      { locale: 'ar', timeZone: 'Asia/Jerusalem', messages: { publicPage: { switchToArabic: 'عربي', switchToEnglish: 'English' } } },
-      createElement(LanguageToggle, { slug })
+      {
+        locale: 'ar',
+        timeZone: 'Asia/Jerusalem',
+        messages: { publicPage: { switchToArabic: 'عربي', switchToEnglish: 'English' } },
+        children: createElement(LanguageToggle, { slug }),
+      },
     )
   );
 }

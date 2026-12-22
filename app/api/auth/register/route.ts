@@ -6,6 +6,7 @@ import { FOUNDING_SLOTS_TOTAL } from '@/lib/landing/landing-copy';
 import { TRIAL_DAYS } from '@/lib/subscription/plans';
 import { addClinicSubdomain } from '@/lib/vercel/domains';
 import { persistClinicProvisioning } from '@/lib/services/clinicProvisioning';
+import { sanitizeMarketingAttribution } from '@/lib/analytics/marketingAttribution';
 
 const registerSchema = z.object({
   email: z.string().email('A valid email is required'),
@@ -17,6 +18,8 @@ const registerSchema = z.object({
     .max(100)
     .regex(/^[a-z0-9-]+$/, 'slug must be lowercase letters, numbers, and dashes'),
   activity_type: z.enum(['clinic', 'imaging_center', 'dental_lab']).default('clinic'),
+  selected_plan_id: z.enum(['basic', 'advanced', 'center']).optional(),
+  attribution: z.record(z.string(), z.string().max(100)).optional(),
 });
 
 /**
@@ -53,7 +56,18 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, password, clinic_name, clinic_slug, activity_type } = parsed.data;
+    const { email, password, clinic_name, clinic_slug, activity_type, selected_plan_id, attribution: rawAttribution } = parsed.data;
+    const attribution = sanitizeMarketingAttribution(rawAttribution);
+    const growthAttribution = {
+      ...attribution,
+      ...(selected_plan_id ? { selected_plan_id } : {}),
+      source: attribution.source ?? 'website_registration',
+    };
+    const clinicSettings = {
+      timezone: 'Asia/Jerusalem',
+      default_appointment_duration_minutes: 30,
+      growth_attribution: growthAttribution,
+    };
 
     // Check slug uniqueness before creating anything
     const { data: existingClinic } = await supabaseAdmin
@@ -130,7 +144,7 @@ export async function POST(req: Request) {
           name: clinic_name,
           slug: clinic_slug,
           activity_type,
-          settings: { timezone: 'Asia/Jerusalem', default_appointment_duration_minutes: 30 },
+          settings: clinicSettings,
           is_founding_member: isFoundingMember,
           founding_price_locked_at: foundingPriceLockedAt,
         })
@@ -144,7 +158,7 @@ export async function POST(req: Request) {
             name: clinic_name,
             slug: clinic_slug,
             activity_type,
-            settings: { timezone: 'Asia/Jerusalem', default_appointment_duration_minutes: 30 },
+            settings: clinicSettings,
           })
           .select('id, name, slug')
           .single();

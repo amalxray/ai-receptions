@@ -1,10 +1,15 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PasswordInput from '@/components/ui/PasswordInput';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { captureCurrentMarketingAttribution } from '@/components/analytics/MarketingAnalytics';
+import { isPublicPlanId } from '@/lib/analytics/marketingAttribution';
+import type { PublicPlanId } from '@/lib/analytics/marketingAttribution';
+import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
+import { registrationLoginHref } from '@/lib/analytics/registrationFlow';
 
 function normalizeSlug(value: string) {
   return value
@@ -27,6 +32,22 @@ export default function RegisterPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [activityType, setActivityType] = useState('clinic');
+  const [selectedPlan, setSelectedPlan] = useState<PublicPlanId | null>(null);
+  const registrationStarted = useRef(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedPlan = params.get('plan');
+    const plan = isPublicPlanId(requestedPlan) ? requestedPlan : null;
+    captureCurrentMarketingAttribution();
+    setSelectedPlan(plan);
+    if (!registrationStarted.current) {
+      trackMarketingEvent('registration_started', {
+        ...(plan ? { plan_id: plan } : {}),
+      });
+      registrationStarted.current = true;
+    }
+  }, []);
 
   const ACTIVITY_OPTIONS = [
     { id: 'clinic', icon: '🦷', label: t('dentalClinic') },
@@ -87,6 +108,8 @@ export default function RegisterPage() {
           clinic_name: clinicName,
           clinic_slug: slug,
           activity_type: activityType,
+          ...(selectedPlan ? { selected_plan_id: selectedPlan } : {}),
+          attribution: captureCurrentMarketingAttribution(),
         }),
       });
 
@@ -98,12 +121,16 @@ export default function RegisterPage() {
         return;
       }
 
+      trackMarketingEvent('registration_completed', {
+        ...(selectedPlan ? { plan_id: selectedPlan } : {}),
+        activity_type: activityType,
+      });
       setMessage(t('registeredSuccess'));
 
       // Server created a confirmed auth user; redirect to login so the user
       // signs in with a fresh, real session.
       setTimeout(() => {
-        router.replace('/login?registered=1');
+        router.replace(registrationLoginHref(selectedPlan, true));
       }, 1200);
     } catch (caught) {
       setError(t('registerNetworkError'));
@@ -118,6 +145,12 @@ export default function RegisterPage() {
           {t('registerTitle', { entity: activityType === 'clinic' ? t('newClinic') : entityLabel })}
         </h1>
         <p className="mt-3 text-slate-400">{t('registerDescription')}</p>
+        {selectedPlan ? (
+          <p className="mt-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-100">
+            تم اختيار باقة {selectedPlan === 'basic' ? 'طبيب' : selectedPlan === 'advanced' ? 'عيادة' : 'مركز'}.
+            بعد إنشاء الحساب ستنتقل إلى صفحة الاشتراك لإكمال اختيارك.
+          </p>
+        ) : null}
 
         <fieldset className="mt-6 space-y-2">
           <legend className="text-sm font-medium text-slate-300">{t('activityType')}</legend>
@@ -236,7 +269,7 @@ export default function RegisterPage() {
 
         <div className="mt-6 text-center text-sm text-slate-500">
           <p>{t('hasAccount')}</p>
-          <Link href="/login" className="text-cyan-300 hover:text-cyan-200">
+          <Link href={registrationLoginHref(selectedPlan)} className="text-cyan-300 hover:text-cyan-200">
             {t('signIn')}
           </Link>
         </div>

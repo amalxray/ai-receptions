@@ -10,6 +10,7 @@ type Props = {
   href?: string;
   onClick?: MouseEventHandler<HTMLButtonElement>;
   type?: 'button' | 'submit';
+  disabled?: boolean;
   className?: string;
   style?: CSSProperties;
 };
@@ -21,6 +22,7 @@ export default function LandingButton({
   href,
   onClick,
   type = 'button',
+  disabled = false,
   className = '',
   style,
 }: Props) {
@@ -61,7 +63,7 @@ export default function LandingButton({
   }
 
   return (
-    <button type={type} onClick={onClick} style={style} className={`${base} ${sizes[size]} ${variants[variant]} ${className}`}>
+    <button type={type} onClick={onClick} disabled={disabled} style={style} className={`${base} ${sizes[size]} ${variants[variant]} ${className}`}>
       {content}
     </button>
   );

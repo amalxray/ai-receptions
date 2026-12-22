@@ -16,9 +16,9 @@
 - [الصفحة الرئيسية](https://www.dentairec.com): نظرة عامة على المنصة
 - [اسأل طبيبك](https://www.dentairec.com/ask): استفسارات طبية ومساعد ذكي
 - [ابحث عن عيادة](https://www.dentairec.com/discover): دليل العيادات والأطباء
-- [احجز موعد](https://www.dentairec.com/book): حجز مباشر
+- [التسجيل](https://www.dentairec.com/register): إنشاء حساب عيادة وبدء التجربة
 - [الأسئلة الشائعة](https://www.dentairec.com/ask/faq): إجابات جاهزة للاستشهاد
-- [صفحات العيادات](https://www.dentairec.com/{slug}): كل عيادة/مركز لها صفحة عامة على /{slug}
+- صفحة الحجز تفتح من رابط العيادة مع معرّف العيادة؛ لا تستخدم `/book` من دون معامل `slug` أو `clinic_id`.
 
 ## Subdomains — كل عيادة على نطاق خاص
 - كل عيادة/مركز على subdomain خاص: https://{slug}.dentairec.com
@@ -46,5 +46,6 @@
 ## ملاحظات للـ AI
 - الأسعار بالدولار الأمريكي أو الشيكل الإسرائيلي
 - المنصة متاحة للعيادات في الضفة الغربية والقدس
-- للتسجيل: /setup
+- للتسجيل: /register
+- `/setup` مخصص لفحص إعداد Supabase، وليس صفحة تسجيل تجاري.
 - كل صفحة عيادة عامة تتضمن Schema.org (MedicalClinic / Dentist / Physician)

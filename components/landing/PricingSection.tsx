@@ -8,6 +8,8 @@ import { Magnetic } from '@/components/ui/magnetic';
 import { ShineBorder } from '@/components/ui/shine-border';
 import { FOUNDING_SLOTS_TOTAL } from '@/lib/landing/landing-copy';
 import { useLandingCopy } from '@/components/landing/LandingContent';
+import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
+import { pricingRegistrationHref } from '@/lib/analytics/registrationFlow';
 
 type TierId = 'basic' | 'advanced' | 'center';
 
@@ -127,7 +129,11 @@ export default function PricingSection() {
                   </ul>
 
                   <Magnetic>
-                    <Link href={`/register?plan=${tier.id}`} className="relative block overflow-hidden rounded-full bg-gradient-to-l from-[#D4AF37] to-[#4F46E5] px-6 py-4 text-center text-lg font-black text-white transition hover:scale-[1.02] hover:shadow-[0_0_24px_rgba(79,70,229,0.3)] motion-reduce:transform-none">
+                    <Link
+                      href={pricingRegistrationHref(tier.id)}
+                      onClick={() => trackMarketingEvent('pricing_plan_click', { plan_id: tier.id })}
+                      className="relative block overflow-hidden rounded-full bg-gradient-to-l from-[#D4AF37] to-[#4F46E5] px-6 py-4 text-center text-lg font-black text-white transition hover:scale-[1.02] hover:shadow-[0_0_24px_rgba(79,70,229,0.3)] motion-reduce:transform-none"
+                    >
                       <span aria-hidden className="pointer-events-none absolute inset-0 -translate-x-full bg-white/25" style={{ animation: tier.highlighted ? 'pricing-shimmer 2.8s linear infinite' : undefined }} />
                       <span className="relative">{tier.buttonText || 'ابدأ الآن'}</span>
                     </Link>

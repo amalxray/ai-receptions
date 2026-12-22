@@ -28,7 +28,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const entries: MetadataRoute.Sitemap = [
     { url: `${base}/`, changeFrequency: 'weekly', priority: 1 },
-    { url: `${base}/book`, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/discover`, changeFrequency: 'weekly', priority: 0.9 },
   ];
 
@@ -47,10 +46,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .from('platform_articles')
       .select('slug, updated_at, published_at')
       .eq('status', 'published')
+      .lte('published_at', new Date().toISOString())
+      .not('slug', 'is', null)
       .order('published_at', { ascending: false });
     for (const a of askArticles ?? []) {
+      if (!a.slug) continue;
       entries.push({
-        url: `${askBase}/article/${a.slug}`,
+        url: `${askBase}/article/${encodeURIComponent(a.slug)}`,
         lastModified: a.updated_at ?? a.published_at ?? undefined,
         changeFrequency: 'monthly',
         priority: 0.6,
@@ -75,7 +77,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // a crawler, and the legacy apex path 301-redirects there (so it cannot be
   // listed either). An un-provisioned tenant is simply absent until its host is
   // ready, and ONE listing answers every slug.
-  const spaces = await getActivitySpaceEntries();
+  const spaces = await getActivitySpaceEntries({ includeArticles: true });
   const registeredHosts = await readVercelProjectDomainNames();
   for (const space of spaces) {
     if (!isSubdomainIn(registeredHosts, space.slug)) continue;
@@ -91,6 +93,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.7,
     });
+    for (const article of space.articles ?? []) {
+      if (!article.title.trim() || !article.content?.trim()) continue;
+      entries.push({
+        url: `${spaceUrl}/articles/${encodeURIComponent(article.id)}`,
+        ...(article.published_at ? { lastModified: article.published_at } : {}),
+        changeFrequency: 'monthly',
+        priority: 0.6,
+      });
+    }
   }
 
   return entries;

@@ -416,6 +416,7 @@ export type ActivitySpaceSeoEntry = {
   name: string;
   city: string | null;
   area: string | null;
+  articles?: { id: string; title: string; content: string | null; published_at: string | null }[];
 };
 
 type SpaceRow = {
@@ -434,7 +435,9 @@ function readDiscoveryFlag(settings: unknown): boolean {
 }
 
 /** Public spaces eligible for Discovery/sitemap (opt-in + active subscription). */
-export async function getActivitySpaceEntries(): Promise<ActivitySpaceSeoEntry[]> {
+export async function getActivitySpaceEntries(
+  options: { includeArticles?: boolean } = {},
+): Promise<ActivitySpaceSeoEntry[]> {
   const { data, error } = await supabaseAdmin
     .from('clinics')
     .select('id, slug, name, activity_type, city, area, settings')
@@ -462,14 +465,34 @@ export async function getActivitySpaceEntries(): Promise<ActivitySpaceSeoEntry[]
     }
   }
 
-  return rows
-    .filter((r) => subscribed.has(r.id) && readDiscoveryFlag(r.settings))
-    .map((r) => ({
+  const eligibleRows = rows.filter((r) => subscribed.has(r.id) && readDiscoveryFlag(r.settings));
+  const articlesByClinic = new Map<string, ActivitySpaceSeoEntry['articles']>();
+  if (options.includeArticles && eligibleRows.length > 0) {
+    const { data: articleRows, error: articlesError } = await supabaseAdmin
+      .from('clinic_articles')
+      .select('clinic_id, id, title, content, published_at')
+      .in('clinic_id', eligibleRows.map((row) => row.id))
+      .eq('enabled', true);
+    if (articlesError) throw new Error(articlesError.message);
+    for (const article of articleRows ?? []) {
+      const current = articlesByClinic.get(article.clinic_id) ?? [];
+      current.push({
+        id: article.id,
+        title: article.title,
+        content: article.content,
+        published_at: article.published_at,
+      });
+      articlesByClinic.set(article.clinic_id, current);
+    }
+  }
+
+  return eligibleRows.map((r) => ({
       kind: normalizeActivityType(r.activity_type),
       slug: r.slug,
       name: r.name,
       city: r.city ?? null,
       area: r.area ?? null,
+      ...(options.includeArticles ? { articles: articlesByClinic.get(r.id) ?? [] } : {}),
     }));
 }
 

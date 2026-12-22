@@ -30,7 +30,7 @@ describe('lead API permission gates', () => {
   it('requires view_leads before listing clinic leads', async () => {
     mockPermission.permissionDenied.mockResolvedValueOnce(new Response(null, { status: 403 }));
 
-    const response = await GET(new Request('https://app.test/api/leads?clinic_id=clinic-1'));
+    const response = await GET(new NextRequest('https://app.test/api/leads?clinic_id=clinic-1'));
 
     expect(response.status).toBe(403);
     expect(mockPermission.permissionDenied).toHaveBeenCalledWith(
@@ -64,5 +64,51 @@ describe('lead API permission gates', () => {
       'manage_leads',
     );
     expect(mockLeads.createLead).not.toHaveBeenCalled();
+  });
+
+  it('stores validated market and campaign details for public leads', async () => {
+    mockLeads.createPublicLead.mockResolvedValueOnce({
+      id: 'lead-1',
+      name: 'عيادة النور',
+      email: 'clinic@example.com',
+      phone: '+970590000000',
+      source: 'landing_page_founding_offer',
+      status: 'new',
+    });
+
+    const response = await POST(new NextRequest('https://app.test/api/leads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'عيادة النور',
+        email: 'clinic@example.com',
+        phone: '+970590000000',
+        source: 'landing_page_founding_offer',
+        metadata: {
+          market_country: 'PS',
+          market_city: 'رام الله',
+          need: 'ai_reception',
+          attribution: {
+            utm_source: 'google',
+            utm_campaign: 'clinic-growth',
+            email: 'should-not-be-stored',
+          },
+        },
+      }),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(mockLeads.createPublicLead).toHaveBeenCalledWith({
+      name: 'عيادة النور',
+      email: 'clinic@example.com',
+      phone: '+970590000000',
+      source: 'landing_page_founding_offer',
+      metadata: {
+        market_country: 'PS',
+        market_city: 'رام الله',
+        need: 'ai_reception',
+        attribution: { utm_source: 'google', utm_campaign: 'clinic-growth' },
+      },
+    });
   });
 });

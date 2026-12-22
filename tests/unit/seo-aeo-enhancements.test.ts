@@ -21,7 +21,7 @@ describe('Clinic schema AEO (platform relations)', () => {
       '@type': 'ReserveAction',
       target: {
         '@type': 'EntryPoint',
-        urlTemplate: 'https://hala-clinic.dentairec.com/book',
+        urlTemplate: 'https://hala-clinic.dentairec.com/book?slug=hala-clinic',
         actionPlatform: 'http://schema.org/DesktopWebPlatform',
       },
       result: { '@type': 'Reservation', name: 'حجز موعد' },

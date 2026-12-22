@@ -285,7 +285,6 @@ describe('N29 — SSR scenarios', () => {
     const html = renderToStaticMarkup(
       createElement(NavBentoGrid, {
         group,
-        variant: 'panel',
         stats: { patientsCount: 43, todayAppointments: 6 },
       })
     );
@@ -313,7 +312,7 @@ describe('N29 — SSR scenarios', () => {
         },
       ],
     };
-    const html = renderToStaticMarkup(createElement(NavBentoGrid, { group, variant: 'panel', stats: {} }));
+    const html = renderToStaticMarkup(createElement(NavBentoGrid, { group, stats: {} }));
     expect(html).toContain('التحليلات');
     expect(html).toContain('🔒');
     expect(html).toContain('/dashboard/upgrade/analytics');

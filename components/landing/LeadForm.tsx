@@ -3,12 +3,18 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import LandingButton from './LandingButton';
+import { captureCurrentMarketingAttribution } from '@/components/analytics/MarketingAnalytics';
+import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
+import { buildPublicLeadPayload } from '@/lib/analytics/leadCapture';
 
 export default function LeadForm() {
   const reducedMotion = useReducedMotion();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [country, setCountry] = useState('');
+  const [city, setCity] = useState('');
+  const [need, setNeed] = useState('');
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
 
@@ -19,14 +25,22 @@ export default function LeadForm() {
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          phone: phone.trim(),
-          ...(email.trim() ? { email: email.trim() } : {}),
-          source: 'landing_page_founding_offer',
-        }),
+        body: JSON.stringify(buildPublicLeadPayload({
+          name,
+          phone,
+          email,
+          country,
+          city,
+          need,
+          attribution: captureCurrentMarketingAttribution(),
+        })),
       });
       if (res.ok) {
+        trackMarketingEvent('contact_request_submitted', {
+          country,
+          need,
+          lead_source: 'landing_page_founding_offer',
+        });
         setStatus('success');
         setMessage('تم استلام مكانك! رح نتواصل معك قريباً.');
       } else {
@@ -84,17 +98,75 @@ export default function LeadForm() {
               <input
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                type="email"
+                maxLength={254}
                 placeholder="clinic@example.com"
                 className="w-full rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
               />
             </motion.div>
+            <motion.div initial={{ opacity: 0, y: reducedMotion ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reducedMotion ? 0 : 0.3 }}>
+              <label htmlFor="lead-country" className="mb-1 block text-sm font-semibold">الدولة</label>
+              <select
+                id="lead-country"
+                required
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
+              >
+                <option value="">اختر الدولة</option>
+                <option value="PS">فلسطين</option>
+                <option value="JO">الأردن</option>
+                <option value="SA">السعودية</option>
+                <option value="AE">الإمارات</option>
+                <option value="KW">الكويت</option>
+                <option value="QA">قطر</option>
+                <option value="BH">البحرين</option>
+                <option value="OM">عُمان</option>
+                <option value="other">أخرى</option>
+              </select>
+            </motion.div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="lead-city" className="mb-1 block text-sm font-semibold">المدينة (اختياري)</label>
+                <input
+                  id="lead-city"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  maxLength={100}
+                  placeholder="مثال: نابلس"
+                  className="w-full rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
+                />
+              </div>
+              <div>
+                <label htmlFor="lead-need" className="mb-1 block text-sm font-semibold">ما الذي تبحث عنه؟</label>
+                <select
+                  id="lead-need"
+                  required
+                  value={need}
+                  onChange={(e) => setNeed(e.target.value)}
+                  className="w-full rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
+                >
+                  <option value="">اختر الاحتياج</option>
+                  <option value="ai_reception">استقبال ذكي للعيادة</option>
+                  <option value="online_booking">حجز ومواعيد</option>
+                  <option value="clinic_management">إدارة العيادة</option>
+                  <option value="imaging_workflow">سير عمل التصوير الطبي</option>
+                  <option value="other">احتياج آخر</option>
+                </select>
+              </div>
+            </div>
 
             {status === 'success' && (
               <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-600">{message}</p>
             )}
             {status === 'error' && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-600">{message}</p>}
 
-            <LandingButton type="submit" size="lg" className="w-full" >
+            <LandingButton
+              type="submit"
+              size="lg"
+              className="w-full"
+              disabled={status === 'submitting' || status === 'success'}
+            >
               {status === 'submitting' ? 'جارٍ الإرسال...' : 'احجز مكانك ←'}
             </LandingButton>
           </form>

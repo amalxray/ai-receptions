@@ -3,7 +3,11 @@ import Link from 'next/link';
 import { listPublishedArticles } from '@/lib/services/askContent';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'المقالات — AI-Receptions' };
+export const metadata: Metadata = {
+  title: 'مقالات صحة الأسنان — سنّي',
+  description: 'مقالات وإرشادات منشورة حول صحة الأسنان والعناية بها.',
+  alternates: { canonical: '/ask/articles' },
+};
 
 export default async function AskArticlesPage() {
   const articles = await listPublishedArticles({ limit: 50 });

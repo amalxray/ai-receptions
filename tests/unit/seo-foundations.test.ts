@@ -81,15 +81,28 @@ describe('PP-8C — sitemap.xml (indexable-only surface)', () => {
       { kind: 'doctor', slug: 'dr-indexable', lastModified: new Date('2026-09-01T00:00:00Z') },
     ];
     mockState.activitySpaces = [
-      { kind: 'clinic', slug: 'demo-clinic', name: 'Demo Clinic', city: null, area: null },
+      {
+        kind: 'clinic',
+        slug: 'demo-clinic',
+        name: 'Demo Clinic',
+        city: null,
+        area: null,
+        articles: [
+          { id: 'public-article', title: 'مقال منشور', content: 'محتوى مفيد', published_at: '2026-09-01T00:00:00Z' },
+          { id: 'empty-article', title: 'مقال فارغ', content: '  ', published_at: null },
+        ],
+      },
     ];
     const result = await sitemap();
     const urls = result.map((e) => e.url);
     expect(urls).toContain('https://clinics.example.com/');
+    expect(urls).not.toContain('https://clinics.example.com/book');
     expect(urls).toContain('https://clinics.example.com/d/dr-indexable');
     // Activity spaces are listed on their canonical tenant SUBDOMAIN (Phase E);
     // the legacy apex path 301-redirects there, so it must never be listed.
     expect(urls).toContain('https://demo-clinic.dentairec.com');
+    expect(urls).toContain('https://demo-clinic.dentairec.com/articles/public-article');
+    expect(urls).not.toContain('https://demo-clinic.dentairec.com/articles/empty-article');
     expect(urls).not.toContain('https://clinics.example.com/demo-clinic');
     // Entity entries are ADDITIVE to the static platform surfaces (/book,
     // /discover, /ask + subpages, published articles) — the contract is

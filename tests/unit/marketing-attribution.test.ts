@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import {
+  attributionFromSearch,
+  isPublicPlanId,
+  resolveMarketingAttribution,
+  sanitizeMarketingAttribution,
+  withMarketingAttribution,
+} from '@/lib/analytics/marketingAttribution';
+import { isCommercialIntentArticle } from '@/lib/seo/commercialIntent';
+
+describe('marketing attribution and plan handoff', () => {
+  it('keeps only bounded campaign attribution and never carries unknown query values', () => {
+    expect(sanitizeMarketingAttribution({
+      utm_source: 'google',
+      utm_campaign: 'palestine-clinic-intent',
+      email: 'person@example.com',
+      utm_term: 'x'.repeat(120),
+    })).toEqual({
+      utm_source: 'google',
+      utm_campaign: 'palestine-clinic-intent',
+      utm_term: 'x'.repeat(100),
+    });
+  });
+
+  it('preserves selected plan and campaign parameters into registration URLs', () => {
+    const attribution = attributionFromSearch('?utm_source=google&utm_campaign=clinic-growth&email=x%40test.com');
+    expect(isPublicPlanId('advanced')).toBe(true);
+    expect(isPublicPlanId('free_trial')).toBe(false);
+    expect(resolveMarketingAttribution('', attribution)).toEqual(attribution);
+    expect(withMarketingAttribution('/register?plan=advanced', '', attribution))
+      .toBe('/register?plan=advanced&utm_source=google&utm_campaign=clinic-growth');
+  });
+
+  it('does not append attribution to external or unrelated routes', () => {
+    expect(withMarketingAttribution('https://example.com/register', '?utm_source=google', {}))
+      .toBe('https://example.com/register');
+    expect(withMarketingAttribution('/privacy', '?utm_source=google', {})).toBe('/privacy');
+  });
+});
+
+describe('commercial article intent', () => {
+  it('identifies articles about clinic software and leaves patient-care topics unchanged', () => {
+    expect(isCommercialIntentArticle({ title: 'كيف تختار نظام استقبال ذكي لعيادة الأسنان؟' })).toBe(true);
+    expect(isCommercialIntentArticle({ title: 'متى أراجع طبيب الأسنان لألم الضرس؟' })).toBe(false);
+  });
+});

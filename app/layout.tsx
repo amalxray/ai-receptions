@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from 'next';
+import { GoogleAnalytics } from '@next/third-parties/google';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
+import MarketingAnalytics from '@/components/analytics/MarketingAnalytics';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
 import './globals.css';
@@ -68,7 +70,7 @@ function OrganizationJsonLd() {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: 'AI-Receptions',
-    alternateName: 'سنّي',
+    alternateName: ['Dentairec', 'سنّي'],
     url: base,
     logo: `${base}/icons/icon-512.png`,
     description:
@@ -95,6 +97,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <OrganizationJsonLd />
+        {process.env.NEXT_PUBLIC_GA_ID ? (
+          <GoogleAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID} />
+        ) : null}
+        <MarketingAnalytics />
         <NextIntlClientProvider locale={locale} messages={messages}>
           {children}
         </NextIntlClientProvider>

@@ -173,7 +173,7 @@ describe('B38/B39 — wiring guard', () => {
     expect(whatsAppUrl.pathname).toBe('/970598757557');
     expect(whatsAppUrl.searchParams.get('text')).toBe(message);
 
-    const links = [...message.matchAll(/https?:\/\/[^\s]+/g)].map(([url]) => url);
+    const links = Array.from(message.matchAll(/https?:\/\/[^\s]+/g), ([url]) => url);
     expect(links).toEqual([reviewUrl]);
     expect(new URL(links[0]).href).toBe(reviewUrl);
   });

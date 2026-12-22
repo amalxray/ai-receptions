@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import ShareButtons from '@/components/ask/ShareButtons';
 import ArticleContentProse from '@/components/ask/ArticleContentProse';
+import CommercialArticleCta from '@/components/ask/CommercialArticleCta';
 import { notFound } from 'next/navigation';
 import { getPublishedArticle, incrementArticleViews } from '@/lib/services/askContent';
 import { getAppBaseUrl } from '@/lib/communications/links';
+import { isCommercialIntentArticle } from '@/lib/seo/commercialIntent';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -13,7 +15,7 @@ const BASE = getAppBaseUrl();
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const article = (await getPublishedArticle(params.slug)) as Record<string, unknown> | null;
-  if (!article) return { title: 'المقال غير موجود' };
+  if (!article) return { title: 'المقال غير موجود', robots: { index: false, follow: false } };
   const img = String(article.featured_image_url ?? '') || ((article.featured_image as { image_url?: string } | null)?.image_url ?? null);
   const title = String(article.title);
   const description = String(article.excerpt ?? '').slice(0, 160) || undefined;
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     keywords: (article.tags as string[] | null) ?? undefined,
     openGraph: { title, description, images: img ? [img, '/og/article-default.png'] : ['/og/article-default.png'], type: 'article', locale: 'ar_PS', siteName: 'سنّي' },
     twitter: { card: 'summary_large_image', title, description, images: [img, '/ask/api/og?title=' + encodeURIComponent(title) + '&type=article'].filter(Boolean) as string[] },
-    alternates: { canonical: `${BASE}/ask/article/${params.slug}` },
+    alternates: { canonical: `${BASE}/ask/article/${encodeURIComponent(params.slug)}` },
   };
 }
 
@@ -33,6 +35,7 @@ export default async function AskArticlePage({ params }: { params: { slug: strin
   await incrementArticleViews(String(article.id));
 
   const img = String(article.featured_image_url ?? '') || ((article.featured_image as { image_url?: string } | null)?.image_url ?? null);
+  const commercialIntent = isCommercialIntentArticle({ title: article.title, tags: article.tags });
   const faqItems = Array.isArray(article.faq)
     ? (article.faq as Array<Record<string, unknown>>).filter(
         (item) => item && typeof item.question === 'string' && typeof item.answer === 'string',
@@ -101,6 +104,9 @@ export default async function AskArticlePage({ params }: { params: { slug: strin
         </section>
       )}
       <div className="mt-8"><ShareButtons url={`/ask/article/${params.slug}`} title={`${String(article.title)} | سنّي`} /></div>
+      {commercialIntent ? (
+        <CommercialArticleCta articleSlug={params.slug} />
+      ) : null}
       <p className="mt-6 text-sm"><Link href="/ask" className="text-cyan-400">💬 استشارة ذكية جديدة</Link></p>
     </main>
   );
