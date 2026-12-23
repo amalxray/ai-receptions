@@ -20,6 +20,7 @@ import {
   Settings,
   HardDrive,
   Target,
+  Radar,
   BarChart3,
   ScanLine,
   PanelRightClose,
@@ -63,6 +64,7 @@ const NAV: NavGroup[] = [
       { href: '/admin/seo', label: 'بحث Google', icon: Globe },
       { href: '/admin/marketing', label: '📣 تسويق المنصة', icon: Megaphone },
       { href: '/admin/prospects', label: 'العيادات المحتملة', icon: Target },
+      { href: '/admin/growth-intelligence', label: 'ذكاء النمو والاكتساب', icon: Radar },
     ],
   },
   {

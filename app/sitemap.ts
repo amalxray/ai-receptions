@@ -5,6 +5,7 @@ import { isSubdomainIn, readVercelProjectDomainNames } from '@/lib/vercel/subdom
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getPublicProfileSeoEntries } from '@/lib/services/doctorPublicProfile';
 import { getActivitySpaceEntries } from '@/lib/services/activityPublicSpace';
+import { BUYER_INTENT_SOLUTIONS } from '@/lib/marketing/buyerIntentSolutions';
 
 /**
  * PP-8C / Digital Healthcare Space — sitemap.xml.
@@ -31,7 +32,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/saudi`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${base}/book`, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/discover`, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/solutions`, changeFrequency: 'monthly', priority: 0.8 },
   ];
+  for (const solution of BUYER_INTENT_SOLUTIONS) {
+    entries.push({
+      url: `${base}/solutions/${solution.slug}`,
+      changeFrequency: 'monthly',
+      priority: 0.7,
+    });
+  }
 
   // /ask public surfaces (Digital Care Assistant)
   const askBase = `${base}/ask`;

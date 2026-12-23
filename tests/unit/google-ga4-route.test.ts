@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   requirePlatformAdmin: vi.fn(),
   getGa4Summary: vi.fn(),
+  Ga4ReadError: class extends Error {
+    constructor(readonly stage: string, message: string) {
+      super(message);
+    }
+  },
 }));
 
 vi.mock('@/lib/services/platformAdmin', () => ({
@@ -10,6 +15,7 @@ vi.mock('@/lib/services/platformAdmin', () => ({
 }));
 
 vi.mock('@/lib/services/googleGa4', () => ({
+  Ga4ReadError: mocks.Ga4ReadError,
   getGa4Summary: mocks.getGa4Summary,
 }));
 
@@ -40,5 +46,18 @@ describe('GET /api/admin/analytics/ga4', () => {
       data: { propertyId: '571217040', activeUsers: 12, sessions: 34, screenPageViews: 56 },
     });
     expect(mocks.getGa4Summary).toHaveBeenCalledWith('2026-12-01', '2026-12-21');
+  });
+
+  it('preserves the original error while reporting the failed read stage', async () => {
+    const message = 'Request had insufficient authentication scopes.';
+    mocks.getGa4Summary.mockRejectedValue(new mocks.Ga4ReadError('ga4_data_api', message));
+    const res = await GET(new Request('https://x.test/api/admin/analytics/ga4'));
+
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toEqual({
+      error: 'GA4_READ_FAILED',
+      stage: 'ga4_data_api',
+      message,
+    });
   });
 });
