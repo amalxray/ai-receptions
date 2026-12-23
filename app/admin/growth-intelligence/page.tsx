@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getAppBaseUrl } from '@/lib/communications/links';
 import AcquisitionAnalyticsPanel from '@/components/admin/growth-intelligence/AcquisitionAnalyticsPanel';
 
 type Opportunity = {
@@ -68,19 +69,26 @@ export default async function GrowthIntelligencePage({
   let tableUnavailable = false;
   let dataError: string | null = null;
   try {
-    let query = supabaseAdmin
-      .from('growth_search_opportunities')
-      .select('*')
-      .order('purchase_intent_score', { ascending: false })
-      .limit(500);
-    if (searchParams?.country) query = query.eq('country', searchParams.country);
-    if (searchParams?.language) query = query.eq('language', searchParams.language);
-    const { data, error } = await query;
-    if (error) {
+    const requestHeaders = headers();
+    const response = await fetch(`${getAppBaseUrl()}/api/admin/growth-intelligence`, {
+      cache: 'no-store',
+      headers: {
+        cookie: requestHeaders.get('cookie') ?? '',
+      },
+    });
+    const body = await response.json() as {
+      data?: { opportunities?: Opportunity[] };
+      error?: string;
+      detail?: string;
+    };
+    if (!response.ok) {
       tableUnavailable = true;
-      dataError = error.message;
+      dataError = body.detail ?? body.error ?? 'تعذر الوصول إلى بيانات النمو';
     } else {
-      opportunities = (data ?? []) as Opportunity[];
+      opportunities = (body.data?.opportunities ?? []).filter((item) => (
+        (!searchParams?.country || item.country === searchParams.country) &&
+        (!searchParams?.language || item.language === searchParams.language)
+      ));
     }
   } catch (error) {
     tableUnavailable = true;
