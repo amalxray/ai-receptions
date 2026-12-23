@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 
 type SearchConsoleSummary = {
   totals: { clicks: number; impressions: number; ctr: number; position: number };
-  period: { from: string; to: string };
+  startDate: string;
+  endDate: string;
   lastSuccessfulFetchAt: string;
 };
 
@@ -157,7 +158,7 @@ export default function AcquisitionAnalyticsPanel() {
           label="Search Console"
           connected={searchHasStatus ? searchConnected : null}
           detail={searchData
-            ? `الفترة ${searchData.period.from} إلى ${searchData.period.to} · آخر جلب ناجح ${formatDateTime(searchData.lastSuccessfulFetchAt)}`
+            ? `الفترة ${searchData.startDate} إلى ${searchData.endDate} · آخر جلب ناجح ${formatDateTime(searchData.lastSuccessfulFetchAt)}`
             : searchError ?? (searchStatus?.configured ? 'لم تُقرأ البيانات بعد' : 'التفويض أو الإعداد غير متاح')}
         />
         <Status
