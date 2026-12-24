@@ -7,6 +7,8 @@ import { TRIAL_DAYS } from '@/lib/subscription/plans';
 import { addClinicSubdomain } from '@/lib/vercel/domains';
 import { persistClinicProvisioning } from '@/lib/services/clinicProvisioning';
 import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import { findUniqueProspectMatch, linkProspectToClinic } from '@/lib/services/prospectIdentity';
 
 const registerSchema = z.object({
   email: z.string().email('A valid email is required'),
@@ -17,6 +19,7 @@ const registerSchema = z.object({
     .min(1)
     .max(100)
     .regex(/^[a-z0-9-]+$/, 'slug must be lowercase letters, numbers, and dashes'),
+  phone: z.string().trim().max(30).optional(),
   activity_type: z.enum(['clinic', 'imaging_center', 'dental_lab']).default('clinic'),
   country: z.enum(['PS', 'SA', 'AE', 'JO', 'KW']),
   city: z.string().trim().max(120).nullable().optional(),
@@ -62,7 +65,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, password, clinic_name, clinic_slug, activity_type, country, city, attribution: rawAttribution } = parsed.data;
+    const {
+      email,
+      password,
+      clinic_name,
+      clinic_slug,
+      activity_type,
+      country,
+      city,
+      phone,
+      attribution: rawAttribution,
+    } = parsed.data;
     const growthAttribution = {
       source: rawAttribution?.source ?? 'website_registration',
       utm_source: rawAttribution?.utm_source ?? null,
@@ -152,6 +165,7 @@ export async function POST(req: Request) {
           activity_type,
           country,
           city: city || null,
+          ...(phone ? { phone } : {}),
           settings: clinicSettings,
           is_founding_member: isFoundingMember,
           founding_price_locked_at: foundingPriceLockedAt,
@@ -168,6 +182,7 @@ export async function POST(req: Request) {
             activity_type,
             country,
             city: city || null,
+            ...(phone ? { phone } : {}),
             settings: clinicSettings,
           })
           .select('id, name, slug')
@@ -181,6 +196,39 @@ export async function POST(req: Request) {
 
       if (clinicError) throw new Error(clinicError.message);
       if (!clinic) throw new Error('Clinic creation returned no row');
+
+      let matchedProspectId: string | undefined;
+      try {
+        const prospectMatch = await findUniqueProspectMatch({ email, phone });
+        if (prospectMatch) {
+          matchedProspectId = prospectMatch.prospect.id;
+          await linkProspectToClinic({
+            prospect: prospectMatch.prospect,
+            method: prospectMatch.method,
+            clinicId: clinic.id,
+            source: growthAttribution.source,
+            utmSource: growthAttribution.utm_source,
+            utmCampaign: growthAttribution.utm_campaign,
+            utmContent: growthAttribution.utm_content,
+          });
+        }
+      } catch (identityError) {
+        logEvent('prospect_clinic_identity_link_failed', {
+          clinic_id: clinic.id,
+          error: identityError instanceof Error ? identityError.message : 'Unknown error',
+        }, 'warn');
+      }
+
+      await recordGrowthAcquisitionEvent({
+        type: 'registration_completed',
+        sourceKey: `registration_completed:${clinic.id}`,
+        prospectId: matchedProspectId,
+        source: growthAttribution.source,
+        utmSource: growthAttribution.utm_source,
+        utmCampaign: growthAttribution.utm_campaign,
+        utmContent: growthAttribution.utm_content,
+      });
+
       // Every new clinic starts with the canonical 30-day trial plan.
       const trialStartedAt = new Date();
       const trialEndsAt = new Date(trialStartedAt.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000);

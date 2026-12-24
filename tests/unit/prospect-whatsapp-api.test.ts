@@ -18,6 +18,10 @@ vi.mock('@/lib/services/platformAdmin', () => ({
     ? { ok: true, admin: { id: 'admin', user_id: 'admin-user', email: 'admin@example.test', role: 'owner' } }
     : { ok: false, status: 403 }),
 }));
+const growthMocks = vi.hoisted(() => ({ recordGrowthAcquisitionEvent: vi.fn() }));
+vi.mock('@/lib/analytics/growthAcquisitionEvents', () => ({
+  recordGrowthAcquisitionEvent: growthMocks.recordGrowthAcquisitionEvent,
+}));
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: {
@@ -73,6 +77,7 @@ describe('admin prospect WhatsApp tracking API', () => {
       metadata: { source: 'manual', whatsapp_sent: 2 },
     };
     state.update = null;
+    growthMocks.recordGrowthAcquisitionEvent.mockResolvedValue(true);
   });
 
   it('records a WhatsApp attempt, increments the count and contacts a new prospect', async () => {
@@ -118,6 +123,7 @@ describe('admin prospect WhatsApp tracking API', () => {
 
   it.each([
     ['replied', 'replied'],
+    ['meeting', 'meeting'],
     ['rejected', 'rejected'],
   ])('updates status for the %s follow-up action', async (action, expectedStatus) => {
     const response = await patch(action);

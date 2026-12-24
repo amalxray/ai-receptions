@@ -6,10 +6,11 @@ import {
   NEEDS_ENRICHMENT_MESSAGE,
 } from '@/lib/services/prospecting/prospectEmail';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 const paramsSchema = z.string().uuid();
 const actionSchema = z.object({
-  action: z.enum(['opened', 'replied', 'no_reply', 'rejected']),
+  action: z.enum(['opened', 'replied', 'meeting', 'no_reply', 'rejected']),
 }).strict();
 const editSchema = z.object({
   clinic_name: z.string().trim().min(2).max(200).optional(),
@@ -127,6 +128,10 @@ export async function PATCH(
     case 'replied':
       status = 'replied';
       break;
+    case 'meeting':
+      status = 'meeting';
+      metadata.prospect_qualified_at = now;
+      break;
     case 'no_reply':
       metadata.last_whatsapp_no_reply = now;
       break;
@@ -143,6 +148,32 @@ export async function PATCH(
     .single();
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  if (parsedAction.data.action === 'opened') {
+    await recordGrowthAcquisitionEvent({
+      type: 'commercial_visit',
+      sourceKey: `prospect_contacted:${id.data}`,
+      prospectId: id.data,
+      source: 'prospecting_whatsapp',
+      metadata: { stage: 'prospect_contacted' },
+    });
+  } else if (parsedAction.data.action === 'replied') {
+    await recordGrowthAcquisitionEvent({
+      type: 'commercial_visit',
+      sourceKey: `prospect_replied:${id.data}`,
+      prospectId: id.data,
+      source: 'prospecting_whatsapp',
+      metadata: { stage: 'prospect_replied' },
+    });
+  } else if (parsedAction.data.action === 'meeting') {
+    await recordGrowthAcquisitionEvent({
+      type: 'commercial_visit',
+      sourceKey: `prospect_qualified:${id.data}`,
+      prospectId: id.data,
+      source: 'prospecting_manual',
+      metadata: { stage: 'prospect_qualified' },
+    });
   }
 
   return NextResponse.json({ data });

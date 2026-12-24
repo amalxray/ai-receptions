@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 const OVERPASS_URLS = [
   'https://overpass-turbo.eu/api/interpreter',
@@ -415,6 +416,15 @@ export async function saveClinicsToProspects(
   }
 
   const inserted = data?.length ?? 0;
+  for (const row of data ?? []) {
+    await recordGrowthAcquisitionEvent({
+      type: 'commercial_visit',
+      sourceKey: `prospect_created:${row.id}`,
+      prospectId: row.id,
+      source: 'prospect_discovery',
+      metadata: { stage: 'prospect_created' },
+    });
+  }
   return {
     inserted,
     skipped: clinics.length - inserted,

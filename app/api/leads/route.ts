@@ -5,6 +5,9 @@ import { getSupabaseEnvConfig } from '@/lib/config';
 import { demoFallbackAllowed } from '@/lib/demoState';
 import { permissionDenied } from '@/lib/services/permissionGate';
 import type { Lead } from '@/types/lead';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import { findUniqueProspectMatch } from '@/lib/services/prospectIdentity';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const NOT_CONFIGURED_RESPONSE = {
   error: 'قاعدة البيانات غير مُهيّأة على هذا النشر — تعذّر تنفيذ الطلب',
@@ -36,9 +39,19 @@ let nextLeadId = demoLeads.length + 1;
 // clinic_id is NOT accepted here — it is always forced to null server-side.
 const publicLeadSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(200, 'Name is too long'),
-  email: z.string().trim().email('A valid email is required').max(254, 'Email is too long').optional().default(''),
+  email: z.union([
+    z.string().trim().email('A valid email is required').max(254, 'Email is too long'),
+    z.literal(''),
+  ]).optional().default(''),
   phone: z.string().trim().min(6, 'Phone is required').max(30, 'Phone is too long'),
-  source: z.literal('landing_page_founding_offer'),
+  source: z.enum(['landing_page_contact', 'landing_page_founding_offer']),
+  request_id: z.string().trim().min(8).max(100).optional(),
+  metadata: z.object({
+    market_country: z.enum(['PS', 'JO', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'other']).optional(),
+    market_city: z.string().trim().max(100).optional().default(''),
+    need: z.enum(['ai_reception', 'online_booking', 'clinic_management', 'imaging_workflow', 'other']).optional(),
+    attribution: z.record(z.string(), z.string().max(100)).optional().default({}),
+  }).strict().optional().default({}),
 });
 
 const clinicLeadSchema = z.object({
@@ -49,13 +62,6 @@ const clinicLeadSchema = z.object({
   source: z.string().max(200),
   status: z.string().max(50),
 });
-
-type PublicLeadInput = {
-  name: string;
-  email: string;
-  phone: string;
-  source: 'landing_page_founding_offer';
-};
 
 export async function GET(request: NextRequest) {
   const config = getSupabaseEnvConfig();
@@ -101,7 +107,15 @@ export async function POST(request: NextRequest) {
   // ─── Public landing-page lead path ───
   // If the payload looks like a landing-page founding offer, validate strictly
   // and insert via the server-side service-role path (clinic_id forced NULL).
-  if (body && typeof body === 'object' && 'source' in body && (body as { source?: unknown }).source === 'landing_page_founding_offer') {
+  if (
+    body
+    && typeof body === 'object'
+    && 'source' in body
+    && (
+      body.source === 'landing_page_contact'
+      || body.source === 'landing_page_founding_offer'
+    )
+  ) {
     const parsed = publicLeadSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -111,7 +125,97 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const lead = await createPublicLead(parsed.data as unknown as PublicLeadInput);
+      const { attribution: rawAttribution, ...leadMetadata } = parsed.data.metadata;
+      const attribution = Object.fromEntries(
+        Object.entries(rawAttribution).filter(([key]) =>
+          ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id', 'gclid', 'gbraid', 'wbraid', 'source'].includes(key),
+        ),
+      );
+      const requestKey = parsed.data.request_id?.trim() || null;
+      if (requestKey) {
+        const { data: existingLeads, error: lookupError } = await supabaseAdmin
+          .from('leads')
+          .select('id, name, email, phone, source, status, metadata')
+          .limit(1000);
+        if (!lookupError) {
+          const existing = (existingLeads ?? []).find((row) => {
+            const metadata = row.metadata && typeof row.metadata === 'object'
+              ? row.metadata as Record<string, unknown>
+              : {};
+            return metadata.request_key === requestKey;
+          });
+          if (existing) {
+            return NextResponse.json(
+              { id: existing.id, name: existing.name, email: existing.email, phone: existing.phone, source: existing.source, status: existing.status, idempotent: true },
+              { status: 200 },
+            );
+          }
+        }
+      }
+
+      const prospectMatch = await findUniqueProspectMatch({
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+      });
+      const leadMetadataWithIdentity = {
+        ...leadMetadata,
+        attribution,
+        ...(requestKey ? { request_key: requestKey } : {}),
+        ...(prospectMatch
+          ? {
+              prospect_id: prospectMatch.prospect.id,
+              prospect_match_method: prospectMatch.method,
+              prospect_matched_at: new Date().toISOString(),
+            }
+          : {}),
+      };
+      const lead = await createPublicLead({
+        name: parsed.data.name,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+        source: 'landing_page_contact',
+        metadata: leadMetadataWithIdentity,
+        marketing_attribution: Object.fromEntries(
+          Object.entries(attribution).filter(([, value]) => typeof value === 'string'),
+        ),
+      });
+
+      if (prospectMatch) {
+        const { data: prospect, error: prospectError } = await supabaseAdmin
+          .from('prospects')
+          .select('id, status, metadata')
+          .eq('id', prospectMatch.prospect.id)
+          .maybeSingle();
+        if (!prospectError && prospect) {
+          const prospectMetadata = prospect.metadata && typeof prospect.metadata === 'object'
+            ? { ...prospect.metadata as Record<string, unknown> }
+            : {};
+          await supabaseAdmin
+            .from('prospects')
+            .update({
+              metadata: {
+                ...prospectMetadata,
+                latest_lead_id: lead.id,
+                latest_lead_at: new Date().toISOString(),
+                ...(prospectMetadata.first_touch_source
+                  ? {}
+                  : { first_touch_source: attribution.source ?? 'landing_page' }),
+              },
+            })
+            .eq('id', prospect.id);
+        }
+      }
+
+      await recordGrowthAcquisitionEvent({
+        type: 'lead_request',
+        sourceKey: `lead_request:${lead.id}`,
+        country: leadMetadata.market_country,
+        prospectId: prospectMatch?.prospect.id,
+        source: attribution.source,
+        utmSource: attribution.utm_source,
+        utmCampaign: attribution.utm_campaign,
+        utmContent: attribution.utm_content,
+      });
       // Never return internal DB fields to the public client.
       return NextResponse.json(
         { id: lead.id, name: lead.name, email: lead.email, phone: lead.phone, source: lead.source, status: lead.status },

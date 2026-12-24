@@ -16,6 +16,9 @@ export default function LeadForm() {
     e.preventDefault();
     setStatus('submitting');
     try {
+      const requestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -24,6 +27,7 @@ export default function LeadForm() {
           phone: phone.trim(),
           ...(email.trim() ? { email: email.trim() } : {}),
           source: 'landing_page_founding_offer',
+          request_id: requestId,
         }),
       });
       if (res.ok) {

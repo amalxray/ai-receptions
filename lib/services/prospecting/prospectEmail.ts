@@ -5,6 +5,7 @@ import {
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getEmailProvider } from '@/lib/communications/email/provider';
 import { getAppBaseUrl } from '@/lib/communications/links';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 export const DAILY_EMAIL_LIMIT = 50;
 export const NEEDS_ENRICHMENT_CODE = 'NEEDS_ENRICHMENT';
@@ -257,6 +258,13 @@ export async function sendProspectEmail(
     })
     .eq('id', prospect.id);
   if (error) throw new ProspectEmailError(500, `تم الإرسال لكن تعذر تحديث بيانات العيادة: ${error.message}`);
+  await recordGrowthAcquisitionEvent({
+    type: 'commercial_visit',
+    sourceKey: `prospect_contacted:${prospect.id}`,
+    prospectId: prospect.id,
+    source: 'prospecting_email',
+    metadata: { stage: 'prospect_contacted' },
+  });
 
   return { id: prospect.id, email: prospect.email, subject, sentAt, resendId };
 }
