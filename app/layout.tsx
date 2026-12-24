@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { GoogleAnalytics } from '@next/third-parties/google';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
 import { getAppBaseUrl } from '@/lib/communications/links';
@@ -19,7 +20,7 @@ const tajawal = Tajawal({
 export const metadata: Metadata = {
   metadataBase: new URL(getAppBaseUrl()),
   title: 'AI-Receptions — موظفة الاستقبال الرقمية لعيادتك',
-  description: 'نظام استقبال ذكي لعيادات الأسنان مع محادثة AI، حجز 24/7، وأمان كامل.',
+  description: 'مساعد محادثة لعيادات الأسنان يجيب عن استفسارات المرضى وفق معلومات العيادة ويوجه طلبات المواعيد بحسب إعداداتها.',
   // Bing Webmaster verification → renders <meta name="msvalidate.01" content="…">
   // PWA - installable app: web manifest, iOS standalone meta and icons.
   manifest: '/manifest.json',
@@ -67,7 +68,7 @@ function OrganizationJsonLd() {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: 'AI-Receptions',
-    alternateName: 'سنّي',
+    alternateName: ['Dentairec', 'سنّي'],
     url: base,
     logo: `${base}/icons/icon-512.png`,
     description:

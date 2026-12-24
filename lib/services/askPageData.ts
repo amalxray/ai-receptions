@@ -2,12 +2,13 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { clinicSpaceUrl } from '@/lib/vercel/domains';
 import { resolveTenantPublicUrls } from '@/lib/vercel/tenantLinks';
-import { prioritizeAskClinics } from '@/lib/services/askClinicDirectory';
+import { filterEligibleAskClinics } from '@/lib/services/askClinicDirectory';
+import { getActivitySpaceEntries } from '@/lib/services/activityPublicSpace';
 import { readPublicProfileLogo } from '@/lib/services/askClinicPresentation';
 import { localStorageImageUrl } from '@/lib/media/localStorageImages';
 
 export async function getAskPageData() {
-  const [settingsRes, tipsRes, articlesRes, storiesRes, faqRes, clinicsRes, galleryRes, clinicsCount, patientsCount, citiesCount] = await Promise.all([
+  const [settingsRes, tipsRes, articlesRes, storiesRes, faqRes, clinicsRes, galleryRes, clinicsCount, patientsCount, citiesCount, eligibleSpaces] = await Promise.all([
     supabaseAdmin.from('platform_ask_settings').select('key, value'),
     supabaseAdmin.from('platform_tips').select('id, title, content, icon, category').eq('is_active', true).order('sort_order').limit(6),
     supabaseAdmin.from('platform_articles').select('id, title, slug, excerpt, category, published_at, featured_image_url, featured_image:featured_image_id(image_url)').eq('status', 'published').order('published_at', { ascending: false }).limit(6),
@@ -18,6 +19,7 @@ export async function getAskPageData() {
     supabaseAdmin.from('clinics').select('*', { count: 'exact', head: true }).is('deleted_at', null),
     supabaseAdmin.from('patients').select('*', { count: 'exact', head: true }).is('deleted_at', null),
     supabaseAdmin.from('platform_cities').select('*', { count: 'exact', head: true }).eq('is_active', true),
+    getActivitySpaceEntries(),
   ]);
   const settings: Record<string, unknown> = {};
   for (const row of settingsRes.data ?? []) settings[row.key] = row.value;
@@ -25,7 +27,8 @@ export async function getAskPageData() {
   // here, on the server, so the client never has to know the domain shape.
   // Pin the real imaging center ahead of demo/other tenants; the database query
   // is bounded and deterministic, and the client still receives the same row id.
-  const clinics = prioritizeAskClinics(clinicsRes.data ?? []);
+  const eligibleSlugs = new Set(eligibleSpaces.map((space) => space.slug));
+  const clinics = filterEligibleAskClinics(clinicsRes.data ?? [], eligibleSlugs);
   // Every partner card links to a URL that is reachable RIGHT NOW (P1): the
   // canonical tenant subdomain when its host is registered on the Vercel
   // project, otherwise the compatibility page `/c/{slug}`. ONE Vercel listing

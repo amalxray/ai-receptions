@@ -395,7 +395,6 @@ export default function AdminArticlesPage() {
                 <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-violet-500" /> ⭐ مقال مميز
               </label>
             </div>
-
             <div className="mt-4">
               <p className="text-xs text-slate-400">المحتوى *</p>
               <div className="mt-1 flex flex-wrap gap-1">

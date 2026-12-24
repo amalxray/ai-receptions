@@ -3,8 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import BookingConfirmationCard from '@/components/public/BookingConfirmationCard';
 
-beforeAll(() => vi.stubGlobal('React', React));
-afterAll(() => vi.unstubAllGlobals());
+beforeAll(() => {
+  vi.stubGlobal('React', React);
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const booking = {
   appointmentId: 'appointment-1',

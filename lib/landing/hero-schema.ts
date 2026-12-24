@@ -87,7 +87,7 @@ export const testimonialsContentSchema = z.object({
     specialty: nonEmptyText(120),
     rating: z.number().int().min(1).max(5),
     image_url: safeMediaUrl.optional().default(''),
-  }).passthrough()).min(1).max(30),
+  }).passthrough()).max(30),
 }).passthrough();
 
 const billingPlanIdSchema = z.enum(['basic', 'advanced', 'center']);

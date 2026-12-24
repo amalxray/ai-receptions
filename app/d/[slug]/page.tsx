@@ -59,12 +59,11 @@ export async function generateMetadata({
   const title = profile.specialty
     ? `${profile.name} — ${profile.specialty}`
     : profile.name;
-  // تم إخفاء الاستقبال الذكي من العرض (revert: أضِف «أو تحدث مع الاستقبال الذكي» بعد «احجز موعدك»)
   const description =
     profile.bio?.slice(0, 160) ??
     (profile.specialty
-      ? `${profile.specialty} في ${profile.clinic.name} — احجز موعدك.`
-      : `${profile.clinic.name} — احجز موعدك.`);
+      ? `${profile.specialty} لدى ${profile.clinic.name} — احجز موعدك أو تحدث مع الاستقبال الذكي.`
+      : `${profile.clinic.name} — احجز موعدك أو تحدث مع الاستقبال الذكي.`);
   const canonical = doctorPublicUrl(profile.slug);
   const hreflang = profile.visibility === 'indexable' ? buildHreflangLinks(canonical) : undefined;
 
@@ -98,19 +97,17 @@ function HeroCtas({ bookingUrl, chatUrl }: { bookingUrl: string; chatUrl: string
           href={bookingUrl}
           className="rounded-lg bg-teal-500 px-8 py-3 text-center font-semibold text-stone-900 transition hover:bg-teal-400"
         >
-          احجز موعدًا
+          عرض خيارات الحجز
         </a>
-        {/* AI Chat hidden — re-enable by uncommenting (chatUrl param kept for revert)
         <a
           href={chatUrl}
-          className="rounded-lg border border-stone-600 px-8 py-3 text-center font-semibold text-stone-100 transition hover:border-stone-400"
+          className="rounded-lg border border-stone-600 px-8 py-3 text-center font-semibold text-stone-100 transition hover:border-teal-400"
         >
           تحدث مع الاستقبال الذكي
         </a>
-        */}
       </div>
       <p className="mt-3 text-center text-xs text-stone-500">
-        الحجز يتم عبر نظام العيادة مباشرة — بدون مكالمات أو انتظار، ويعمل على مدار الساعة.
+        ابدأ الحجز أو تحدث مع الاستقبال الذكي في أي وقت؛ ويعرض النظام تأكيد الموعد عند اكتمال الحجز بنجاح.
       </p>
     </div>
   );
@@ -180,14 +177,6 @@ export default async function DoctorPublicPage({ params }: DoctorPublicPageProps
       </section>
 
       <div className="mx-auto max-w-3xl px-4 py-10">
-        {/* ============ EMPATHY (PR-EMO) ============ */}
-        <section className="mb-10 rounded-xl border border-stone-800 bg-stone-900 p-5 text-center">
-          <p className="text-sm leading-relaxed text-stone-300">
-            مشغول في العمل؟ لا وقت للمكالمات؟ اكتب مشكلتك للاستقبال الذكي وسيساعدك على
-            اختيار الخدمة المناسبة وحجز الوقت المناسب — خطوة بخطوة ودون ضغط.
-          </p>
-        </section>
-
         {/* ============ AUTHORITY — عن الطبيب ============ */}
         <section className="mb-10">
           <h2 className="mb-3 text-xl font-semibold text-white">عن الطبيب</h2>
@@ -235,7 +224,7 @@ export default async function DoctorPublicPage({ params }: DoctorPublicPageProps
             </ul>
           ) : (
             <p className="rounded-xl border border-dashed border-stone-700 p-4 text-sm text-stone-500">
-              لا توجد خدمات منشورة بعد — تواصل مع الاستقبال للاستفسار عن الخدمات المتاحة.
+              لا توجد خدمات منشورة على هذه الصفحة بعد. راجع صفحة الحجز للاطلاع على الخيارات المتاحة لدى العيادة.
             </p>
           )}
         </section>
@@ -290,7 +279,7 @@ export default async function DoctorPublicPage({ params }: DoctorPublicPageProps
         <section className="mb-10 rounded-xl border border-teal-500/30 bg-stone-900 p-6 text-center">
           <h2 className="text-xl font-semibold text-white">جاهز للخطوة التالية؟</h2>
           <p className="mt-2 text-sm text-stone-400">
-            اختر الوقت المناسب لك عبر الحجز المباشر، أو اسأل الاستقبال الذكي عن أي خدمة قبل أن تحدد.
+            احجز موعدك أو تحدث مع الاستقبال الذكي المتاح على مدار الساعة.
           </p>
           <div className="mt-5">
             <HeroCtas bookingUrl={profile.bookingUrl} chatUrl={profile.chatUrl} />

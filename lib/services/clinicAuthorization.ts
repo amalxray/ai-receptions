@@ -59,11 +59,11 @@ export async function getAuthorizedClinicMember(req: Request, clinicId: string) 
  * Known clinic roles. The DB currently only contains 'owner', but these are
  * the roles the system recognizes; unknown roles are treated as least-privilege.
  */
-export const CLINIC_ROLES = ['owner', 'manager', 'doctor', 'receptionist', 'accountant', 'staff'] as const;
+export const CLINIC_ROLES = ['owner', 'admin', 'manager', 'doctor', 'receptionist', 'accountant', 'staff'] as const;
 export type ClinicRole = (typeof CLINIC_ROLES)[number];
 
 /** Roles allowed to perform administrative/mutating actions on clinic config. */
-export const ADMIN_ROLES: readonly string[] = ['owner', 'manager'];
+export const ADMIN_ROLES: readonly string[] = ['owner', 'admin', 'manager'];
 /** Roles allowed to READ operational clinic data (members of the clinic). */
 export const DATA_ROLES: readonly string[] = [...ADMIN_ROLES, 'doctor', 'receptionist', 'staff'];
 

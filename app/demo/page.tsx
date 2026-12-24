@@ -6,34 +6,41 @@ export default function DemoPage() {
       <div className="mx-auto max-w-5xl space-y-10">
         <div className="rounded-[2rem] border border-slate-800 bg-slate-900/80 p-10 shadow-xl shadow-slate-950/30">
           <span className="inline-flex rounded-full bg-cyan-500/15 px-4 py-1 text-sm font-semibold text-cyan-300">
-            دموى خاص بالعيادات
+            عرض تجريبي لأصحاب العيادات
           </span>
-          <h1 className="mt-6 text-4xl font-semibold text-white">صفحة العرض التجاري لDental AI Receptionist</h1>
+          <h1 className="mt-6 text-4xl font-semibold text-white">
+            استقبل استفسارات مرضاك وحدد المواعيد بوضوح
+          </h1>
           <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-300">
-            مصممة لتسويق الخدمة لعيادات الأسنان: استقبال طلبات المواعيد، إدارة العملاء المحتملين، ونظام دردشة ذكي لمساعدة فريق الاستقبال.
+            يساعد Dentairec فريق العيادة عبر محادثة للموقع تعمل على مدار الساعة،
+            وتجيب وفق معلومات العيادة وخدماتها، وتعرض مسار حجز متاحاً لمنع تعارض المواعيد.
+            لا يمثل الاستقبال الذكي استقبالاً هاتفياً إلا إذا أُضيفت قنواته منفصلة.
           </p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <Link href="/login" className="inline-flex items-center justify-center rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400">
-              دخول لوحة التحكم
+            <Link href="/register" className="inline-flex items-center justify-center rounded-full bg-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-cyan-400">
+              ابدأ تجربة عيادتك
             </Link>
-            <Link href="/" className="inline-flex items-center justify-center rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold text-slate-100 hover:border-slate-500">
-              العودة للرئيسية
+            <Link href="/?source=demo&utm_content=clinic-owner#founding" className="inline-flex items-center justify-center rounded-full border border-cyan-400 px-6 py-3 text-sm font-semibold text-cyan-100 hover:bg-cyan-400/10">
+              اطلب عرضاً توضيحياً
+            </Link>
+            <Link href="/login" className="inline-flex items-center justify-center rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold text-slate-100 hover:border-slate-500">
+              لدي حساب — دخول لوحة التحكم
             </Link>
           </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
           <article className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-lg shadow-slate-950/20">
-            <h2 className="text-xl font-semibold text-white">تحسين استقبال المرضى</h2>
-            <p className="mt-3 text-slate-400">العملاء يحصلون على سرعة استجابة أكبر، وتخفيض في المكالمات غير الضرورية، وتجربة أكثر احترافية.</p>
+            <h2 className="text-xl font-semibold text-white">استجابة للمعلومات المنشورة</h2>
+            <p className="mt-3 text-slate-400">تجيب المحادثة وفق معلومات العيادة وخدماتها وشروطها التي يضيفها الفريق.</p>
           </article>
           <article className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-lg shadow-slate-950/20">
-            <h2 className="text-xl font-semibold text-white">تركيز على المواعيد</h2>
-            <p className="mt-3 text-slate-400">تابع المواعيد القادمة، الحالات الملغاة، وطلبات الحجز الجديدة من دون تعقيد.</p>
+            <h2 className="text-xl font-semibold text-white">حجز يتحقق قبل التأكيد</h2>
+            <p className="mt-3 text-slate-400">يعرض النظام الأوقات المتاحة ويمنع تعارض شخصين في الفترة نفسها، ويؤكد الحجز عند اكتماله.</p>
           </article>
           <article className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-lg shadow-slate-950/20">
-            <h2 className="text-xl font-semibold text-white">سهولة البيع للعميل الأول</h2>
-            <p className="mt-3 text-slate-400">المزايا الأساسية جاهزة الآن: دونواتس، مكالمات، أو نظام دفع. النشر سريع بعد أول عميل.</p>
+            <h2 className="text-xl font-semibold text-white">تجربة مؤسستك أولاً</h2>
+            <p className="mt-3 text-slate-400">أنشئ حساب عيادتك أو اطلب عرضاً توضيحياً، ثم اختر إعدادات الخدمات والمواعيد المناسبة لفريقك.</p>
           </article>
         </div>
       </div>

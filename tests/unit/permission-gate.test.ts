@@ -73,6 +73,21 @@ describe('permissionDenied — authentication passthrough', () => {
 });
 
 describe('permissionDenied — legacy role sets still work (no #43 regression)', () => {
+  it('allows an admin to manage patient files in an imaging center', async () => {
+    mockAuth.authorizeClinicRequest.mockResolvedValue({
+      authorized: true,
+      user: { id: USER },
+      role: 'admin',
+    });
+    mockPermissions.getUserPermissionState.mockResolvedValue(roleState('admin'));
+
+    const res = await permissionDenied(makeRequest(), CLINIC, 'manage_patients', {
+      allowedRoles: ['owner', 'admin', 'manager', 'doctor', 'receptionist', 'staff'],
+    });
+
+    expect(res).toBeNull();
+  });
+
   it('allows a receptionist to create invoices when the route passes its legacy roles', async () => {
     const res = await permissionDenied(makeRequest(), CLINIC, 'manage_invoices', {
       allowedRoles: INVOICE_CREATE_ROLES,

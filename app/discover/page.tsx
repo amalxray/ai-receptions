@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { getDiscoverEntries, type DiscoverCenterEntry } from '@/lib/services/discoverDirectory';
+import { getDiscoverEntries, type DiscoverCenterEntry, type DiscoverClinicEntry } from '@/lib/services/discoverDirectory';
 import { DISCOVERY_PAGE_SIZE, type DiscoveryEntry } from '@/lib/services/doctorPublicProfile';
 import { ACTIVITY_TYPE_LABELS_AR } from '@/lib/services/activityTypes';
 
 /**
- * PP-8D — Discovery V1 (/discover): public directory of eligible doctors and centers.
+ * PP-8D — Discovery V1 (/discover): public directory of opted-in providers and facilities.
  *
  * READ-ONLY public surface: shared search across doctor and center sections
  * with deterministic ordering and 20-per-page pagination — no ranking, no
@@ -13,7 +13,7 @@ import { ACTIVITY_TYPE_LABELS_AR } from '@/lib/services/activityTypes';
  *
  * Doctor eligibility is enforced by getDiscoveryEntries (PP-8A opt-in flag +
  * visibility + publishable type + active clinic + active/trialing subscription).
- * Center eligibility uses the activity-space opt-in and subscription gates.
+ * Public facility visibility uses owner opt-in; paid features remain gated separately.
  */
 
 export const dynamic = 'force-dynamic';
@@ -26,9 +26,9 @@ export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
 
 export const metadata: Metadata = {
-  title: 'دليل الأطباء والمراكز — ابحث عن طبيب أو مركز',
+  title: 'دليل عيادات وأطباء الأسنان ومراكز الأشعة — Dentairec',
   description:
-    'دليل عام للأطباء ومراكز الأشعة ومختبرات الأسنان المؤهلة على منصة AI-Receptions.',
+    'اكتشف عيادات وأطباء الأسنان ومراكز الأشعة ومختبرات الأسنان التي فعّلت الظهور العام، وابحث حسب التخصص والمدينة.',
   alternates: { canonical: '/discover' },
 };
 
@@ -70,6 +70,7 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
 
   let result = {
     doctors: [] as DiscoveryEntry[],
+    clinics: [] as DiscoverClinicEntry[],
     centers: [] as DiscoverCenterEntry[],
     doctorPagination: {
       total: 0,
@@ -86,16 +87,15 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
   }
 
   const hasFilters = Boolean(q || specialty || city);
-  const hasResults = result.doctors.length > 0 || result.centers.length > 0;
+  const hasResults = result.doctors.length > 0 || result.clinics.length > 0 || result.centers.length > 0;
 
   return (
     <main dir="rtl" className="min-h-screen bg-stone-950 text-stone-100">
       <div className="mx-auto max-w-4xl px-4 py-10">
         <header className="mb-6 text-center">
-          <h1 className="text-3xl font-bold text-white">دليل الأطباء والمراكز</h1>
+          <h1 className="text-3xl font-bold text-white">دليل العيادات والأطباء والمراكز</h1>
           <p className="mt-2 text-sm text-stone-400">
-            ابحث عن طبيب أو مركز شريك، وادخل إلى صفحته العامة.
-            {/* تم إخفاء «أو تتحدث مع الاستقبال الذكي» — re-enable by uncommenting */}
+            ابحث عن عيادة أو طبيب أو منشأة، ثم راجع خيارات الحجز والتواصل مع الاستقبال الذكي المنشورة في صفحتها.
           </p>
         </header>
 
@@ -111,13 +111,13 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
           className="mb-8 grid gap-3 rounded-xl border border-stone-800 bg-stone-900 p-4 sm:grid-cols-3"
         >
           <label className="block text-xs text-stone-400">
-            اسم الطبيب أو المركز
+            اسم العيادة أو الطبيب أو المركز
             <input
               type="text"
               name="q"
               maxLength={100}
               defaultValue={q ?? ''}
-              placeholder="مثال: أحمد"
+              placeholder="مثال: عيادة أو طبيب"
               className="mt-1 w-full rounded-md border border-stone-700 bg-stone-950 px-3 py-2 text-sm text-stone-100"
             />
           </label>
@@ -247,6 +247,46 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
               )}
             </section>
 
+            {result.clinics.length > 0 && (
+              <section aria-labelledby="discover-clinics-heading">
+                <h2 id="discover-clinics-heading" className="mb-4 text-2xl font-bold text-white">
+                  🦷 العيادات
+                </h2>
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {result.clinics.map((clinic) => (
+                    <li key={clinic.id} className="rounded-xl border border-stone-800 bg-stone-900 p-4">
+                      {clinic.images[0] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={clinic.images[0]}
+                          alt={`صورة ${clinic.name}`}
+                          loading="lazy"
+                          className="mb-3 h-40 w-full rounded-lg object-cover"
+                        />
+                      ) : null}
+                      <div className="mb-3 inline-flex rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-xs font-semibold text-teal-300">
+                        {ACTIVITY_TYPE_LABELS_AR[clinic.activityType]}
+                      </div>
+                      <h3 className="text-lg font-semibold text-stone-100">{clinic.name}</h3>
+                      <p className="mt-1 text-sm text-stone-400">
+                        {clinic.city ?? clinic.area ?? 'الموقع قيد التحديد'}
+                      </p>
+                      {clinic.address && <p className="mt-1 text-xs text-stone-500">{clinic.address}</p>}
+                      {clinic.description && (
+                        <p className="mt-3 line-clamp-3 text-sm text-stone-300">{clinic.description}</p>
+                      )}
+                      <a
+                        href={clinic.pageUrl}
+                        className="mt-4 inline-flex rounded-md bg-teal-500 px-4 py-2 text-sm font-semibold text-stone-900 transition hover:bg-teal-400"
+                      >
+                        عرض صفحة العيادة ↗
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             {result.centers.length > 0 && (
               <section aria-labelledby="discover-centers-heading">
                 <h2 id="discover-centers-heading" className="mb-4 text-2xl font-bold text-white">
@@ -271,7 +311,7 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
                         </p>
                       )}
                       <a
-                        href={`/c/${encodeURIComponent(center.slug)}`}
+                        href={center.pageUrl}
                         className="mt-4 inline-flex rounded-md bg-teal-500 px-4 py-2 text-sm font-semibold text-stone-900 transition hover:bg-teal-400"
                       >
                         عرض الملف ↗
@@ -285,7 +325,7 @@ export default async function DiscoverPage({ searchParams }: DiscoverPageProps) 
         ) : null}
 
         <footer className="mt-12 text-center text-xs text-stone-600">
-          © AI-Receptions · دليل الأطباء والمراكز ·{' '}
+          © Dentairec · دليل العيادات والأطباء والمراكز ·{' '}
           <a href="/" className="hover:underline">
             منصة الاستقبال الذكي للعيادات
           </a>

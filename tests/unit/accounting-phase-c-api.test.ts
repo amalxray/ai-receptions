@@ -41,7 +41,7 @@ vi.mock('@/lib/auth/permissions', async () => {
     ...actual,
     getUserPermissionState: vi.fn(async (_userId: string, _clinicId: string, role: string) => ({
       permissions: new Set<string>(actual.ROLE_DEFAULTS[role] ?? []),
-      overrides: new Map<string, boolean>([...mockPermissions.customGrants].map((permission): [string, boolean] => [permission, true])),
+      overrides: new Map<string, boolean>(Array.from(mockPermissions.customGrants, (permission): [string, boolean] => [permission, true])),
     })),
     getUserPermissions: vi.fn(async (_userId: string, _clinicId: string, role: string) =>
       new Set<string>(actual.ROLE_DEFAULTS[role] ?? [])

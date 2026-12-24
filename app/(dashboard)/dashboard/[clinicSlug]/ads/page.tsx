@@ -290,7 +290,7 @@ function AdFormModal({
     return !link ? 'none' : link.startsWith('https://wa.me/') ? 'whatsapp' : link.startsWith('tel:') ? 'phone' : link.includes('/book?slug=') ? 'booking' : 'url';
   });
   const [phoneTarget, setPhoneTarget] = useState(() => (form.cta_link ?? '').replace(/^(https:\/\/wa\.me\/|tel:)/, ''));
-  const bookingUrl = clinicSlug ? `/book?slug=${encodeURIComponent(clinicSlug)}` : '/book';
+  const bookingUrl = clinicSlug ? `/book?slug=${encodeURIComponent(clinicSlug)}` : '';
 
   const handleImage = async (file?: File) => {
     if (!file) return;

@@ -125,9 +125,10 @@ export function getBuyerIntentSolution(slug: string): BuyerIntentSolution | unde
 export function buyerIntentHref(
   solutionSlug: string,
   destination: 'register' | 'lead',
+  source = 'buyer_intent',
 ): string {
   const params = new URLSearchParams({
-    source: 'buyer_intent',
+    source,
     utm_content: solutionSlug,
   });
   return destination === 'register'

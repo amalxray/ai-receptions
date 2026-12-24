@@ -25,9 +25,14 @@
 - [الصفحة الرئيسية](https://www.dentairec.com): نظرة عامة على المنصة
 - [اسأل طبيبك](https://www.dentairec.com/ask): استفسارات طبية ومساعد ذكي
 - [ابحث عن عيادة](https://www.dentairec.com/discover): دليل العيادات والأطباء
-- [احجز موعد](https://www.dentairec.com/book): حجز مباشر
+- [التسجيل](https://www.dentairec.com/register): إنشاء حساب عيادة وبدء التجربة
 - [الأسئلة الشائعة](https://www.dentairec.com/ask/faq): إجابات جاهزة للاستشهاد
-- [صفحات العيادات](https://www.dentairec.com/{slug}): كل عيادة/مركز لها صفحة عامة على /{slug}
+
+## صفحات تجارية لأصحاب العيادات
+- [استقبال ذكي لعيادة الأسنان](https://www.dentairec.com/solutions/after-hours-reception): شرح فعلي لمسار المحادثة والطلب، دون استقبال مكالمات هاتفية.
+- [حجز مواعيد لعيادة الأسنان](https://www.dentairec.com/solutions/dental-appointment-booking): شرح مسار الحجز المتاح بحسب إعدادات العيادة.
+- [التسجيل وبدء التجربة](https://www.dentairec.com/register): إنشاء حساب عيادة وبدء التجربة المجانية.
+- صفحة الحجز تفتح من رابط العيادة مع معرّف العيادة؛ لا تستخدم `/book` من دون معامل `slug` أو `clinic_id`.
 
 ## Subdomains — كل عيادة على نطاق خاص
 - كل عيادة/مركز على subdomain خاص: https://{slug}.dentairec.com

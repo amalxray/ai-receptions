@@ -18,6 +18,14 @@ export type ProspectMatch = {
   method: 'email' | 'phone';
 };
 
+export type ClinicProspectAcquisitionContext = {
+  prospectId: string | null;
+  source: string | null;
+  utmSource: string | null;
+  utmCampaign: string | null;
+  utmContent: string | null;
+};
+
 function metadataRecord(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? { ...(value as Record<string, unknown>) }
@@ -49,6 +57,33 @@ async function listProspectCandidates(): Promise<ProspectIdentityCandidate[]> {
     .limit(1000);
   if (result.error) throw new Error(`PROSPECT_LOOKUP_FAILED: ${result.error.message}`);
   return (result.data ?? []) as ProspectIdentityCandidate[];
+}
+
+export async function getClinicProspectAcquisitionContext(
+  clinicId: string,
+): Promise<ClinicProspectAcquisitionContext> {
+  const { data, error } = await supabaseAdmin
+    .from('clinics')
+    .select('settings')
+    .eq('id', clinicId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw new Error(`CLINIC_ACQUISITION_CONTEXT_FAILED: ${error.message}`);
+
+  const settings = metadataRecord(data?.settings);
+  const growthAttribution = metadataRecord(settings.growth_attribution);
+  const identity = metadataRecord(settings.prospect_identity);
+  return {
+    prospectId: typeof identity.prospect_id === 'string' ? identity.prospect_id : null,
+    source: typeof growthAttribution.source === 'string'
+      ? growthAttribution.source
+      : typeof growthAttribution.last_touch_source === 'string'
+        ? growthAttribution.last_touch_source
+        : null,
+    utmSource: typeof growthAttribution.utm_source === 'string' ? growthAttribution.utm_source : null,
+    utmCampaign: typeof growthAttribution.utm_campaign === 'string' ? growthAttribution.utm_campaign : null,
+    utmContent: typeof growthAttribution.utm_content === 'string' ? growthAttribution.utm_content : null,
+  };
 }
 
 export async function findUniqueProspectMatch(input: {

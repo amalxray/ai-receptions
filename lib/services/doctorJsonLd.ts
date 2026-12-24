@@ -198,7 +198,7 @@ export function buildClinicSchema(input: {
             '@type': 'ReserveAction',
             target: {
               '@type': 'EntryPoint',
-              urlTemplate: `https://${input.slug}.dentairec.com/book`,
+              urlTemplate: `https://${input.slug}.dentairec.com/book?slug=${encodeURIComponent(input.slug)}`,
               actionPlatform: 'http://schema.org/DesktopWebPlatform',
             },
             result: { '@type': 'Reservation', name: 'حجز موعد' },

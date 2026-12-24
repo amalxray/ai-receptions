@@ -1,11 +1,19 @@
 import { NextResponse } from 'next/server';
 import { logEvent } from '@/lib/server/logging';
+import { enqueueVerifiedPurchase } from '@/lib/analytics/verifiedPurchase';
+import { dispatchVerifiedPurchase } from '@/lib/analytics/ga4MeasurementProtocol';
+import {
+  deleteGa4PurchaseContext,
+  getGa4PurchaseClientId,
+} from '@/lib/analytics/ga4PurchaseContext';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   LAHZA_SIGNATURE_HEADER,
   clientIpFromHeaders,
   getLahzaConfig,
   isLahzaSourceIp,
   verifyLahzaSignature,
+  verifyLahzaTransaction,
 } from '@/lib/payments/lahza';
 import {
   activateLahzaSubscription,
@@ -13,6 +21,11 @@ import {
   markLahzaEventProcessed,
   wasLahzaEventProcessed,
 } from '@/lib/payments/lahzaActivation';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import {
+  getClinicProspectAcquisitionContext,
+  type ClinicProspectAcquisitionContext,
+} from '@/lib/services/prospectIdentity';
 
 export const runtime = 'nodejs';
 
@@ -109,6 +122,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ received: true, ignored: 'unknown-reference' });
     }
 
+    if (outcome.status === 'activated' || outcome.status === 'already_active') {
+      await recordLahzaPurchaseFromWebhook(reference, outcome.clinicId, outcome.planId);
+    }
+
     await safeMark(eventKey, eventName, reference, outcome.clinicId, 'processed');
     return NextResponse.json({ received: true, status: outcome.status });
   } catch (err) {
@@ -118,6 +135,67 @@ export async function POST(req: Request) {
     // 500 → Lahza retries (transient gateway/DB failures are recoverable).
     return NextResponse.json({ error: 'handler error', detail: message }, { status: 500 });
   }
+}
+
+async function recordLahzaPurchaseFromWebhook(reference: string, clinicId: string, planId: string) {
+  const { data: intent, error } = await supabaseAdmin
+    .from('payment_checkout_intents')
+    .select('amount_minor, currency, status')
+    .eq('provider', 'lahza')
+    .eq('reference', reference)
+    .eq('clinic_id', clinicId)
+    .maybeSingle();
+  if (error) throw new Error(`LAHZA_PURCHASE_INTENT_LOOKUP_FAILED: ${error.message}`);
+  if (intent?.status !== 'paid' || typeof intent.amount_minor !== 'number' || typeof intent.currency !== 'string') {
+    throw new Error(`LAHZA_PURCHASE_INTENT_NOT_SETTLED: ${reference}`);
+  }
+
+  const verified = await verifyLahzaTransaction(reference);
+  if (verified.status !== 'success') {
+    throw new Error(`LAHZA_PURCHASE_VERIFICATION_NOT_SUCCESSFUL: ${reference}`);
+  }
+  if (
+    !Number.isSafeInteger(verified.amountMinor) ||
+    verified.amountMinor < intent.amount_minor ||
+    verified.currency !== intent.currency.toLowerCase()
+  ) {
+    logEvent('lahza_purchase_verification_mismatch', { clinic_id: clinicId, reference }, 'error');
+    return;
+  }
+
+  const clientId = await getGa4PurchaseClientId('lahza', reference);
+  await enqueueVerifiedPurchase({
+    provider: 'lahza',
+    transactionId: reference,
+    clinicId,
+    planId,
+    amountMinor: verified.amountMinor,
+    currency: verified.currency,
+    clientId,
+  });
+  let acquisitionContext: ClinicProspectAcquisitionContext | null = null;
+  try {
+    acquisitionContext = await getClinicProspectAcquisitionContext(clinicId);
+  } catch (error) {
+    logEvent('paid_subscription_attribution_lookup_failed', {
+      clinic_id: clinicId,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    }, 'warn');
+  }
+  if (clinicId !== '14f6ad3a-f9bf-4108-a809-7e96ad3e2bf5') {
+    await recordGrowthAcquisitionEvent({
+      type: 'paid_subscription',
+      sourceKey: `paid_subscription:${reference}`,
+      prospectId: acquisitionContext?.prospectId ?? undefined,
+      source: acquisitionContext?.source ?? undefined,
+      utmSource: acquisitionContext?.utmSource ?? undefined,
+      utmCampaign: acquisitionContext?.utmCampaign ?? undefined,
+      utmContent: acquisitionContext?.utmContent ?? undefined,
+      metadata: { stage: 'paid_subscription', clinic_id: clinicId, verified: true },
+    });
+  }
+  await deleteGa4PurchaseContext('lahza', reference);
+  await dispatchVerifiedPurchase('lahza', reference);
 }
 
 async function safeMark(

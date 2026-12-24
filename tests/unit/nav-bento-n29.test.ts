@@ -305,7 +305,6 @@ describe('N29 — SSR scenarios', () => {
     const html = renderInArabicIntl(
       createElement(NavBentoGrid, {
         group,
-        variant: 'panel',
         stats: { patientsCount: 43, todayAppointments: 6 },
       })
     );

@@ -5,7 +5,9 @@ import {
   recoverBookingConfirmation,
 } from '@/lib/chat/bookingConfirmationRecovery';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const receipt = {
   appointment_id: 'appointment-123',

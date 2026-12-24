@@ -6,6 +6,8 @@ import { logEvent } from '@/lib/server/logging';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscription/plans';
 import { resolveCheckoutPlan } from '@/lib/subscription/planCatalog';
 import { createCheckoutSession, getStripeConfig } from '@/lib/payments/stripe';
+import { getGa4ClientIdFromRequest } from '@/lib/analytics/ga4ClientId';
+import { storeGa4PurchaseContext } from '@/lib/analytics/ga4PurchaseContext';
 
 // v2 — the sellable catalog is the STATIC list (free_trial + basic/advanced/center
 // monthly and yearly). `limited` is deliberately absent: it can never be bought.
@@ -61,6 +63,7 @@ export async function POST(req: Request) {
     }
 
     const returnUrl = parsed.data.return_url ?? `${new URL(req.url).origin}/dashboard/subscription`;
+    const ga4ClientId = getGa4ClientIdFromRequest(req);
     const session = await createCheckoutSession({
       priceId,
       successUrl: `${returnUrl}?session_id={CHECKOUT_SESSION_ID}&clinic_id=${clinicId}`,
@@ -69,6 +72,7 @@ export async function POST(req: Request) {
       metadata: { plan_id: plan.id, clinic_id: clinicId, billing_interval: interval },
     });
 
+    await storeGa4PurchaseContext('stripe', session.id, ga4ClientId);
     // Store an idempotency/processing marker (a pending subscription row keyed by session).
     await recordPendingSubscription(clinicId, plan.id, session.id, interval);
 
@@ -85,7 +89,7 @@ async function recordPendingSubscription(
   clinicId: string,
   planId: string,
   sessionId: string,
-  interval: 'month' | 'year' | 'trial'
+  interval: 'month' | 'year' | 'trial',
 ) {
   const { data: existing } = await supabaseAdmin
     .from('subscriptions')

@@ -488,7 +488,7 @@ export function FAQ() {
 
 /* ────────────── Imaging (tabs + patient-file hotspots) ────────────── */
 const PATIENT_FILE_HOTSPOTS = [
-  { id: 'dicom', x: '24%', y: '62%', title: 'صورة أشعة DICOM', description: 'بانوراما ومقاطع CT حتى 2 جيجابايت — مرفوعة من مركز التصوير مباشرة إلى ملف المريض.' },
+  { id: 'dicom', x: '24%', y: '62%', title: 'صورة أشعة DICOM', description: 'يمكن لفريق العيادة رفع ملف الأشعة وربطه بملف المريض.' },
   { id: 'report', x: '52%', y: '38%', title: 'تقرير طبي', description: 'تشخيص الطبيب وخطة العلاج مرفقة بالملف — واضحة قبل دخول المريض.' },
   { id: 'tooth', x: '76%', y: '66%', title: 'تفاصيل السن', description: 'حالة كل سن، العلاجات السابقة، والملاحظات السريرية في مكان واحد.' },
 ];
@@ -526,10 +526,10 @@ export function Imaging() {
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(PATIENT_FILE_HOTSPOTS[0].id);
   const activeHotspot = PATIENT_FILE_HOTSPOTS.find((spot) => spot.id === activeHotspotId);
   const healthy = [
-    { label: 'الاسم', value: 'أحمد سالم' },
+    { label: 'الاسم', value: 'مريض تجريبي' },
     { label: 'العمر', value: '34 سنة' },
-    { label: 'رقم الملف', value: 'DR-0082' },
-    { label: 'آخر مراجعة', value: 'اليوم' },
+    { label: 'رقم الملف', value: 'DEMO-0001' },
+    { label: 'آخر مراجعة', value: 'مثال توضيحي' },
   ];
   return (
     <section className="bg-landing-bg py-20 lg:py-28">
@@ -577,11 +577,11 @@ export function Imaging() {
                   ))}
                 </div>
                 {/* Patient-file interactive hotspots — pattern from ui-lab ImageMotionShowcase (IMAGE HOTSPOTS) */}
-                <div dir="rtl" className="relative mt-4 aspect-[4/3] overflow-hidden rounded-2xl border border-landing-indigo/10 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 sm:aspect-[16/8]" aria-label="معاينة ملف المريض التفاعلية">
+                <div dir="rtl" className="relative mt-4 aspect-[4/3] overflow-hidden rounded-2xl border border-landing-indigo/10 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 sm:aspect-[16/8]" aria-label="معاينة توضيحية لملف مريض ببيانات غير حقيقية">
                   <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_25%_30%,rgba(34,211,238,0.18),transparent_45%),radial-gradient(circle_at_75%_70%,rgba(139,92,246,0.18),transparent_45%)]" />
                   <div aria-hidden="true" className="absolute inset-x-6 top-5 rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
-                    <p className="text-xs font-bold text-white">ملف المريض — أحمد سالم (DR-0082)</p>
-                    <p className="mt-1 text-[11px] text-white/70">بانوراما رقمية + تقرير + خطة علاج</p>
+                    <p className="text-xs font-bold text-white">نموذج توضيحي — بيانات غير حقيقية</p>
+                    <p className="mt-1 text-[11px] text-white/70">ملف المريض DEMO-0001</p>
                   </div>
                   {PATIENT_FILE_HOTSPOTS.map((spot) => {
                     const isActive = activeHotspotId === spot.id;

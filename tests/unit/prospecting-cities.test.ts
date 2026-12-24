@@ -10,7 +10,7 @@ const ARAB_COUNTRY_CODES = [
 describe('OpenStreetMap prospecting countries', () => {
   it('includes exactly 22 Arab countries with cities and preserves the original four', () => {
     expect(ARAB_COUNTRY_CODES).toHaveLength(22);
-    expect(Object.keys(COUNTRY_CITIES)).toEqual(expect.arrayContaining(ARAB_COUNTRY_CODES));
+    expect(Object.keys(COUNTRY_CITIES)).toEqual(expect.arrayContaining(Array.from(ARAB_COUNTRY_CODES)));
     expect(Object.keys(COUNTRY_CITIES)).toHaveLength(22);
 
     for (const code of ARAB_COUNTRY_CODES) {

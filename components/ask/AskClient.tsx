@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import AskChat from '@/components/ask/AskChat';
-import { GoogleAnalytics } from '@next/third-parties/google';
 import { TextLoop } from '@/components/ui/text-loop';
 import { Magnetic } from '@/components/ui/magnetic';
 import { ShimmerButton } from '@/components/ui/shimmer-button';
@@ -66,9 +65,8 @@ export default function AskClient({ settings, tips, articles, stories, faq, clin
 
   return (
     <main className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-b from-slate-50 via-white to-blue-50/30 text-slate-800" dir="rtl" style={{ colorScheme: 'light' }}>
-      {process.env.NEXT_PUBLIC_GA_ID && <GoogleAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID} />}
       <link rel="alternate" type="application/rss+xml" title="سنّي" href="/ask/rss.xml" />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ '@context': 'https://schema.org', '@type': 'Organization', name: 'سنّي', url: `${SITE}/ask`, logo: `${SITE}/icons/icon-512.png`, description: 'ابحث عن أفضل طبيب أسنان قريب منك' }) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ '@context': 'https://schema.org', '@type': 'Organization', name: 'سنّي', url: `${SITE}/ask`, logo: `${SITE}/icons/icon-512.png`, description: 'ابحث عن طبيب أسنان أو مركز شريك وخيارات الحجز المنشورة.', parentOrganization: { '@type': 'Organization', name: 'Dentairec', url: SITE } }) }} />
       {/* ═══ HERO ═══ */}
       <section style={{ order: sectionPosition('hero') }} className="relative flex min-h-[88vh] items-center justify-center overflow-hidden px-4 pt-10">
         {/* Animated AI Background */}
@@ -113,12 +111,12 @@ export default function AskClient({ settings, tips, articles, stories, faq, clin
           </BlurFade>
           <BlurFade delay={0.15}>
             <h1 className="mt-6 text-3xl font-black leading-tight text-slate-900 sm:text-4xl md:text-5xl">
-              <LetterReveal text="لا تنتظر على الهاتف.. احجز موعدك الذكي في 30 ثانية" />
+              <LetterReveal text="اعثر على عيادة أسنان وابدأ حجزك عبر الاستقبال الذكي" />
             </h1>
           </BlurFade>
           <BlurFade delay={0.3}>
             <p className="mx-auto mt-4 max-w-3xl text-base leading-8 text-slate-600 md:text-xl">
-              مساعدك الذكي «سنّي» متاح الآن 24/7 للإجابة عن أسئلتك، وتوجيهك لأقرب عيادة، وتأكيد حجزك فورًا بكل سهولة.
+              يساعدك «سنّي» على استكشاف العيادات وخيارات الحجز. وتعمل أنظمة الاستقبال الذكي للعيادات على مدار الساعة، ويعرض النظام تأكيد الموعد عند اكتمال الحجز بنجاح.
               {' '}ابدأ بسؤالك: <TextLoop className="font-bold bg-gradient-to-r from-indigo-600 to-cyan-600 bg-clip-text text-transparent">
                 {loopTexts.map((q) => <span key={q}>{q}</span>)}
               </TextLoop>
@@ -128,7 +126,7 @@ export default function AskClient({ settings, tips, articles, stories, faq, clin
             <div className="mt-7 flex justify-center">
               <Magnetic>
                 <div className="rounded-xl shadow-[0_0_40px_rgba(99,102,241,0.6)] animate-[glow-pulse_2s_ease-in-out_infinite]">
-                  <ShimmerButton onClick={scrollToChat} className="bg-gradient-to-r from-indigo-600 via-violet-600 to-cyan-600 px-9 py-4 text-lg hover:scale-105 transition-transform" style={{ background: 'linear-gradient(90deg, #4f46e5, #7c3aed, #06b6d4)' }}>ابدأ الدردشة واحجز الآن 🚀</ShimmerButton>
+                  <ShimmerButton onClick={scrollToChat} className="bg-gradient-to-r from-indigo-600 via-violet-600 to-cyan-600 px-9 py-4 text-lg hover:scale-105 transition-transform" style={{ background: 'linear-gradient(90deg, #4f46e5, #7c3aed, #06b6d4)' }}>ابدأ المحادثة لاستكشاف الخيارات 🚀</ShimmerButton>
                 </div>
               </Magnetic>
             </div>
@@ -136,9 +134,9 @@ export default function AskClient({ settings, tips, articles, stories, faq, clin
           <BlurFade delay={0.6}>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               {[
-                { icon: '✓', text: 'بدون تسجيل', color: 'emerald' },
-                { icon: '⚡', text: 'رد فوري', color: 'cyan' },
-                { icon: '🔒', text: 'بياناتك مشفرة', color: 'indigo' }
+                { icon: '🏥', text: 'دليل منشآت شريكة', color: 'emerald' },
+                { icon: '📍', text: 'بحث حسب المدينة أو الموقع', color: 'cyan' },
+                { icon: '🗓️', text: 'خيارات الحجز المنشورة', color: 'indigo' }
               ].map((item) => (
                 <div key={item.text} className="backdrop-blur-md bg-white/60 border border-white/40 rounded-full px-4 py-2 shadow-lg">
                   <span className={`font-bold text-${item.color}-600`} aria-hidden>{item.icon}</span>
@@ -151,21 +149,11 @@ export default function AskClient({ settings, tips, articles, stories, faq, clin
       </section>
 
       {/* ═══ TICKER - News bar at top ═══ */}
-      {on('fun_facts') && (
+      {on('fun_facts') && funFacts.length > 0 && (
         <div className="relative z-20 border-y border-indigo-200/50 bg-gradient-to-r from-indigo-50/90 via-white/90 to-cyan-50/90 backdrop-blur-md py-1.5 shadow-sm">
           <Marquee pauseOnHover className="text-xs font-medium text-indigo-800" repeat={2}>
-            {(funFacts.length > 0
-              ? funFacts.map((t) => ({ id: String(t.id), slug: t.slug, text: String(t.title) }))
-              : [
-                  { id: 'f1', slug: null, text: 'الأسنان أقوى من العظام' },
-                  { id: 'f2', slug: null, text: 'اللعاب يقتل البكتيريا' },
-                  { id: 'f3', slug: null, text: 'بصمة أسنانك فريدة كالبصمة' },
-                  { id: 'f4', slug: null, text: 'افحص أسنانك كل ٦ أشهر' },
-                  { id: 'f5', slug: null, text: 'التفاح ينظف الأسنان' },
-                  { id: 'f6', slug: null, text: 'الماء البارد يخفف الألم' },
-                ]
-            ).map((f) => (
-              <Link key={f.id} href={f.slug ? `/ask/article/${f.slug}` : '/ask/articles'} className="mx-8 hover:text-indigo-600 transition-colors cursor-pointer">✨ {f.text}</Link>
+            {funFacts.map((tip) => (
+              <Link key={String(tip.id)} href={tip.slug ? `/ask/article/${tip.slug}` : '/ask/articles'} className="mx-8 hover:text-indigo-600 transition-colors cursor-pointer">✨ {String(tip.title)}</Link>
             ))}
           </Marquee>
         </div>
@@ -234,7 +222,7 @@ export default function AskClient({ settings, tips, articles, stories, faq, clin
       {/* ═══ ARTICLES (ShineBorder) ═══ */}
       {on('articles') && published.length > 0 && (
         <section style={{ order: sectionPosition('articles') }} className="relative z-10 mx-auto max-w-4xl px-4 py-10">
-          <h2 className="text-center text-2xl font-black text-blue-800">📝 معلومات موثوقة لصحة فمك</h2>
+          <h2 className="text-center text-2xl font-black text-blue-800">📝 مقالات وإرشادات صحة الفم</h2>
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {published.slice(0, 6).map((a, i) => (
               <BlurFade key={String(a.id)} delay={i * 0.12} inView>
@@ -282,10 +270,10 @@ export default function AskClient({ settings, tips, articles, stories, faq, clin
       {on('cta') && (
         <section style={{ order: sectionPosition('cta') }} className="relative z-10 mx-auto max-w-3xl px-4 py-14 text-center">
           <h2 className="text-2xl font-black text-slate-900">دع سنّي يساعدك الآن.. ابدأ المحادثة</h2>
-          <p className="mt-2 text-slate-600">شاركنا ما تحتاجه، وسنرشدك إلى العيادة المناسبة وخطوة الحجز التالية.</p>
+          <p className="mt-2 text-slate-600">شارك نوع الخدمة والمدينة أو الموقع لاستكشاف المنشآت التي يعرضها الدليل وخياراتها المنشورة.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Magnetic>
-              <ShimmerButton onClick={scrollToChat} className="bg-blue-600 hover:bg-blue-700" style={{ background: '#2563eb' }}>ابدأ الدردشة واحجز الآن 🚀</ShimmerButton>
+              <ShimmerButton onClick={scrollToChat} className="bg-blue-600 hover:bg-blue-700" style={{ background: '#2563eb' }}>ابدأ المحادثة للعثور على منشأة 🚀</ShimmerButton>
             </Magnetic>
             <Link href="/discover" className="rounded-full border border-blue-200 bg-white px-6 py-3 text-sm font-semibold text-blue-800 shadow-sm transition hover:border-blue-300 hover:bg-blue-50">🏥 اعثر على عيادة قريبة</Link>
           </div>

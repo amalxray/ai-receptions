@@ -22,7 +22,7 @@ const STORE_KEY = 'patient_location';
 
 export default function AskChat({ assistantName = 'سنّي', logo = '🦷', quickQuestions = [] }: { assistantName?: string; logo?: string; quickQuestions?: string[] }) {
   const [messages, setMessages] = useState<Msg[]>([
-    { role: 'assistant', content: "أهلاً! أنا سنّي 🦷. أخبرني بما تشعر به (مثال: 'ألم في الضرس' أو 'أريد تنظيف') وسأجد لك أفضل موعد فوراً." },
+    { role: 'assistant', content: "أهلاً! أنا سنّي 🦷. أخبرني بنوع الخدمة أو المدينة، وسأساعدك على استكشاف المنشآت الشريكة وخيارات الحجز المتاحة." },
   ]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -124,7 +124,7 @@ export default function AskChat({ assistantName = 'سنّي', logo = '🦷', qui
           <p className="bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-sm font-black text-transparent">{assistantName}</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-slate-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse" />
-            متاح الآن — يرد فوراً
+            اكتب استفسارك للبدء
           </p>
         </div>
       </div>

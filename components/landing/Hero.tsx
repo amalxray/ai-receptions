@@ -40,12 +40,12 @@ const script: ChatStep[] = [
   { type: 'patient', text: 'طاحونتي بتوجعني من مبارح.' },
   { type: 'ai', text: 'سلامتك 🙏 الألم بيزيد مع البارد ولا مستمر طول الوقت؟' },
   { type: 'patient', text: 'الألم مستمر' },
-  { type: 'ai', text: 'تمام. حسب موقعك، أقرب عيادة إلك هي عيادة الدكتورة حلا. بدك أفحصلك أقرب موعد متوفر؟' },
+  { type: 'ai', text: 'بحسب معلومات العيادة، بقدر أعرض المواعيد المتاحة. بتحب تشوفها؟' },
   { type: 'patient', text: 'نعم' },
   { type: 'ai', text: 'يوجد موعد اليوم الساعة 2:30، وموعد الساعة 4:20 مساءً. أنهي بتناسبك؟' },
   { type: 'patient', text: 'الساعة 4:20' },
   { type: 'ai', text: 'ممتاز، بس محتاج أكمّل تسجيلك — شو اسمك ورقم هاتفك؟' },
-  { type: 'patient', text: 'اسمي أحمد سالم، 059-123-4567' },
+  { type: 'patient', text: 'اسمي أحمد، ورقم التواصل 05X-XXX-XXXX' },
   { type: 'ai', text: 'تمام يا أحمد، بأكدلك الحجز عند د. حلا الساعة 4:20 مساءً؟' },
   { type: 'ai-buttons' },
   { type: 'patient', text: 'تأكيد الحجز ✓' },
@@ -198,7 +198,7 @@ export default function Hero({ content }: { content?: Partial<HeroContent> }) {
             className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-violet-500/10 px-4 py-1.5 text-xs font-semibold text-violet-800"
           >
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            <TextShimmer duration={2.4} className="text-xs font-semibold text-slate-700">موظفة استقبال ذكية — ترد وتحجز 24/7</TextShimmer>
+            <TextShimmer duration={2.4} className="text-xs font-semibold text-slate-700">مساعد محادثة لاستفسارات وطلبات مواعيد العيادة</TextShimmer>
           </motion.div>
 
           <motion.h1 initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="text-4xl font-black leading-[1.25] text-slate-950 md:text-5xl lg:text-[3.4rem]">
@@ -253,7 +253,7 @@ export default function Hero({ content }: { content?: Partial<HeroContent> }) {
           </motion.div>
 
           <div className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-semibold text-slate-600 lg:justify-start">
-            {['بدون بطاقة', '5 دقائق', 'إلغاء حر'].map((item) => (
+            {['تجربة 30 يوماً', 'بدون بطاقة ائتمانية', 'إعداد وفق بيانات عيادتك'].map((item) => (
               <span key={item} className="inline-flex items-center gap-1.5"><span className="text-emerald-600">✓</span>{item}</span>
             ))}
           </div>
@@ -290,8 +290,8 @@ export default function Hero({ content }: { content?: Partial<HeroContent> }) {
             <div className="flex items-center gap-3 border-b border-white/10 bg-white/5 px-5 py-4">
               <span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-lg">🦷</span>
               <div>
-                <p className="text-sm font-bold text-white">موظفة الاستقبال الذكية</p>
-                <p className="text-xs text-emerald-400">● متصلة الآن</p>
+                <p className="text-sm font-bold text-white">مثال توضيحي للمحادثة</p>
+                <p className="text-xs text-slate-400">بيانات غير حقيقية</p>
               </div>
             </div>
 
@@ -309,11 +309,12 @@ export default function Hero({ content }: { content?: Partial<HeroContent> }) {
                   if (msg.type === 'confirm') {
                     return (
                       <motion.div key={`c-${idx}`} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} className="rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-3">
-                        <p className="text-sm font-bold text-emerald-300">✓ تم تأكيد الحجز</p>
+                        <p className="text-sm font-bold text-emerald-300">✓ تم تسجيل طلب الموعد</p>
                         <div className="mt-2 space-y-1 text-xs text-slate-300">
-                          <p>العيادة: عيادة الدكتورة حلا - نابلس</p>
+                        <p>العيادة: عيادة تجريبية</p>
                           <p>الموعد: اليوم الساعة 4:20 مساءً</p>
-                          <p>الاسم: أحمد سالم · 059-123-4567</p>
+                        <p>الاسم: أحمد · 05X-XXX-XXXX</p>
+                        <p>تأكيد الموعد يخضع لإعدادات العيادة.</p>
                         </div>
                       </motion.div>
                     );
@@ -321,7 +322,7 @@ export default function Hero({ content }: { content?: Partial<HeroContent> }) {
                   if (msg.type === 'reminder') {
                     return (
                       <motion.div key={`r-${idx}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center text-xs text-slate-500">
-                        ⏰ رح نذكّرك برسالة قبل موعدك بساعة
+                        ⏰ قد تصلك تذكيرات وفق إعدادات العيادة
                       </motion.div>
                     );
                   }

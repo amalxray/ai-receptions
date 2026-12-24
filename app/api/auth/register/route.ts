@@ -102,6 +102,26 @@ export async function POST(req: Request) {
       );
     }
 
+    let prospectMatch: Awaited<ReturnType<typeof findUniqueProspectMatch>> = null;
+    try {
+      prospectMatch = await findUniqueProspectMatch({ email, phone });
+    } catch (identityError) {
+      logEvent('prospect_identity_lookup_failed', {
+        clinic_slug,
+        error: identityError instanceof Error ? identityError.message : 'Unknown error',
+      }, 'warn');
+    }
+    await recordGrowthAcquisitionEvent({
+      type: 'registration_started',
+      sourceKey: `registration_started:${clinic_slug}`,
+      prospectId: prospectMatch?.prospect.id,
+      source: growthAttribution.source,
+      utmSource: growthAttribution.utm_source,
+      utmCampaign: growthAttribution.utm_campaign,
+      utmContent: growthAttribution.utm_content,
+      metadata: { stage: 'registration_started' },
+    });
+
     // Create the auth user — confirmed so login works immediately,
     // regardless of the remote project's email-confirmation setting.
     const { data: created, error: createUserError } = await supabaseAdmin.auth.admin.createUser({

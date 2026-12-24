@@ -2,6 +2,7 @@
 
 import { BlurFade } from '@/components/ui/blur-fade';
 import { motion } from 'framer-motion';
+import Link from 'next/link';
 import {
   LayoutDashboard,
   TrendingUp,
@@ -25,38 +26,38 @@ type Feature = {
 const FEATURES: Feature[] = [
   {
     Icon: LayoutDashboard,
-    title: 'لوحة تحكم شاملة',
-    description: 'كل شيء في مكان واحد — المواعيد، المرضى، المالية، التقارير.',
+    title: 'لوحة إدارة العيادة',
+    description: 'أدوات لإدارة المواعيد والمرضى والبيانات المتاحة في الحساب.',
     iconStyle: 'bg-cyan-500/15 text-cyan-300',
   },
   {
     Icon: TrendingUp,
-    title: 'تقارير مالية دقيقة',
-    description: 'اعرف إيراداتك، مصروفاتك، وربحك الصافي في الوقت الفعلي.',
+    title: 'أدوات مالية وتقارير',
+    description: 'راجع بيانات الإيرادات والمصروفات والتقارير المتاحة في لوحة العيادة.',
     iconStyle: 'bg-emerald-500/15 text-emerald-300',
   },
   {
     Icon: Smartphone,
     title: 'إدارة من أي مكان',
-    description: 'عيادتك في جيبك — تحكم كامل من الجوال أو الحاسوب.',
+    description: 'افتح لوحة العيادة من متصفح الجوال أو الحاسوب.',
     iconStyle: 'bg-violet-500/15 text-violet-300',
   },
   {
     Icon: Megaphone,
-    title: 'تسويق تلقائي',
-    description: 'اجذب مرضى جدد عبر الصفحة العامة والـ QR Code.',
+    title: 'صفحة عامة ورمز QR',
+    description: 'شارك معلومات العيادة وخدماتها عبر صفحة عامة ورمز QR؛ لا يضمن ذلك وحده اكتساب مرضى جدد.',
     iconStyle: 'bg-amber-500/15 text-amber-300',
   },
   {
     Icon: Network,
-    title: 'شبكة أطباء',
-    description: 'تعاون مع مراكز التصوير والمختبرات — إحالات سهلة.',
+    title: 'إدارة الإحالات',
+    description: 'نظّم الإحالات والملفات المرتبطة بها ضمن مسارات العيادة المتاحة.',
     iconStyle: 'bg-cyan-500/15 text-cyan-300',
   },
   {
     Icon: ShieldCheck,
-    title: 'أمان واحترافية',
-    description: 'تشفير كامل، نسخ احتياطي يومي، وامتثال للمعايير.',
+    title: 'صلاحيات وعزل البيانات',
+    description: 'تنظم صلاحيات المستخدمين الوصول إلى بيانات العيادة؛ راجع صفحة الخصوصية لمعرفة تفاصيل معالجة البيانات.',
     iconStyle: 'bg-violet-500/15 text-violet-300',
   },
 ];
@@ -81,7 +82,7 @@ export default function ForDoctorsSection() {
               </span>
             </h2>
             <p className="mx-auto max-w-2xl text-lg text-slate-400">
-              كل ما تحتاجه لإدارة عيادتك وتنميتها — في منصة واحدة
+              أدوات لإدارة المحادثات والمواعيد والملفات وشؤون العيادة.
             </p>
           </div>
         </BlurFade>
@@ -105,6 +106,20 @@ export default function ForDoctorsSection() {
               </motion.div>
             </BlurFade>
           ))}
+        </div>
+        <div className="mt-10 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/register"
+            className="inline-flex items-center justify-center rounded-full bg-cyan-400 px-6 py-3 font-bold text-slate-950 transition hover:bg-cyan-300"
+          >
+            ابدأ تجربة عيادتك
+          </Link>
+          <Link
+            href="/solutions"
+            className="inline-flex items-center justify-center rounded-full border border-slate-600 px-6 py-3 font-semibold text-slate-100 transition hover:border-cyan-300 hover:text-cyan-200"
+          >
+            استعرض حلول الاستقبال والحجز
+          </Link>
         </div>
       </div>
     </section>

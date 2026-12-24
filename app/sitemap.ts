@@ -11,11 +11,12 @@ import { BUYER_INTENT_SOLUTIONS } from '@/lib/marketing/buyerIntentSolutions';
  * PP-8C / Digital Healthcare Space — sitemap.xml.
  *
  * Contains ONLY indexable public surfaces:
- *   - landing page
+ *   - landing page and buyer-intent solution pages
  *   - doctor public profiles (visibility = indexable, PP-8B) — PATH-based `/d/{slug}`
  *   - activity public spaces on their canonical tenant subdomain
- *     (`https://{slug}.dentairec.com`) that are discovery-opted-in and
- *     subscribed (Phase C generalization — clinic / imaging / dental lab)
+ *     (`https://{slug}.dentairec.com`) that are explicitly discovery-opted-in
+ *     (Phase C generalization — clinic / imaging / dental lab). Subscription
+ *     access is enforced by booking/chat APIs, not public-profile visibility.
  *
  * Legacy `/c/{slug}` is deliberately NOT listed (it is noindex + canonical to
  * the tenant subdomain since Phase E), and neither is the legacy apex path
@@ -57,10 +58,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .from('platform_articles')
       .select('slug, updated_at, published_at')
       .eq('status', 'published')
+      .lte('published_at', new Date().toISOString())
+      .not('slug', 'is', null)
       .order('published_at', { ascending: false });
     for (const a of askArticles ?? []) {
+      if (!a.slug) continue;
       entries.push({
-        url: `${askBase}/article/${a.slug}`,
+        url: `${askBase}/article/${encodeURIComponent(a.slug)}`,
         lastModified: a.updated_at ?? a.published_at ?? undefined,
         changeFrequency: 'monthly',
         priority: 0.6,
@@ -80,12 +84,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // Activity spaces are listed ONLY on their canonical tenant subdomain, and
-  // only when that host is actually registered on the Vercel project (P1): a
+  // only when the owner opted in to public discovery and the host is registered
+  // on the Vercel project (P1): a
   // subdomain that cannot complete a TLS handshake must never be advertised to
   // a crawler, and the legacy apex path 301-redirects there (so it cannot be
   // listed either). An un-provisioned tenant is simply absent until its host is
   // ready, and ONE listing answers every slug.
-  const spaces = await getActivitySpaceEntries();
+  const spaces = await getActivitySpaceEntries({ includeArticles: true });
   const registeredHosts = await readVercelProjectDomainNames();
   for (const space of spaces) {
     if (!isSubdomainIn(registeredHosts, space.slug)) continue;
@@ -101,6 +106,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.7,
     });
+    for (const article of space.articles ?? []) {
+      if (!article.title.trim() || !article.content?.trim()) continue;
+      entries.push({
+        url: `${spaceUrl}/articles/${encodeURIComponent(article.id)}`,
+        ...(article.published_at ? { lastModified: article.published_at } : {}),
+        changeFrequency: 'monthly',
+        priority: 0.6,
+      });
+    }
   }
 
   return entries;

@@ -50,7 +50,7 @@ export default function ClinicCard({ clinic }: { clinic: SuggestedClinic }) {
       </div>
       {address ? <p className="mt-2 text-xs text-slate-600">{address}</p> : !city && <p className="mt-2 text-xs text-slate-500">الموقع قيد التحديد</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <a href={clinic.booking_url} className="rounded-full bg-blue-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-blue-700">🦷 احجز موعدك</a>
+        <a href={clinic.booking_url} className="rounded-full bg-blue-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-blue-700">🦷 اعرض المنشأة وخيارات الحجز</a>
         {mapsUrl && <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-slate-100 px-4 py-1.5 text-xs text-slate-700 transition hover:bg-slate-200">🗺️ افتح الموقع</a>}
         {clinic.phone && <a href={`tel:${clinic.phone}`} dir="ltr" className="rounded-full bg-slate-100 px-4 py-1.5 text-xs text-slate-700 transition hover:bg-slate-200">📞 {clinic.phone}</a>}
       </div>

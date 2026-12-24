@@ -14,6 +14,7 @@ import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
 import { getSupabasePortalBrowserClient } from '@/lib/supabase/portalBrowser';
 import { useLocale, useTranslations } from 'next-intl';
 import EnablePushNotifications from '@/components/public/EnablePushNotifications';
+import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
 
 type Service = { id: string; name: string; description: string | null; duration_minutes: number; price: number | null };
 type Provider = { id: string; name: string; title: string | null };
@@ -529,6 +530,9 @@ function BookingForm() {
         status: body.data.status ?? 'tentative',
         booking_token: body.data.booking_token ?? '',
         portal_linked: portalLinked,
+      });
+      trackMarketingEvent('patient_booking_request_submitted', {
+        activity_type: clinic.status === 'ready' ? clinic.clinic.activity_type ?? 'clinic' : 'unknown',
       });
       setStep('success');
       setShowReviewModal(false);

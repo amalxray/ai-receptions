@@ -1,6 +1,5 @@
 'use client';
 
-import { AvatarCircles } from '@/components/ui/avatar-circles';
 import { BlurFade } from '@/components/ui/blur-fade';
 import { useLandingCopy } from '@/components/landing/LandingContent';
 
@@ -24,6 +23,9 @@ export default function TestimonialsSection() {
       return true;
     })
     .slice(0, 3);
+
+  if (visibleTestimonials.length === 0) return null;
+
   return (
     <section className="relative overflow-hidden bg-[#FAFBFC] py-24">
       <div aria-hidden="true" className="pointer-events-none absolute -left-20 top-0 h-72 w-72 rounded-full bg-violet-200/40 blur-[100px]" />
@@ -35,12 +37,6 @@ export default function TestimonialsSection() {
             <p className="mt-3 text-lg text-slate-600">{testimonials.subtitle}</p>
           </div>
         </BlurFade>
-        <BlurFade delay={0.2} inView>
-          <div className="mb-12 flex justify-center">
-            <AvatarCircles numPeople={99} avatarUrls={['/icons/icon-192.png', '/icons/icon-512.png']} className="mb-0" />
-          </div>
-        </BlurFade>
-
         <div className="relative">
           <div className="absolute bottom-0 left-0 top-0 z-10 w-24 bg-gradient-to-l from-[#FAFBFC] to-transparent" />
           <div className="absolute bottom-0 right-0 top-0 z-10 w-24 bg-gradient-to-r from-[#FAFBFC] to-transparent" />

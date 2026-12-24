@@ -72,6 +72,12 @@ vi.mock('@/lib/services/doctorPublicProfile', () => ({
   getDiscoveryEntries: vi.fn(async () => mockState.doctorResult),
 }));
 
+vi.mock('@/lib/vercel/tenantLinks', () => ({
+  resolveTenantPublicUrl: vi.fn(async (slug: string) => `/c/${slug}`),
+  resolveTenantPublicUrls: vi.fn(async (slugs: string[]) => new Map(slugs.map((slug) => [slug, `/c/${slug}`]))),
+  tenantSpaceFallbackUrl: vi.fn((slug: string) => `/c/${slug}`),
+}));
+
 function centerRow(overrides: Record<string, unknown> = {}) {
   return {
     id: 'center-1',
@@ -90,6 +96,24 @@ function centerRow(overrides: Record<string, unknown> = {}) {
       },
     },
     deleted_at: null,
+    ...overrides,
+  };
+}
+
+function clinicRow(overrides: Record<string, unknown> = {}) {
+  return {
+    ...centerRow(),
+    id: 'clinic-1',
+    name: 'عيادة الأسنان',
+    slug: 'dental-clinic',
+    activity_type: 'clinic',
+    settings: {
+      public_profile: {
+        discovery_enabled: true,
+        show_phone: false,
+        description: 'عيادة أسنان عامة',
+      },
+    },
     ...overrides,
   };
 }
@@ -131,10 +155,11 @@ describe('discover directory centers', () => {
       phone: '+9700000000',
       description: 'مركز تصوير وأشعة الأسنان',
       images: ['https://images.example.com/center.jpg'],
+      pageUrl: '/c/imaging-center',
     });
   });
 
-  it('requires discovery opt-in and an active or trialing subscription', async () => {
+  it('requires discovery opt-in but not an active subscription', async () => {
     mockState.rows.clinics = [
       centerRow(),
       centerRow({
@@ -154,7 +179,31 @@ describe('discover directory centers', () => {
 
     const result = await getDiscoverEntries();
 
-    expect(result.centers.map((center) => center.id)).toEqual(['center-1', 'trialing']);
+    expect(result.centers.map((center) => center.id)).toEqual(['center-1', 'past-due', 'trialing']);
+  });
+
+  it('returns explicitly opted-in clinics as a separate directory category', async () => {
+    mockState.rows.clinics = [
+      clinicRow(),
+      clinicRow({
+        id: 'private-clinic',
+        slug: 'private-clinic',
+        settings: { public_profile: { discovery_enabled: false } },
+      }),
+    ];
+    mockState.rows.subscriptions = [];
+
+    const result = await getDiscoverEntries();
+
+    expect(result.clinics).toHaveLength(1);
+    expect(result.clinics[0]).toMatchObject({
+      kind: 'clinic',
+      id: 'clinic-1',
+      name: 'عيادة الأسنان',
+      activityType: 'clinic',
+      pageUrl: '/c/dental-clinic',
+    });
+    expect(result.centers).toEqual([]);
   });
 
   it('does not return soft-deleted centers', async () => {
@@ -172,6 +221,7 @@ describe('discover directory centers', () => {
     const result = await getDiscoverEntries();
 
     expect(result.centers).toEqual([]);
+    expect(result.clinics).toEqual([]);
     expect(result.doctors).toHaveLength(1);
   });
 

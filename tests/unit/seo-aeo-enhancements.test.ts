@@ -21,7 +21,7 @@ describe('Clinic schema AEO (platform relations)', () => {
       '@type': 'ReserveAction',
       target: {
         '@type': 'EntryPoint',
-        urlTemplate: 'https://hala-clinic.dentairec.com/book',
+        urlTemplate: 'https://hala-clinic.dentairec.com/book?slug=hala-clinic',
         actionPlatform: 'http://schema.org/DesktopWebPlatform',
       },
       result: { '@type': 'Reservation', name: 'حجز موعد' },
@@ -59,5 +59,14 @@ describe('Clinic schema AEO (platform relations)', () => {
     expect(txt).toContain('https://{slug}.dentairec.com');
     expect(txt).toContain('https://{slug}.dentairec.com/reviews');
     expect(txt).toContain('## المنصة الطبية');
+  });
+
+  it('documents commercial owner questions and trial registration in llms.txt', async () => {
+    const fs = await import('fs');
+    const txt = fs.readFileSync('public/llms.txt', 'utf8');
+    expect(txt).toContain('/solutions/after-hours-reception');
+    expect(txt).toContain('/solutions/dental-appointment-booking');
+    expect(txt).toContain('/register');
+    expect(txt).toContain('لا تفترض ميزات غير موثقة');
   });
 });

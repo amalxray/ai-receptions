@@ -78,6 +78,33 @@ export default async function ClinicArticlePage({ params }: ArticlePageProps) {
           ) : (
             <p className="mt-8 text-slate-500">لا يتوفر نص إضافي لهذا المقال.</p>
           )}
+          {space.activityType === 'dental_lab' ? (
+            <section className="mt-10 rounded-2xl border border-emerald-100 bg-emerald-50 p-5">
+              <h2 className="font-bold text-slate-900">معلومات المختبر وخدماته</h2>
+              <p className="mt-2 text-sm leading-7 text-slate-600">
+                راجع صفحة المختبر للاطلاع على الخدمات وبيانات التواصل المنشورة.
+              </p>
+              <Link
+                href={`/${params.slug}`}
+                className="mt-4 inline-flex rounded-full bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800"
+              >
+                عرض صفحة المختبر
+              </Link>
+            </section>
+          ) : (
+            <section className="mt-10 rounded-2xl border border-emerald-100 bg-emerald-50 p-5">
+              <h2 className="font-bold text-slate-900">الانتقال إلى الحجز</h2>
+              <p className="mt-2 text-sm leading-7 text-slate-600">
+                راجع الخدمات والمواعيد المتاحة لدى المنشأة في صفحة الحجز.
+              </p>
+              <a
+                href={space.bookingUrl}
+                className="mt-4 inline-flex rounded-full bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800"
+              >
+                عرض خيارات الحجز
+              </a>
+            </section>
+          )}
           <Link
             href={`/${params.slug}#articles`}
             className="mt-10 inline-flex items-center gap-2 font-semibold text-emerald-700 transition-colors hover:text-cyan-700"
