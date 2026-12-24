@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolvePublicClinic } from '@/lib/services/clinics';
 import { createConversation, getConversationById } from '@/lib/services/conversationService';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 import { receivePatientMessage } from '@/lib/services/messageService';
 import { getSupabaseEnvConfig } from '@/lib/config';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -45,6 +46,32 @@ const postLimiter = new RateLimiter(POST_RATE_MAX, POST_RATE_WINDOW_MS);
 const getLimiter = new RateLimiter(30, 60_000);
 const SOURCE_CITATION_PATTERN = /\[Source:[^\]]+\]/g;
 const CHAT_BOOKING_PENDING_MESSAGE = '\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0645\u0648\u0639\u062f\u0643 \u0641\u064a \u0642\u0627\u0639\u062f\u0629 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0639\u064a\u0627\u062f\u0629 \u0648\u0647\u0648 \u0628\u0627\u0646\u062a\u0638\u0627\u0631 \u062a\u0623\u0643\u064a\u062f \u0627\u0644\u0639\u064a\u0627\u062f\u0629.';
+
+async function getClinicAIReceptionEnabled(clinicId: string): Promise<boolean | null> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('clinic_ai_settings')
+      .select('ai_reception_enabled')
+      .eq('clinic_id', clinicId)
+      .is('deleted_at', null)
+      .maybeSingle();
+    if (error) throw error;
+    // No settings row is the legacy/default state: reception remains enabled.
+    return data?.ai_reception_enabled ?? true;
+  } catch (error) {
+    logEvent('public_ai_reception_state_read_failed', {
+      clinic_id: clinicId,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    }, 'error');
+    return null;
+  }
+}
+
+function receptionUnavailableResponse(enabled: boolean | null) {
+  return enabled === false
+    ? NextResponse.json({ error: 'AI_RECEPTION_DISABLED' }, { status: 403 })
+    : NextResponse.json({ error: 'AI_RECEPTION_STATUS_UNAVAILABLE' }, { status: 503 });
+}
 
 function buildBookingReceipt(
   clinic: { name: string; phone: string | null },
@@ -144,6 +171,8 @@ export async function POST(req: Request) {
     const { clinic_slug, clinic_id, conversation_id, text } = parsed.data;
     const clinic = await resolvePublicClinic({ id: clinic_id, slug: clinic_slug });
     if (!clinic) return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });
+    const receptionEnabled = await getClinicAIReceptionEnabled(clinic.id);
+    if (receptionEnabled !== true) return receptionUnavailableResponse(receptionEnabled);
 
     const access = await getClinicSubscriptionAccess(clinic.id);
     if (!access.allowed) {
@@ -151,16 +180,22 @@ export async function POST(req: Request) {
     }
 
     let convId = conversation_id || null;
+    let isPatientConversation = false;
     if (convId) {
       try {
         const conv = await getConversationById(convId, clinic.id);
         if (!conv) return NextResponse.json({ error: 'Conversation not found for this clinic' }, { status: 404 });
+        isPatientConversation = typeof conv.session_id === 'string' && conv.session_id.startsWith('public:');
       } catch (e) {
         return NextResponse.json({ error: 'Conversation not found for this clinic' }, { status: 404 });
       }
     } else {
       const conv = await createConversation({ clinic_id: clinic.id, session_id: `public:${Date.now()}` });
       convId = conv.id;
+      isPatientConversation = true;
+    }
+    if (isPatientConversation) {
+      await recordGrowthMilestoneEvent({ clinicId: clinic.id, eventType: 'first_patient_conversation' });
     }
 
     const completeTurn = async (onToken?: (chunk: string) => void) => {
@@ -379,6 +414,8 @@ export async function GET(req: Request) {
     }
     const clinic = await resolvePublicClinic({ id: clinicId ?? undefined, slug: clinicSlug ?? undefined });
     if (!clinic) return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });
+    const receptionEnabled = await getClinicAIReceptionEnabled(clinic.id);
+    if (receptionEnabled !== true) return receptionUnavailableResponse(receptionEnabled);
 
     // Verify the conversation belongs to this clinic (IDOR protection)
     try {

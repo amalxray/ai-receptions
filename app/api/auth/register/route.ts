@@ -8,6 +8,7 @@ import { addClinicSubdomain } from '@/lib/vercel/domains';
 import { persistClinicProvisioning } from '@/lib/services/clinicProvisioning';
 import { sanitizeMarketingAttribution } from '@/lib/analytics/marketingAttribution';
 import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 
 const registerSchema = z.object({
   email: z.string().email('A valid email is required'),
@@ -219,6 +220,16 @@ export async function POST(req: Request) {
       if (memberError) throw new Error(memberError.message);
 
       logEvent('clinic_registered', { clinic_id: clinic.id, user_id: userId });
+      await recordGrowthMilestoneEvent({
+        clinicId: clinic.id,
+        eventType: 'clinic_registered',
+        attribution: {
+          source: growthAttribution.source,
+          utmSource: growthAttribution.utm_source,
+          utmCampaign: growthAttribution.utm_campaign,
+          utmContent: growthAttribution.utm_content,
+        },
+      });
 
       // Best-effort tenant provisioning: register `{slug}.dentairec.com` on the
       // Vercel project and persist the state in settings.tenant. Must NEVER

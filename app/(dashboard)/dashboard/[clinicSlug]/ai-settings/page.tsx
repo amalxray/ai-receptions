@@ -9,6 +9,7 @@ import { useClinicContext } from '@/lib/useClinicContext';
 
 type AISettings = {
   assistant_name?: string | null;
+  ai_reception_enabled?: boolean | null;
   tone?: string | null;
   language?: string | null;
   greeting?: string | null;
@@ -58,6 +59,7 @@ export default function AISettingsPage() {
       const payload = await res.json();
       const data = payload?.data ?? {};
       setSettings({
+        ai_reception_enabled: data.ai_reception_enabled ?? true,
         assistant_name: data.assistant_name ?? 'موظفة الاستقبال الذكية',
         tone: data.tone ?? 'friendly',
         language: data.language ?? 'ar',
@@ -130,6 +132,19 @@ export default function AISettingsPage() {
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-5">
+          <div className="flex items-center justify-between gap-4 rounded-[1.5rem] border border-cyan-500/20 bg-slate-950/70 p-5">
+            <div>
+              <p className="font-semibold text-slate-100">AI patient reception</p>
+              <p className="mt-1 text-sm text-slate-400">Allow patients to start or continue AI reception chats for this clinic.</p>
+            </div>
+            <input
+              aria-label="Enable AI patient reception"
+              type="checkbox"
+              checked={settings.ai_reception_enabled ?? true}
+              onChange={(event) => setSettings((current) => ({ ...current, ai_reception_enabled: event.target.checked }))}
+              className="h-5 w-5 accent-cyan-500"
+            />
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-[1.5rem] border border-slate-800 bg-slate-950/70 p-5">
               <label className="block text-sm text-slate-400">اسم المساعد</label>

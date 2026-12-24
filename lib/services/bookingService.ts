@@ -7,6 +7,7 @@ import { createAppointmentReminders, cancelAppointmentReminders } from './remind
 import { sendBookingConfirmationEmail } from '@/lib/communications/email/bookingConfirmation';
 import { checkSlotAvailability, suggestFreeSlots, isImagingService, isImagingServiceWithinHourlyCapacity, type ProviderSchedule, type ScheduledAppointment } from './scheduling';
 import { channelsForNotificationType, filterEnabledChannels, getClinicCommunicationSettings } from '@/lib/communications/settings';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 
 /**
  * `provider_schedules.shifts` (migration 20260827) holds EXTRA working periods
@@ -786,6 +787,7 @@ export async function createBooking(params: {
     throw new Error('Failed to create appointment');
   }
   logEvent('booking_insert_success', { clinic_id: clinicId, appointment_id: data.id, starts_at: startsAt });
+  await recordGrowthMilestoneEvent({ clinicId, eventType: 'first_booking_created' });
 
   // Send the booking receipt as soon as the appointment is durable. Email
   // delivery is best-effort and never rolls back a successful booking.

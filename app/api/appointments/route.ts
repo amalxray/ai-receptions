@@ -9,6 +9,7 @@ import { getCalendarRange } from '@/lib/services/scheduling';
 import { getSupabaseEnvConfig } from '@/lib/config';
 import { createDemoAppointment, getDemoAppointments, demoFallbackAllowed } from '@/lib/demoState';
 import { EXPIRED_TRIAL_MESSAGE, getClinicSubscriptionAccess } from '@/lib/subscription/access';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 
 /**
  * B51-D — fail-closed answer when the deployment has no Supabase env: in-memory
@@ -260,6 +261,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    await recordGrowthMilestoneEvent({ clinicId: clinic_id, eventType: 'first_booking_created' });
     const enriched = await enrichAppointments(clinic_id, [data]);
     return NextResponse.json({ data: enriched[0] }, { status: 201 });
   } catch (err: any) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 
 export async function GET(req: Request) {
   try {
@@ -108,6 +109,9 @@ export async function GET(req: Request) {
     if (!hasAssignment) missing.push('Assign at least one service to an active provider');
 
     const ready = Object.values(checks).every(Boolean);
+    if (ready) {
+      await recordGrowthMilestoneEvent({ clinicId, eventType: 'clinic_setup_completed' });
+    }
 
     return NextResponse.json({
       data: {

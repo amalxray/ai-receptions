@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   resolvePublicClinic: vi.fn(),
   sendBookingConfirmationEmail: vi.fn(),
+  recordGrowthMilestoneEvent: vi.fn(),
   clinicActivityType: 'clinic' as 'clinic' | 'imaging_center' | 'dental_lab',
 }));
 
@@ -15,6 +16,9 @@ vi.mock('@/lib/services/clinics', () => ({
 }));
 vi.mock('@/lib/communications/email/bookingConfirmation', () => ({
   sendBookingConfirmationEmail: mocks.sendBookingConfirmationEmail,
+}));
+vi.mock('@/lib/analytics/growthMilestoneEvents', () => ({
+  recordGrowthMilestoneEvent: mocks.recordGrowthMilestoneEvent,
 }));
 
 import { GET, POST } from './route';
@@ -82,6 +86,10 @@ describe('public quick booking', () => {
     }));
 
     expect(response.status).toBe(200);
+    expect(mocks.recordGrowthMilestoneEvent).toHaveBeenCalledWith({
+      clinicId,
+      eventType: 'first_booking_created',
+    });
     expect(mocks.from).toHaveBeenCalledWith('clinics');
     expect(mocks.from).toHaveBeenCalledWith('clinic_services');
     expect(mocks.from).toHaveBeenCalledWith('appointments');

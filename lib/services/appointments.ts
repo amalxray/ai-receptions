@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 import type { Appointment } from '@/types/appointment';
 
 export async function getAppointments(clinicId?: string): Promise<Appointment[]> {
@@ -21,5 +22,6 @@ export async function createAppointment(appointment: Omit<Appointment, 'id'>): P
     throw new Error(error.message);
   }
 
+  await recordGrowthMilestoneEvent({ clinicId: appointment.clinic_id, eventType: 'first_booking_created' });
   return data as Appointment;
 }

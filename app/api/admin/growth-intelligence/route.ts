@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getActivationRetentionSummary } from '@/lib/services/activationRetention';
+import { logEvent } from '@/lib/server/logging';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,11 +49,21 @@ export async function GET(req: Request) {
     .order('created_at', { ascending: false })
     .limit(100);
 
+  let activationRetention = null;
+  try {
+    activationRetention = await getActivationRetentionSummary();
+  } catch (error) {
+    logEvent('activation_retention_read_failed', {
+      error: error instanceof Error ? error.message : 'Unknown error',
+    }, 'warn');
+  }
+
   return NextResponse.json({
     data: {
       opportunities: data ?? [],
       visibility_checks: checks ?? [],
       acquisition_runs: runs ?? [],
+      activation_retention: activationRetention,
     },
   });
 }
