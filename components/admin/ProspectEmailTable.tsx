@@ -21,6 +21,7 @@ type ProspectRow = {
   city: string;
   country: string;
   status: string;
+  source?: string;
   created_at: string;
   created_at_label: string;
   metadata: unknown;
@@ -160,6 +161,27 @@ function shortDate(createdAt: string, fallback: string): string {
   if (!day || !month) return fallback;
 
   return `${day} ${SHORT_ARABIC_MONTHS[month] ?? month.slice(0, 3)}`;
+}
+
+function localProspectQuality(prospect: ProspectRow): { score: number; evidenceStatus: 'verified' | 'partial' | 'needs_review' } {
+  const metadata = typeof prospect.metadata === 'object' && prospect.metadata !== null && !Array.isArray(prospect.metadata)
+    ? prospect.metadata as Record<string, unknown>
+    : {};
+  const completeness = [
+    Boolean(prospect.clinic_name?.trim()),
+    Boolean(prospect.city?.trim()),
+    Boolean(prospect.phone?.trim()),
+    Boolean(prospect.email?.trim()),
+  ].filter(Boolean).length * 25;
+  const contactability = (prospect.phone ? 25 : 0) + (prospect.email ? 25 : 0);
+  const dentalRelevance = /د.?نت|أسنان|dent|dental|panorama|radiology|imaging|أشعة/i.test(
+    `${prospect.clinic_name} ${metadata.tags ? JSON.stringify(metadata.tags) : ''}`,
+  ) ? 25 : 10;
+  const verified = metadata.phone_verified === true || metadata.email_verified === true;
+  return {
+    score: Math.min(100, completeness + contactability + dentalRelevance),
+    evidenceStatus: verified ? 'verified' : completeness + contactability + dentalRelevance >= 70 ? 'partial' : 'needs_review',
+  };
 }
 
 function defaultBackupFilename(): string {
@@ -479,7 +501,7 @@ export default function ProspectEmailTable({
     setWhatsappError(null);
   }
 
-  async function updateWhatsAppAction(action: 'opened' | 'replied' | 'no_reply' | 'rejected') {
+  async function updateWhatsAppAction(action: 'opened' | 'replied' | 'meeting' | 'no_reply' | 'rejected') {
     if (!whatsappTarget || whatsappBusy) return;
     setWhatsappBusy(true);
     setWhatsappError(null);
@@ -892,6 +914,12 @@ export default function ProspectEmailTable({
           <tbody className="divide-y divide-slate-800">
             {prospects.map((prospect) => {
               const whatsappCount = whatsappSendCount(prospect.metadata);
+              const metadata = typeof prospect.metadata === 'object' && prospect.metadata !== null && !Array.isArray(prospect.metadata)
+                ? prospect.metadata as Record<string, unknown>
+                : {};
+              const quality = localProspectQuality(prospect);
+              const linkedClinicId = typeof metadata.clinic_id === 'string' ? metadata.clinic_id : null;
+              const matchMethod = typeof metadata.match_method === 'string' ? metadata.match_method : null;
               const whatsappWarning = getWhatsAppPhoneWarning(prospect.phone, prospect.country);
               const whatsappPhone = normalizedProspectPhone(prospect);
               const whatsappDisabled = whatsappWarning !== null || !whatsappPhone;
@@ -907,6 +935,26 @@ export default function ProspectEmailTable({
                     <span className="block max-w-[200px] truncate" title={prospect.clinic_name}>
                       {prospect.clinic_name}
                     </span>
+                    <span className="mt-1 block text-[10px] text-slate-400">
+                      جودة: {quality.score}/100 · {quality.evidenceStatus === 'verified'
+                        ? 'موثّق'
+                        : quality.evidenceStatus === 'partial'
+                          ? 'جزئي'
+                          : 'مراجعة'}
+                    </span>
+                    {linkedClinicId && (
+                      <span className="mt-1 block max-w-[200px] truncate text-[10px] text-emerald-300" title={linkedClinicId}>
+                        مرتبط بعيادة مسجلة{matchMethod ? ` · ${matchMethod}` : ''}
+                      </span>
+                    )}
+                    {prospect.source && (
+                      <span className="mt-1 block text-[10px] text-slate-500">المصدر: {prospect.source}</span>
+                    )}
+                    {typeof metadata.first_touch_source === 'string' && (
+                      <span className="mt-1 block text-[10px] text-cyan-300">
+                        أول مصدر: {metadata.first_touch_source}
+                      </span>
+                    )}
                   </td>
                   <td className="max-w-[120px] truncate px-2 py-3" title={prospect.country}>{prospect.city}</td>
                   <td className="px-2 py-3" dir="ltr">
@@ -1205,6 +1253,7 @@ export default function ProspectEmailTable({
                   <button type="button" onClick={closeWhatsApp} disabled={whatsappBusy} className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50">إغلاق</button>
                   <button type="button" onClick={() => void updateWhatsAppAction('no_reply')} disabled={whatsappBusy} className="rounded-xl border border-amber-400/40 px-4 py-2.5 text-sm text-amber-200 hover:bg-amber-400/10 disabled:opacity-50">لم يرد</button>
                   <button type="button" onClick={() => void updateWhatsAppAction('replied')} disabled={whatsappBusy} className="rounded-xl border border-emerald-400/40 px-4 py-2.5 text-sm text-emerald-200 hover:bg-emerald-400/10 disabled:opacity-50">تم الرد</button>
+                  <button type="button" onClick={() => void updateWhatsAppAction('meeting')} disabled={whatsappBusy} className="rounded-xl border border-cyan-400/40 px-4 py-2.5 text-sm text-cyan-200 hover:bg-cyan-400/10 disabled:opacity-50">اجتماع مؤهل</button>
                   <button type="button" onClick={() => void updateWhatsAppAction('rejected')} disabled={whatsappBusy} className="rounded-xl bg-red-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-400 disabled:opacity-50">غير مهتم</button>
                 </div>
               </>

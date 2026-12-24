@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   recordGrowthMilestoneEvent: vi.fn(),
   addClinicSubdomain: vi.fn(),
   persistClinicProvisioning: vi.fn(),
+  findUniqueProspectMatch: vi.fn(),
+  linkProspectToClinic: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({
@@ -23,11 +25,17 @@ vi.mock('@/lib/analytics/growthMilestoneEvents', () => ({
 }));
 vi.mock('@/lib/vercel/domains', () => ({ addClinicSubdomain: mocks.addClinicSubdomain }));
 vi.mock('@/lib/services/clinicProvisioning', () => ({ persistClinicProvisioning: mocks.persistClinicProvisioning }));
+vi.mock('@/lib/services/prospectIdentity', () => ({
+  findUniqueProspectMatch: mocks.findUniqueProspectMatch,
+  linkProspectToClinic: mocks.linkProspectToClinic,
+}));
 
 import { POST } from '@/app/api/auth/register/route';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.findUniqueProspectMatch.mockResolvedValue(null);
+  mocks.linkProspectToClinic.mockResolvedValue({ linked: false, alreadyLinked: false });
   mocks.createUser.mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
   mocks.addClinicSubdomain.mockResolvedValue({ success: true, domain: 'test.dentairec.com', alreadyExisted: false });
   mocks.persistClinicProvisioning.mockResolvedValue(undefined);

@@ -46,6 +46,8 @@ export async function createPublicLead(input: {
   email: string;
   phone: string;
   source: string;
+  metadata?: Record<string, unknown>;
+  marketing_attribution?: Record<string, string>;
 }): Promise<Lead> {
   const { data, error } = await supabaseAdmin
     .from('leads')
@@ -56,6 +58,8 @@ export async function createPublicLead(input: {
         phone: input.phone,
         source: input.source,
         status: 'new',
+        metadata: input.metadata ?? {},
+        marketing_attribution: input.marketing_attribution ?? {},
         clinic_id: null, // forced NULL — never trust a client-supplied clinic_id
       },
     ])

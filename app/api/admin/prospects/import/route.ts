@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 const optionalText = z.preprocess(
   (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
@@ -211,9 +212,21 @@ export async function POST(req: Request) {
   }
 
   if (validRows.length > 0) {
-    const { error } = await supabaseAdmin.from('prospects').insert(validRows);
+    const { data: insertedProspects, error } = await supabaseAdmin
+      .from('prospects')
+      .insert(validRows)
+      .select('id');
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    for (const prospect of insertedProspects ?? []) {
+      await recordGrowthAcquisitionEvent({
+        type: 'commercial_visit',
+        sourceKey: `prospect_created:${prospect.id}`,
+        prospectId: prospect.id,
+        source: 'csv',
+        metadata: { stage: 'prospect_created' },
+      });
     }
   }
 

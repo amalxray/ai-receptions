@@ -29,6 +29,7 @@ export default function RegisterPage() {
   const [clinicName, setClinicName] = useState('');
   const [clinicSlug, setClinicSlug] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -98,6 +99,7 @@ export default function RegisterPage() {
           clinic_name: clinicName,
           clinic_slug: slug,
           activity_type: activityType,
+          ...(phone.trim() ? { phone: phone.trim() } : {}),
           country,
           city: city || null,
         }),
@@ -179,6 +181,23 @@ export default function RegisterPage() {
               className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
               placeholder={activityType === 'clinic' ? t('clinicNamePlaceholder') : `${entityLabel}`}
               required
+            />
+          </div>
+
+          <div>
+            <label htmlFor="phone" className="block text-sm font-medium text-slate-200">
+              رقم هاتف العيادة (اختياري)
+            </label>
+            <input
+              id="phone"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
+              placeholder="059..."
+              maxLength={30}
             />
           </div>
 

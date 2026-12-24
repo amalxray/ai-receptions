@@ -10,6 +10,7 @@ import ProspectOsmFetch from '@/components/admin/ProspectOsmFetch';
 import { countDailyEmailSends, DAILY_EMAIL_LIMIT } from '@/lib/services/prospecting/prospectEmail';
 import { getPendingFollowUps } from '@/lib/services/prospecting/followUp';
 import { archiveProspectRows } from '@/lib/services/prospecting/archiveProspectRows';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 const optionalText = z.preprocess(
   (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
@@ -104,14 +105,23 @@ async function createProspect(formData: FormData) {
   });
   if (!parsed.success) redirect('/admin/prospects?error=invalid');
 
-  const { error } = await supabaseAdmin.from('prospects').insert({
+  const { data: prospect, error } = await supabaseAdmin.from('prospects').insert({
     ...parsed.data,
     source: 'manual',
     source_id: null,
     status: 'new',
-  });
+  }).select('id').single();
   if (error) {
     redirect(`/admin/prospects?error=${encodeURIComponent(error.message)}`);
+  }
+  if (prospect?.id) {
+    await recordGrowthAcquisitionEvent({
+      type: 'commercial_visit',
+      sourceKey: `prospect_created:${prospect.id}`,
+      prospectId: prospect.id,
+      source: 'manual',
+      metadata: { stage: 'prospect_created' },
+    });
   }
 
   revalidatePath('/admin/prospects');
