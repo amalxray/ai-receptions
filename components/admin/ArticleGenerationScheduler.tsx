@@ -16,6 +16,8 @@ type ArticleSchedule = {
   last_error: string | null;
   notification_sent_at: string | null;
   notification_error: string | null;
+  article_status?: 'draft' | 'pending_review' | 'published' | 'rejected' | 'archived';
+  article_published_at?: string | null;
 };
 
 const STATUS_LABEL: Record<ArticleSchedule['status'], string> = {
@@ -28,8 +30,16 @@ const STATUS_LABEL: Record<ArticleSchedule['status'], string> = {
 export function articleGenerationScheduleStatusLabel(
   status: ArticleSchedule['status'],
   lockedAt: string | null,
+  articleStatus?: ArticleSchedule['article_status'],
 ): string {
-  return lockedAt ? 'قيد التوليد' : STATUS_LABEL[status];
+  if (lockedAt) return 'قيد التوليد';
+  if (status === 'generated' && articleStatus === 'published') {
+    return 'مكتمل — المقال منشور مسبقاً';
+  }
+  if (status === 'generated' && articleStatus === 'pending_review') {
+    return 'تم التوليد — بانتظار المراجعة';
+  }
+  return STATUS_LABEL[status];
 }
 
 const NOOP_REFRESH = async () => {};
@@ -262,15 +272,17 @@ export default function ArticleGenerationScheduler({
                     {schedule.slug} · {new Date(schedule.scheduled_at).toLocaleString()}
                   </p>
                   <p className="mt-1 text-xs text-slate-400">
-                    {articleGenerationScheduleStatusLabel(schedule.status, schedule.locked_at)}
+                    {articleGenerationScheduleStatusLabel(schedule.status, schedule.locked_at, schedule.article_status)}
                   </p>
                   {schedule.last_error && <p className="mt-1 text-xs text-rose-300">{schedule.last_error}</p>}
                   {schedule.notification_error && (
                     <p className="mt-1 text-xs text-amber-300">تعذر إرسال إشعار المالك: {schedule.notification_error}</p>
                   )}
-                  {schedule.generated_article_id && (
-                    <p className="mt-1 text-xs text-emerald-300">أُضيف إلى المقالات قيد المراجعة.</p>
-                  )}
+                  {schedule.generated_article_id
+                    && schedule.article_status === 'pending_review'
+                    && (
+                      <p className="mt-1 text-xs text-emerald-300">تم التوليد — بانتظار المراجعة.</p>
+                    )}
                 </div>
                   <div className="flex flex-wrap gap-2">
                     {(schedule.status === 'pending' || schedule.status === 'failed')

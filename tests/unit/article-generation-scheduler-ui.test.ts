@@ -9,4 +9,11 @@ describe('article generation scheduler owner UI status labels', () => {
     expect(articleGenerationScheduleStatusLabel('failed', null)).toBe('فشل التوليد');
     expect(articleGenerationScheduleStatusLabel('cancelled', null)).toBe('ملغاة');
   });
+
+  it('distinguishes an already-published article from a pending-review draft', () => {
+    expect(articleGenerationScheduleStatusLabel('generated', null, 'published'))
+      .toBe('مكتمل — المقال منشور مسبقاً');
+    expect(articleGenerationScheduleStatusLabel('generated', null, 'pending_review'))
+      .toBe('تم التوليد — بانتظار المراجعة');
+  });
 });
