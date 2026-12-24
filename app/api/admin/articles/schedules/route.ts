@@ -37,7 +37,7 @@ export async function GET(request: Request) {
   const { data: articles, error: articleError } = await supabaseAdmin
     .from('platform_articles')
     .select('id, status, published_at')
-    .in('id', [...new Set(articleIds)]);
+    .in('id', Array.from(new Set(articleIds)));
 
   if (articleError) {
     return NextResponse.json({ error: 'SCHEDULE_ARTICLE_STATUS_FAILED' }, { status: 500 });
