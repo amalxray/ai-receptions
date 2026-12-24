@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { resolvePublicClinic } from '@/lib/services/clinics';
 import { normalizeActivityType } from '@/lib/services/activityTypes';
 import { sendBookingConfirmationEmail } from '@/lib/communications/email/bookingConfirmation';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -75,6 +76,7 @@ export async function POST(req: Request) {
       .single();
 
     if (insertError) throw insertError;
+    await recordGrowthMilestoneEvent({ clinicId, eventType: 'first_booking_created' });
 
     const { data: clinic } = await supabaseAdmin
       .from('clinics')

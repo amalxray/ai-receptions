@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 
 const aiSettingsSchema = z.object({
   assistant_name: z.string().min(1).max(200).optional(),
+  ai_reception_enabled: z.boolean().optional(),
   tone: z.string().max(200).optional().nullable(),
   language: z.string().max(50).optional().nullable(),
   greeting: z.string().max(1000).optional().nullable(),
@@ -65,6 +67,7 @@ export async function PUT(req: Request) {
     const supabase = supabaseAdmin;
     const update: Record<string, unknown> = {};
     if (parsed.data.assistant_name !== undefined) update.assistant_name = parsed.data.assistant_name;
+    if (parsed.data.ai_reception_enabled !== undefined) update.ai_reception_enabled = parsed.data.ai_reception_enabled;
     if (parsed.data.tone !== undefined) update.tone = parsed.data.tone;
     if (parsed.data.language !== undefined) update.language = parsed.data.language;
     if (parsed.data.greeting !== undefined) update.greeting = parsed.data.greeting;
@@ -78,12 +81,13 @@ export async function PUT(req: Request) {
     // Upsert: if no row exists, create one for this clinic
     const { data: existing } = await supabase
       .from('clinic_ai_settings')
-      .select('id')
+      .select('id, ai_reception_enabled')
       .eq('clinic_id', clinicId)
       .is('deleted_at', null)
       .maybeSingle();
 
     let result;
+    const wasReceptionEnabled = existing?.ai_reception_enabled ?? true;
     if (existing) {
       const { data, error } = await supabase
         .from('clinic_ai_settings')
@@ -101,6 +105,10 @@ export async function PUT(req: Request) {
         .single();
       if (error) throw new Error(error.message);
       result = data;
+    }
+
+    if (wasReceptionEnabled === false && parsed.data.ai_reception_enabled === true) {
+      await recordGrowthMilestoneEvent({ clinicId, eventType: 'ai_reception_enabled' });
     }
 
     logEvent('clinic_ai_settings_updated', { clinic_id: clinicId });

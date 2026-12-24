@@ -3,6 +3,7 @@ import { detectConversationIntelligence } from '@/lib/ai/intelligence';
 import { checkSlotAvailability, getCalendarRange, suggestFreeSlots, type ProviderSchedule, type ScheduledAppointment } from './scheduling';
 import { recordAppointmentBooked } from './conversationIntelligence';
 import { createAppointmentReminders } from './reminderEngine';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 
 export type AppointmentBookingPlan = {
   intent: string;
@@ -168,6 +169,7 @@ export async function createTentativeAppointment(params: { clinicId: string; pro
     status: 'tentative',
   }]).select('*').single();
   if (error) throw error;
+  await recordGrowthMilestoneEvent({ clinicId: params.clinicId, eventType: 'first_booking_created' });
 
   if (params.reminderChannels?.length) {
     await createAppointmentReminders({

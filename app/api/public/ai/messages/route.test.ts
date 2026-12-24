@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   getChatBookingPolicy: vi.fn(),
   saveMessage: vi.fn(),
   logEvent: vi.fn(),
+  recordGrowthMilestoneEvent: vi.fn(),
+  aiReceptionEnabled: true,
+  aiReceptionSettingsExists: true,
 }));
 
 vi.mock('@/lib/services/clinics', () => ({
@@ -23,6 +26,9 @@ vi.mock('@/lib/services/clinics', () => ({
 vi.mock('@/lib/services/conversationService', () => ({
   createConversation: mocks.createConversation,
   getConversationById: mocks.getConversationById,
+}));
+vi.mock('@/lib/analytics/growthMilestoneEvents', () => ({
+  recordGrowthMilestoneEvent: mocks.recordGrowthMilestoneEvent,
 }));
 vi.mock('@/lib/services/messageService', () => ({
   receivePatientMessage: mocks.receivePatientMessage,
@@ -99,14 +105,14 @@ const operatingData = {
   ],
 };
 
-async function postMessage(stream = false) {
+async function postMessage(stream = false, includeConversationId = true) {
   const { POST } = await import('@/app/api/public/ai/messages/route');
   return POST(new Request('https://example.test/api/public/ai/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       clinic_slug: clinic.slug,
-      conversation_id: 'conversation-1',
+      ...(includeConversationId ? { conversation_id: 'conversation-1' } : {}),
       text: 'أريد حجز موعد',
       stream,
     }),
@@ -123,6 +129,8 @@ async function getMessages() {
 describe('public AI messages booking responses and history restoration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.aiReceptionEnabled = true;
+    mocks.aiReceptionSettingsExists = true;
     completeState.recommended_service_id = 'service-1';
     completeState.recommended_provider_id = 'provider-1';
     completeState.booking.appointment_id = null;
@@ -132,6 +140,7 @@ describe('public AI messages booking responses and history restoration', () => {
     mocks.getConversationById.mockResolvedValue({
       id: 'conversation-1',
       clinic_id: clinic.id,
+      session_id: 'public:1720000000000',
       metadata: { booking_intent: true, booking: { slot: completeState.booking.slot } },
       conversation_state: { state: 'BOOKING' },
     });
@@ -154,11 +163,18 @@ describe('public AI messages booking responses and history restoration', () => {
       select: vi.fn(),
       update: vi.fn(),
       eq: vi.fn(),
+      is: vi.fn(),
+      maybeSingle: vi.fn(),
       order: vi.fn(),
     };
     query.select.mockReturnValue(query);
     query.update.mockReturnValue(query);
     query.eq.mockReturnValue(query);
+    query.is.mockReturnValue(query);
+    query.maybeSingle.mockImplementation(async () => ({
+      data: mocks.aiReceptionSettingsExists ? { ai_reception_enabled: mocks.aiReceptionEnabled } : null,
+      error: null,
+    }));
     query.order.mockResolvedValue({
       data: [
         { id: 'user-1', role: 'patient', content: 'أريد حجز موعد' },
@@ -169,6 +185,50 @@ describe('public AI messages booking responses and history restoration', () => {
     (query as any).then = (resolve: (value: unknown) => unknown) =>
       Promise.resolve({ error: null }).then(resolve);
     mocks.from.mockReturnValue(query);
+  });
+
+  it('records the first patient conversation after public conversation creation', async () => {
+    const response = await postMessage(false, false);
+
+    expect(response.status).toBe(200);
+    expect(mocks.createConversation).toHaveBeenCalledWith({
+      clinic_id: clinic.id,
+      session_id: expect.stringMatching(/^public:/),
+    });
+    expect(mocks.recordGrowthMilestoneEvent).toHaveBeenCalledWith({
+      clinicId: clinic.id,
+      eventType: 'first_patient_conversation',
+    });
+  });
+
+  it('blocks patient conversation requests when AI reception is disabled', async () => {
+    mocks.aiReceptionEnabled = false;
+
+    const response = await postMessage(false, false);
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ error: 'AI_RECEPTION_DISABLED' });
+    expect(mocks.createConversation).not.toHaveBeenCalled();
+    expect(mocks.receivePatientMessage).not.toHaveBeenCalled();
+  });
+
+  it('blocks patient conversation history when AI reception is disabled', async () => {
+    mocks.aiReceptionEnabled = false;
+
+    const response = await getMessages();
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ error: 'AI_RECEPTION_DISABLED' });
+    expect(mocks.getConversationById).not.toHaveBeenCalled();
+  });
+
+  it('keeps the legacy enabled behavior when no settings row exists', async () => {
+    mocks.aiReceptionSettingsExists = false;
+
+    const response = await postMessage();
+
+    expect(response.status).toBe(200);
+    expect(mocks.receivePatientMessage).toHaveBeenCalled();
   });
 
   it('POST returns the booking confirmation card when all verified details are available', async () => {
