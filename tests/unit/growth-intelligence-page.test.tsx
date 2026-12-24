@@ -82,6 +82,8 @@ describe('Growth Intelligence page', () => {
       }),
     });
     vi.stubGlobal('fetch', mocks.fetch);
+    vi.stubGlobal('React', React);
+
     const page = await GrowthIntelligencePage({ searchParams: { country: 'SA' } });
     const markup = renderToStaticMarkup(page);
 
@@ -94,5 +96,42 @@ describe('Growth Intelligence page', () => {
     );
     expect(markup).toContain('نظام حجز عيادة أسنان');
     expect(markup).toContain('عرض الحل');
+  });
+  it('renders event-backed counts and historical coverage as unknown', async () => {
+    mocks.requirePlatformAdmin.mockResolvedValue({ ok: true });
+    mocks.getCookie.mockReturnValue('sb-auth-token=test');
+    mocks.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          opportunities: [],
+          activation_retention: {
+            definition: { returnedAfterDays: 7, inactiveAfterDays: 30, returnEligible: 0, inactiveEligible: 0 },
+            stages: [
+              { key: 'clinic_registered', count: 2, rate: 100, notObserved: 0, conversionFromPrevious: null, notObservedFromPrevious: null },
+              { key: 'ai_reception_enabled', count: 1, rate: 50, notObserved: 1, conversionFromPrevious: 50, notObservedFromPrevious: 1 },
+            ],
+            milestoneHistory: {
+              totalClinicRecords: 4,
+              registrationsWithEvent: 2,
+              clinicsWithoutRegistrationEvent: 2,
+              milestoneClinicsWithoutRegistrationEvent: 0,
+            },
+            retention: { returned: 0, returnedRate: 0, inactive: 0, inactiveRate: 0 },
+            acquisitionSources: [],
+          },
+        },
+      }),
+    });
+    vi.stubGlobal('fetch', mocks.fetch);
+    vi.stubGlobal('React', React);
+
+    const page = await GrowthIntelligencePage({});
+    const markup = renderToStaticMarkup(page);
+
+    expect(markup).toContain('AI reception enabled event');
+    expect(markup).toContain('Historical coverage is missing for 2 clinics; their stage status is unknown.');
+    expect(markup).toContain('Ordered transition recorded: 50%');
+    expect(markup).toContain('Event not recorded: 1');
   });
 });

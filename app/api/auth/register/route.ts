@@ -6,6 +6,7 @@ import { FOUNDING_SLOTS_TOTAL } from '@/lib/landing/landing-copy';
 import { TRIAL_DAYS } from '@/lib/subscription/plans';
 import { addClinicSubdomain } from '@/lib/vercel/domains';
 import { persistClinicProvisioning } from '@/lib/services/clinicProvisioning';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 
 const registerSchema = z.object({
   email: z.string().email('A valid email is required'),
@@ -19,6 +20,12 @@ const registerSchema = z.object({
   activity_type: z.enum(['clinic', 'imaging_center', 'dental_lab']).default('clinic'),
   country: z.enum(['PS', 'SA', 'AE', 'JO', 'KW']),
   city: z.string().trim().max(120).nullable().optional(),
+  attribution: z.object({
+    source: z.string().trim().max(100).optional(),
+    utm_source: z.string().trim().max(100).optional(),
+    utm_campaign: z.string().trim().max(100).optional(),
+    utm_content: z.string().trim().max(100).optional(),
+  }).optional(),
 });
 
 /**
@@ -55,7 +62,18 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, password, clinic_name, clinic_slug, activity_type, country, city } = parsed.data;
+    const { email, password, clinic_name, clinic_slug, activity_type, country, city, attribution: rawAttribution } = parsed.data;
+    const growthAttribution = {
+      source: rawAttribution?.source ?? 'website_registration',
+      utm_source: rawAttribution?.utm_source ?? null,
+      utm_campaign: rawAttribution?.utm_campaign ?? null,
+      utm_content: rawAttribution?.utm_content ?? null,
+    };
+    const clinicSettings = {
+      timezone: 'Asia/Jerusalem',
+      default_appointment_duration_minutes: 30,
+      growth_attribution: growthAttribution,
+    };
 
     // Check slug uniqueness before creating anything
     const { data: existingClinic } = await supabaseAdmin
@@ -134,7 +152,7 @@ export async function POST(req: Request) {
           activity_type,
           country,
           city: city || null,
-          settings: { timezone: 'Asia/Jerusalem', default_appointment_duration_minutes: 30 },
+          settings: clinicSettings,
           is_founding_member: isFoundingMember,
           founding_price_locked_at: foundingPriceLockedAt,
         })
@@ -150,7 +168,7 @@ export async function POST(req: Request) {
             activity_type,
             country,
             city: city || null,
-            settings: { timezone: 'Asia/Jerusalem', default_appointment_duration_minutes: 30 },
+            settings: clinicSettings,
           })
           .select('id, name, slug')
           .single();
@@ -163,7 +181,6 @@ export async function POST(req: Request) {
 
       if (clinicError) throw new Error(clinicError.message);
       if (!clinic) throw new Error('Clinic creation returned no row');
-
       // Every new clinic starts with the canonical 30-day trial plan.
       const trialStartedAt = new Date();
       const trialEndsAt = new Date(trialStartedAt.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
@@ -184,7 +201,6 @@ export async function POST(req: Request) {
         logEvent('trial_subscription_failed', { clinic_id: clinic.id, error: subError.message }, 'error');
         throw new Error('TRIAL_SUBSCRIPTION_FAILED');
       }
-
       // Create owner membership
       const { error: memberError } = await supabaseAdmin.from('clinic_users').insert({
         clinic_id: clinic.id,
@@ -194,6 +210,16 @@ export async function POST(req: Request) {
       if (memberError) throw new Error(memberError.message);
 
       logEvent('clinic_registered', { clinic_id: clinic.id, user_id: userId });
+      await recordGrowthMilestoneEvent({
+        clinicId: clinic.id,
+        eventType: 'clinic_registered',
+        attribution: {
+          source: growthAttribution.source,
+          utmSource: growthAttribution.utm_source,
+          utmCampaign: growthAttribution.utm_campaign,
+          utmContent: growthAttribution.utm_content,
+        },
+      });
 
       // Best-effort tenant provisioning: register `{slug}.dentairec.com` on the
       // Vercel project and persist the state in settings.tenant. Must NEVER

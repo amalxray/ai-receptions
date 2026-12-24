@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolvePublicClinic } from '@/lib/services/clinics';
 import { createConversation, getConversationById } from '@/lib/services/conversationService';
+import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 import { receivePatientMessage } from '@/lib/services/messageService';
 import { getSupabaseEnvConfig } from '@/lib/config';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -69,6 +70,32 @@ async function withPublicAiTiming<T>(
       outcome,
     });
   }
+}
+
+async function getClinicAIReceptionEnabled(clinicId: string): Promise<boolean | null> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('clinic_ai_settings')
+      .select('ai_reception_enabled')
+      .eq('clinic_id', clinicId)
+      .is('deleted_at', null)
+      .maybeSingle();
+    if (error) throw error;
+    // No settings row is the legacy/default state: reception remains enabled.
+    return data?.ai_reception_enabled ?? true;
+  } catch (error) {
+    logEvent('public_ai_reception_state_read_failed', {
+      clinic_id: clinicId,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    }, 'error');
+    return null;
+  }
+}
+
+function receptionUnavailableResponse(enabled: boolean | null) {
+  return enabled === false
+    ? NextResponse.json({ error: 'AI_RECEPTION_DISABLED' }, { status: 403 })
+    : NextResponse.json({ error: 'AI_RECEPTION_STATUS_UNAVAILABLE' }, { status: 503 });
 }
 
 function buildBookingReceipt(
@@ -178,8 +205,11 @@ export async function POST(req: Request) {
       () => resolvePublicClinic({ id: clinic_id, slug: clinic_slug }),
     );
     if (!clinic) return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });
+    const receptionEnabled = await getClinicAIReceptionEnabled(clinic.id);
+    if (receptionEnabled !== true) return receptionUnavailableResponse(receptionEnabled);
 
     let convId = conversation_id || null;
+    let isPatientConversation = false;
     const [access, existingConversation] = await Promise.all([
       withPublicAiTiming('subscription_check', clinic.id, convId, () => getClinicSubscriptionAccess(clinic.id)),
       convId
@@ -200,11 +230,16 @@ export async function POST(req: Request) {
 
     if (convId) {
       if (!existingConversation) return NextResponse.json({ error: 'Conversation not found for this clinic' }, { status: 404 });
+      isPatientConversation = typeof existingConversation?.session_id === 'string' && existingConversation.session_id.startsWith('public:');
     } else {
       const conv = await withPublicAiTiming('conversation_create', clinic.id, convId, () =>
         createConversation({ clinic_id: clinic.id, session_id: `public:${Date.now()}` })
       );
       convId = conv.id;
+      isPatientConversation = true;
+    }
+    if (isPatientConversation) {
+      await recordGrowthMilestoneEvent({ clinicId: clinic.id, eventType: 'first_patient_conversation' });
     }
 
     const completeTurn = async (onToken?: (chunk: string) => void) => {
@@ -496,6 +531,8 @@ export async function GET(req: Request) {
     }
     const clinic = await resolvePublicClinic({ id: clinicId ?? undefined, slug: clinicSlug ?? undefined });
     if (!clinic) return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });
+    const receptionEnabled = await getClinicAIReceptionEnabled(clinic.id);
+    if (receptionEnabled !== true) return receptionUnavailableResponse(receptionEnabled);
 
     // Verify the conversation belongs to this clinic (IDOR protection)
     try {

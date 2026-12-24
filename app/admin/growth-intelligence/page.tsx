@@ -26,6 +26,40 @@ type Opportunity = {
   last_verified_at: string | null;
 };
 
+type ActivationRetention = {
+  definition: { returnedAfterDays: number; inactiveAfterDays: number; returnEligible: number; inactiveEligible: number };
+  stages: Array<{
+    key: string;
+    count: number;
+    rate: number;
+    notObserved: number;
+    conversionFromPrevious: number | null;
+    notObservedFromPrevious: number | null;
+  }>;
+  milestoneHistory: {
+    totalClinicRecords: number;
+    registrationsWithEvent: number;
+    clinicsWithoutRegistrationEvent: number;
+    milestoneClinicsWithoutRegistrationEvent: number;
+  };
+  retention: { returned: number; returnedRate: number; inactive: number; inactiveRate: number };
+  acquisitionSources: Array<{
+    source: string;
+    utmSource: string | null;
+    utmCampaign: string | null;
+    utmContent: string | null;
+    clinics: number;
+  }>;
+};
+
+const ACTIVATION_STAGE_LABELS: Record<string, string> = {
+  clinic_registered: 'Clinic registered',
+  clinic_setup_completed: 'Setup completed',
+  ai_reception_enabled: 'AI reception enabled event',
+  first_patient_conversation: 'First patient conversation',
+  first_booking_created: 'First booking created',
+};
+
 const COUNTRY_LABELS: Record<string, string> = {
   PS: 'فلسطين',
   SA: 'السعودية',
@@ -66,6 +100,7 @@ export default async function GrowthIntelligencePage({
   if (!gate.ok) redirect('/login?next=/admin/growth-intelligence');
 
   let opportunities: Opportunity[] = [];
+  let activationRetention: ActivationRetention | null = null;
   let tableUnavailable = false;
   let dataError: string | null = null;
   try {
@@ -77,7 +112,10 @@ export default async function GrowthIntelligencePage({
       },
     });
     const body = await response.json() as {
-      data?: { opportunities?: Opportunity[] };
+      data?: {
+        opportunities?: Opportunity[];
+        activation_retention?: ActivationRetention | null;
+      };
       error?: string;
       detail?: string;
     };
@@ -85,6 +123,7 @@ export default async function GrowthIntelligencePage({
       tableUnavailable = true;
       dataError = body.detail ?? body.error ?? 'تعذر الوصول إلى بيانات النمو';
     } else {
+      activationRetention = body.data?.activation_retention ?? null;
       opportunities = (body.data?.opportunities ?? []).filter((item) => (
         (!searchParams?.country || item.country === searchParams.country) &&
         (!searchParams?.language || item.language === searchParams.language)
@@ -148,6 +187,67 @@ export default async function GrowthIntelligencePage({
             <p className="mt-1 text-xs text-slate-500">{hint}</p>
           </article>
         ))}
+      </section>
+
+      <section className="rounded-[2rem] border border-violet-500/20 bg-slate-900/50 p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-white">Activation &amp; Retention</h2>
+            <p className="mt-1 text-xs text-slate-400">Unique clinics with recorded Growth Milestone events. Missing historical events are unknown, not proof that a milestone was missed. No patient details are returned.</p>
+          </div>
+          {activationRetention ? (
+            <p className="text-xs text-slate-500">Returned: activity after {activationRetention.definition.returnedAfterDays} days · Inactive: no booking or conversation activity for {activationRetention.definition.inactiveAfterDays} days</p>
+          ) : null}
+        </div>
+
+        {activationRetention ? (
+          <>
+            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-400">
+              Recorded registration events: <strong className="text-white">{activationRetention.milestoneHistory.registrationsWithEvent}</strong> of {activationRetention.milestoneHistory.totalClinicRecords} current clinic records.
+              Historical coverage is missing for {activationRetention.milestoneHistory.clinicsWithoutRegistrationEvent} clinics; their stage status is unknown.
+              {activationRetention.milestoneHistory.milestoneClinicsWithoutRegistrationEvent > 0
+                ? ` ${activationRetention.milestoneHistory.milestoneClinicsWithoutRegistrationEvent} clinics have milestone events without a recorded registration event.`
+                : ''}
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              {activationRetention.stages.map((stage) => (
+                <article key={stage.key} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <p className="text-xs text-slate-400">{ACTIVATION_STAGE_LABELS[stage.key] ?? stage.key}</p>
+                  <p className="mt-2 text-2xl font-black text-white">{stage.count}</p>
+                  <p className="mt-1 text-xs text-violet-200">{stage.rate}% of recorded registrations</p>
+                  <p className="mt-1 text-xs text-slate-500">Event not recorded: {stage.notObserved}</p>
+                  {stage.conversionFromPrevious !== null ? (
+                    <p className="mt-1 text-xs text-slate-500">Ordered transition recorded: {stage.conversionFromPrevious}% · next event not recorded: {stage.notObservedFromPrevious}</p>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <article className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+                <p className="text-xs text-emerald-200">Clinic returned</p>
+                <p className="mt-1 text-xl font-bold text-white">{activationRetention.retention.returned} <span className="text-sm font-normal text-slate-400">({activationRetention.retention.returnedRate}% of {activationRetention.definition.returnEligible} eligible)</span></p>
+              </article>
+              <article className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+                <p className="text-xs text-amber-200">Clinic inactive</p>
+                <p className="mt-1 text-xl font-bold text-white">{activationRetention.retention.inactive} <span className="text-sm font-normal text-slate-400">({activationRetention.retention.inactiveRate}% of {activationRetention.definition.inactiveEligible} eligible)</span></p>
+              </article>
+            </div>
+            {activationRetention.acquisitionSources.length > 0 ? (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-right text-xs">
+                  <thead className="text-slate-500"><tr><th className="px-2 py-2">Source</th><th className="px-2 py-2">UTM source</th><th className="px-2 py-2">UTM campaign</th><th className="px-2 py-2">Clinics</th></tr></thead>
+                  <tbody>{activationRetention.acquisitionSources.map((source) => (
+                    <tr key={`${source.source}:${source.utmSource}:${source.utmCampaign}:${source.utmContent}`} className="border-t border-slate-800 text-slate-300">
+                      <td className="px-2 py-2">{source.source}</td><td className="px-2 py-2">{source.utmSource ?? '—'}</td><td className="px-2 py-2">{source.utmCampaign ?? '—'}</td><td className="px-2 py-2">{source.clinics}</td>
+                    </tr>
+                  ) )}</tbody>
+                </table>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <p className="mt-4 rounded-xl border border-dashed border-slate-700 p-4 text-sm text-slate-400">Activation &amp; retention records are currently unavailable.</p>
+        )}
       </section>
 
       <section className="rounded-[2rem] border border-slate-800 bg-slate-900/50 p-5">
