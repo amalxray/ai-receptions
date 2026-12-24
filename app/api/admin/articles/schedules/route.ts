@@ -25,7 +25,39 @@ export async function GET(request: Request) {
   if (error) {
     return NextResponse.json({ error: 'SCHEDULE_LIST_FAILED' }, { status: 500 });
   }
-  return NextResponse.json({ data: data ?? [] });
+  const schedules = data ?? [];
+  const articleIds = schedules
+    .map((schedule) => schedule.generated_article_id)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+  if (articleIds.length === 0) {
+    return NextResponse.json({ data: schedules });
+  }
+
+  const { data: articles, error: articleError } = await supabaseAdmin
+    .from('platform_articles')
+    .select('id, status, published_at')
+    .in('id', Array.from(new Set(articleIds)));
+
+  if (articleError) {
+    return NextResponse.json({ error: 'SCHEDULE_ARTICLE_STATUS_FAILED' }, { status: 500 });
+  }
+
+  const articleById = new Map(
+    (articles ?? []).map((article) => [article.id, {
+      article_status: article.status,
+      article_published_at: article.published_at,
+    }]),
+  );
+
+  return NextResponse.json({
+    data: schedules.map((schedule) => ({
+      ...schedule,
+      ...(typeof schedule.generated_article_id === 'string'
+        ? articleById.get(schedule.generated_article_id) ?? {}
+        : {}),
+    })),
+  });
 }
 
 export async function POST(request: Request) {
