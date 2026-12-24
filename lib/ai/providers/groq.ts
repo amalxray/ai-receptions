@@ -13,6 +13,16 @@ const DEFAULT_MODEL = DEFAULT_GROQ_MODEL;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_GENERATE_ATTEMPTS = 2;
 const MAX_JSON_RETRY_TOKENS = 4000;
+const MAX_CONTINUATION_SEGMENTS = 4;
+const MAX_OVERLAP_CHARS = 2_000;
+
+function appendContinuation(completeText: string, continuation: string): string {
+  const maxOverlap = Math.min(MAX_OVERLAP_CHARS, completeText.length, continuation.length);
+  for (let overlap = maxOverlap; overlap >= 12; overlap -= 1) {
+    if (completeText.endsWith(continuation.slice(0, overlap))) return completeText + continuation.slice(overlap);
+  }
+  return completeText + continuation;
+}
 async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -73,20 +83,28 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
       const { prompt, maxTokens = 512, temperature = 0.2 } = params;
       const key = getKey();
 
-      const requestBody: Record<string, unknown> = {
+      const baseRequestBody: Record<string, unknown> = {
         model: params.model ?? process.env.GROQ_MODEL ?? DEFAULT_MODEL,
-        messages: [{ role: 'user', content: prompt }],
         max_tokens: maxTokens,
         temperature,
       };
       if (params.responseFormat === 'json') {
-        requestBody.response_format = { type: 'json_object' };
+        baseRequestBody.response_format = { type: 'json_object' };
       }
 
       let lastFinishReason: string | undefined;
       let lastCompletionTokens = 0;
+      let completeText = '';
+      let promptTokenTotal = 0;
+      let completionTokenTotal = 0;
+      let totalTokenTotal = 0;
+      let continuationCount = 0;
+      let messages: Array<{ role: string; content: string }> = [{ role: 'user', content: prompt }];
 
-      for (let attempt = 1; attempt <= MAX_GENERATE_ATTEMPTS; attempt += 1) {
+      while (continuationCount < MAX_CONTINUATION_SEGMENTS) {
+        let segmentCompleted = false;
+        let requestBody: Record<string, unknown> = { ...baseRequestBody, messages };
+        for (let attempt = 1; attempt <= MAX_GENERATE_ATTEMPTS; attempt += 1) {
         const res = await fetchWithTimeout(GROQ_CHAT_URL, {
           method: 'POST',
           headers: {
@@ -157,10 +175,53 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
           finish_reason: finishReason ?? null,
           completion_tokens: completionTokens,
           attempt,
+          continuation: continuationCount,
         }, text ? 'info' : 'warn');
 
+        if (finishReason === 'length') {
+          lastFinishReason = finishReason;
+          lastCompletionTokens = completionTokens;
+          if (params.responseFormat === 'json') {
+            throw new Error('Groq JSON response was truncated at the token limit');
+          }
+          if (!text) {
+            if (attempt < MAX_GENERATE_ATTEMPTS) {
+              await new Promise<void>((resolve) => setTimeout(resolve, 2000 * attempt));
+              continue;
+            }
+            break;
+          }
+
+          completeText = appendContinuation(completeText, text);
+          promptTokenTotal += promptTokens;
+          completionTokenTotal += completionTokens;
+          totalTokenTotal += totalTokens;
+          continuationCount += 1;
+          if (continuationCount >= MAX_CONTINUATION_SEGMENTS) {
+            throw new Error(`Groq response remains truncated after ${MAX_CONTINUATION_SEGMENTS} continuation segments`);
+          }
+          messages = [
+            { role: 'user', content: prompt },
+            { role: 'assistant', content: completeText },
+            { role: 'user', content: 'Continue exactly where the previous response ended. Do not repeat any existing text, do not summarize or omit content, and output only the continuation.' },
+          ];
+          segmentCompleted = true;
+          break;
+        }
+
         if (text || finishReason === 'content_filter') {
-          return { text, promptTokens, completionTokens, totalTokens, model, raw: json };
+          promptTokenTotal += promptTokens;
+          completionTokenTotal += completionTokens;
+          totalTokenTotal += totalTokens;
+          return {
+            text: appendContinuation(completeText, text),
+            promptTokens: promptTokenTotal,
+            completionTokens: completionTokenTotal,
+            totalTokens: totalTokenTotal,
+            model,
+            finishReason,
+            raw: json,
+          };
         }
 
         lastFinishReason = finishReason;
@@ -168,6 +229,8 @@ export function createGroqProvider(id: string, keyEnv: string, activityType?: st
         if (attempt < MAX_GENERATE_ATTEMPTS) {
           await new Promise<void>((resolve) => setTimeout(resolve, 2000 * attempt));
         }
+      }
+        if (!segmentCompleted) break;
       }
 
       throw new Error(

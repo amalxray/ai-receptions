@@ -23,6 +23,98 @@ export async function createRow(table: string, payload: Record<string, unknown>)
   return data;
 }
 
+export class PlatformArticleSlugConflictError extends Error {
+  readonly articleId?: string;
+
+  constructor(message = 'ARTICLE_SLUG_CONFLICT', articleId?: string) {
+    super(message);
+    this.name = 'PlatformArticleSlugConflictError';
+    this.articleId = articleId;
+  }
+}
+
+function isUniqueViolation(error: { code?: string; message?: string } | null | undefined): boolean {
+  return error?.code === '23505' || /duplicate key|unique constraint/i.test(error?.message ?? '');
+}
+
+function isSameArticleRetry(
+  existing: Record<string, unknown>,
+  payload: Record<string, unknown>,
+): boolean {
+  const parsePrompt = (value: unknown): Record<string, unknown> | null => {
+    if (typeof value !== 'string') return null;
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown>
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  const existingPrompt = parsePrompt(existing.generation_prompt);
+  const nextPrompt = parsePrompt(payload.generation_prompt);
+  if (
+    typeof existingPrompt?.request_key === 'string'
+    && existingPrompt.request_key === nextPrompt?.request_key
+  ) return true;
+
+  return existing.title === payload.title
+    && existing.content === payload.content
+    && (existing.status ?? 'draft') === (payload.status ?? 'draft');
+}
+
+async function getArticleBySlug(slug: string): Promise<Record<string, unknown> | null> {
+  const { data, error } = await supabaseAdmin
+    .from('platform_articles')
+    .select('*')
+    .eq('slug', slug)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as Record<string, unknown> | null;
+}
+
+/** Create-or-return the same article; never overwrite a different article at a unique slug. */
+export async function createPlatformArticle(payload: Record<string, unknown>): Promise<{ article: unknown; created: boolean }> {
+  const slug = typeof payload.slug === 'string' ? payload.slug : '';
+  if (!slug) throw new Error('ARTICLE_SLUG_REQUIRED');
+
+  const existing = await getArticleBySlug(slug);
+  if (existing) {
+    if (isSameArticleRetry(existing, payload)) return { article: existing, created: false };
+    throw new PlatformArticleSlugConflictError(undefined, typeof existing.id === 'string' ? existing.id : undefined);
+  }
+
+  const { data, error } = await supabaseAdmin.from('platform_articles').insert(payload).select('*').single();
+  if (!error) return { article: data, created: true };
+  if (!isUniqueViolation(error)) throw new Error(error.message);
+
+  // A concurrent request may win between the lookup and INSERT. Re-read the
+  // slug and treat only an identical retry as success; preserve all other rows.
+  const racedArticle = await getArticleBySlug(slug);
+  if (racedArticle && isSameArticleRetry(racedArticle, payload)) {
+    return { article: racedArticle, created: false };
+  }
+  throw new PlatformArticleSlugConflictError(undefined, typeof racedArticle?.id === 'string' ? racedArticle.id : undefined);
+}
+
+/** Update an article without allowing its slug to collide with another row. */
+export async function updatePlatformArticle(
+  id: string,
+  payload: Record<string, unknown>,
+): Promise<unknown> {
+  if (typeof payload.slug === 'string' && payload.slug) {
+    const existing = await getArticleBySlug(payload.slug);
+    if (existing && existing.id !== id) {
+      throw new PlatformArticleSlugConflictError(undefined, typeof existing.id === 'string' ? existing.id : undefined);
+    }
+  }
+  const { data, error } = await supabaseAdmin.from('platform_articles').update(payload).eq('id', id).select().single();
+  if (error && isUniqueViolation(error)) throw new PlatformArticleSlugConflictError();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 export async function updateRow(table: string, id: string, payload: Record<string, unknown>): Promise<unknown> {
   const { data, error } = await supabaseAdmin.from(table).update(payload).eq('id', id).select().single();
   if (error) throw new Error(error.message);

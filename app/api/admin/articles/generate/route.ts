@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
-import { createRow } from '@/lib/services/platformContent';
+import { createPlatformArticle, PlatformArticleSlugConflictError } from '@/lib/services/platformContent';
 import { generateArticleDraft } from '@/lib/services/marketing/articleWorkflow';
 import { logEvent } from '@/lib/server/logging';
 
@@ -48,10 +49,19 @@ export async function POST(request: Request) {
   }
 
   try {
-    const savedArticle = await createRow('platform_articles', {
+    const requestKey = createHash('sha256').update(JSON.stringify({
+      topic: parsed.data.topic.trim(),
+      keywords: parsed.data.keywords ?? [],
+      targetAudience: parsed.data.targetAudience?.trim() ?? null,
+    })).digest('hex').slice(0, 24);
+    const { article: savedArticle, created } = await createPlatformArticle({
       ...draft,
+      // Stable request identity and slug make a retry after a lost response
+      // converge on the same article row, including concurrent retry races.
+      slug: `generated-article-${requestKey}`,
       ai_generated: true,
       generation_prompt: JSON.stringify({
+        request_key: requestKey,
         topic: parsed.data.topic,
         keywords: parsed.data.keywords ?? [],
         targetAudience: parsed.data.targetAudience ?? null,
@@ -70,10 +80,14 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       articleId: savedArticle.id,
-      slug: draft.slug,
+      slug: `generated-article-${requestKey}`,
       title: draft.title,
-    }, { status: 201 });
+      idempotent: !created,
+    }, { status: created ? 201 : 200 });
   } catch (error) {
+    if (error instanceof PlatformArticleSlugConflictError) {
+      return NextResponse.json({ error: 'ARTICLE_SLUG_CONFLICT', article_id: error.articleId }, { status: 409 });
+    }
     logEvent('platform_article_persistence_failed', {
       error: error instanceof Error ? error.message : 'Unknown persistence error',
     }, 'error');

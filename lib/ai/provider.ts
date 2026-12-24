@@ -16,6 +16,7 @@ export type GenerateResult = {
   completionTokens?: number;
   totalTokens?: number;
   model?: string;
+  finishReason?: string;
   raw?: unknown;
 };
 

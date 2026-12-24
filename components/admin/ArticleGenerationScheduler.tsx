@@ -25,12 +25,20 @@ const STATUS_LABEL: Record<ArticleSchedule['status'], string> = {
   failed: 'فشل التوليد',
 };
 
+export function articleGenerationScheduleStatusLabel(
+  status: ArticleSchedule['status'],
+  lockedAt: string | null,
+): string {
+  return lockedAt ? 'قيد التوليد' : STATUS_LABEL[status];
+}
+
 const NOOP_REFRESH = async () => {};
 
 function messageForError(code: string): string {
   const messages: Record<string, string> = {
     ARTICLE_SLUG_ALREADY_EXISTS: 'هذا المعرّف مستخدم بالفعل لمقال منشور.',
     SCHEDULE_SLUG_ALREADY_EXISTS: 'هذا المعرّف مستخدم في جدولة أخرى.',
+    ARTICLE_SLUG_CONFLICT: 'المعرّف مستخدم لمقال موجود. غيّر Slug للموعد الفاشل ثم أعد المحاولة.',
     SCHEDULE_TIME_MUST_BE_IN_THE_FUTURE: 'اختر موعداً في المستقبل.',
     SCHEDULE_NOT_RESCHEDULABLE: 'لا يمكن تغيير موعد هذا المقال بعد بدء التوليد أو اكتماله.',
   };
@@ -63,6 +71,7 @@ export default function ArticleGenerationScheduler({
   const [targetAudience, setTargetAudience] = useState('');
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleSlug, setRescheduleSlug] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -174,15 +183,18 @@ export default function ArticleGenerationScheduler({
       if (!rescheduleDate || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
         throw new Error('اختر موعداً صحيحاً في المستقبل.');
       }
+      const slug = rescheduleSlug.trim();
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error('أدخل Slug إنجليزياً صالحاً.');
       const response = await fetch(`/api/admin/articles/schedules/${encodeURIComponent(scheduleId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scheduled_at: date.toISOString() }),
+        body: JSON.stringify({ scheduled_at: date.toISOString(), slug }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(messageForError(result.error ?? 'تعذر إعادة جدولة المقال.'));
       setReschedulingId(null);
       setRescheduleDate('');
+      setRescheduleSlug('');
       setNotice('تم تحديث موعد التوليد.');
       await load();
     } catch (caughtError) {
@@ -250,7 +262,7 @@ export default function ArticleGenerationScheduler({
                     {schedule.slug} · {new Date(schedule.scheduled_at).toLocaleString()}
                   </p>
                   <p className="mt-1 text-xs text-slate-400">
-                    {schedule.locked_at ? 'قيد التوليد' : STATUS_LABEL[schedule.status]}
+                    {articleGenerationScheduleStatusLabel(schedule.status, schedule.locked_at)}
                   </p>
                   {schedule.last_error && <p className="mt-1 text-xs text-rose-300">{schedule.last_error}</p>}
                   {schedule.notification_error && (
@@ -269,6 +281,7 @@ export default function ArticleGenerationScheduler({
                           onClick={() => {
                             setReschedulingId(schedule.id);
                             setRescheduleDate(toLocalDateTime(schedule.scheduled_at));
+                            setRescheduleSlug(schedule.slug);
                           }}
                           className="rounded-full border border-violet-500/40 px-3 py-1 text-xs text-violet-200 hover:bg-violet-500/10 disabled:opacity-50"
                         >
@@ -295,6 +308,18 @@ export default function ArticleGenerationScheduler({
                       className="flex basis-full flex-wrap items-end gap-2"
                     >
                       <label className="text-xs text-slate-400">
+                        Slug المقال
+                        <input
+                          required
+                          pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                          maxLength={150}
+                          value={rescheduleSlug}
+                          onChange={(event) => setRescheduleSlug(event.target.value)}
+                          dir="ltr"
+                          className="mt-1 block rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+                        />
+                      </label>
+                      <label className="text-xs text-slate-400">
                         الموعد الجديد
                         <input
                           required
@@ -314,6 +339,7 @@ export default function ArticleGenerationScheduler({
                         onClick={() => {
                           setReschedulingId(null);
                           setRescheduleDate('');
+                          setRescheduleSlug('');
                         }}
                         className="rounded-full border border-slate-600 px-3 py-2 text-xs text-slate-300 disabled:opacity-50"
                       >

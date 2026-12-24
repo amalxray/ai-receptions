@@ -45,7 +45,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       const query: any = {};
       query.select = (columns = '') => {
         selectedColumns = columns;
-        if (mode !== 'insert') mode = 'select';
+        if (mode !== 'insert' && mode !== 'update') mode = 'select';
         return query;
       };
       query.eq = (column: string, value: unknown) => {
@@ -87,6 +87,18 @@ vi.mock('@/lib/supabase/admin', () => ({
           };
         }
         if (table === 'platform_admins') return { data: state.owner, error: null };
+        if (table === 'article_generation_schedule') {
+          if (mode === 'update' && updated) {
+            const schedule = state.schedules.find((row) =>
+              Object.entries(filters).every(([key, value]) => row[key] === value),
+            );
+            if (schedule) {
+              Object.assign(schedule, updated);
+              return { data: { id: schedule.id }, error: null };
+            }
+          }
+          return { data: null, error: null };
+        }
         return { data: null, error: null };
       };
       query.single = async () => {

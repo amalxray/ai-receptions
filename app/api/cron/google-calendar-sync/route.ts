@@ -3,12 +3,13 @@ import { logEvent } from '@/lib/server/logging';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { syncGoogleCalendarAppointment } from '@/lib/services/googleCalendarSync';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: Request) {
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    if (token !== cronSecret) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  if (!cronSecret) return NextResponse.json({ error: 'Cron authorization is not configured' }, { status: 503 });
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (token !== cronSecret) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {
     const { data: queuedAppointments, error: queuedError } = await supabaseAdmin

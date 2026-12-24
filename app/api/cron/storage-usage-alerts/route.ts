@@ -18,7 +18,6 @@ function configuredCapacityBytes(): number | null {
 export async function GET(req: Request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
-    logEvent('storage_usage_alert_cron_disabled', { reason: 'CRON_SECRET is not configured' }, 'warn');
     return NextResponse.json({ error: 'Cron authorization is not configured' }, { status: 503 });
   }
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
