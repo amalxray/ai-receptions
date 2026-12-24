@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { getEmailProvider } from '@/lib/communications/email/provider';
 import { sendArticleReviewEmail } from '@/lib/communications/email/articleReview';
 import { getAppBaseUrl } from '@/lib/communications/links';
-import { generateArticleDraft } from '@/lib/services/marketing/articleWorkflow';
-import { DEFAULT_GROQ_MODEL } from '@/lib/ai/provider';
+import { generateArticleDraft, type ArticleDraft } from '@/lib/services/marketing/articleWorkflow';
 import { logEvent } from '@/lib/server/logging';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -12,6 +11,7 @@ export const dynamic = 'force-dynamic';
 
 const GENERATION_LIMIT = 3;
 const NOTIFICATION_LIMIT = 20;
+const DEFAULT_ARTICLE_GROQ_MODEL = 'openai/gpt-oss-20b';
 
 type ArticleSchedule = {
   id: string;
@@ -20,7 +20,10 @@ type ArticleSchedule = {
   slug: string;
   keywords: string[];
   target_audience: string | null;
+  locked_at?: string | null;
+  generated_draft?: ArticleDraft | null;
   notification_sent_at: string | null;
+  generated_article_id?: string | null;
 };
 
 function errorText(error: unknown): string {
@@ -53,7 +56,7 @@ async function findExistingScheduledArticle(schedule: ArticleSchedule): Promise<
 
 async function markGenerationFailed(schedule: ArticleSchedule, error: unknown): Promise<void> {
   const message = errorText(error).slice(0, 2000);
-  const { error: updateError } = await supabaseAdmin
+  const { data, error: updateError } = await supabaseAdmin
     .from('article_generation_schedule')
     .update({
       status: 'failed',
@@ -61,12 +64,21 @@ async function markGenerationFailed(schedule: ArticleSchedule, error: unknown): 
       last_error: message,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', schedule.id);
+    .eq('id', schedule.id)
+    .eq('status', 'pending')
+    .eq('locked_at', schedule.locked_at)
+    .select('id')
+    .maybeSingle();
   if (updateError) {
     logEvent('article_schedule_failure_update_failed', {
       schedule_id: schedule.id,
       error: updateError.message,
     }, 'error');
+  } else if (!data) {
+    logEvent('article_schedule_failure_update_skipped', {
+      schedule_id: schedule.id,
+      reason: 'generation lock or pending status changed',
+    }, 'warn');
   }
 }
 
@@ -74,16 +86,28 @@ async function generateScheduledArticle(schedule: ArticleSchedule): Promise<stri
   const existingArticleId = await findExistingScheduledArticle(schedule);
   if (existingArticleId) return existingArticleId;
 
-  const draft = await generateArticleDraft({
+  const draft = schedule.generated_draft ?? await generateArticleDraft({
     topic: schedule.topic,
     keywords: schedule.keywords ?? [],
     targetAudience: schedule.target_audience ?? undefined,
     category: schedule.category,
     slug: schedule.slug,
     providerId: 'groq',
-    model: process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL,
+    model: process.env.GROQ_MODEL || DEFAULT_ARTICLE_GROQ_MODEL,
     destination: 'platform',
   });
+  if (!schedule.generated_draft) {
+    const { data: checkpoint, error: checkpointError } = await supabaseAdmin
+      .from('article_generation_schedule')
+      .update({ generated_draft: draft, updated_at: new Date().toISOString() })
+      .eq('id', schedule.id)
+      .eq('status', 'pending')
+      .eq('locked_at', schedule.locked_at)
+      .select('id')
+      .maybeSingle();
+    if (checkpointError) throw new Error(`Article draft checkpoint failed: ${checkpointError.message}`);
+    if (!checkpoint) throw new Error('Schedule generation lease changed before draft checkpoint');
+  }
   const { data, error } = await supabaseAdmin
     .from('platform_articles')
     .insert({
@@ -103,7 +127,13 @@ async function generateScheduledArticle(schedule: ArticleSchedule): Promise<stri
     })
     .select('id')
     .single();
-  if (error) throw new Error(`Article save failed: ${error.message}`);
+  if (error) {
+    if (error.code === '23505') {
+      const existingId = await findExistingScheduledArticle(schedule);
+      if (existingId) return existingId;
+    }
+    throw new Error(`Article save failed: ${error.message}`);
+  }
   if (!data?.id || typeof data.id !== 'string') throw new Error('Article save returned no id');
   return data.id;
 }
@@ -208,7 +238,6 @@ async function retryPendingNotifications(): Promise<{ notified: number; failures
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
-    logEvent('article_generation_cron_secret_missing', {}, 'error');
     return NextResponse.json({ error: 'Cron secret is not configured' }, { status: 503 });
   }
   const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -244,23 +273,39 @@ export async function GET(request: Request) {
         continue;
       }
 
-      const { error: updateError } = await supabaseAdmin
+      const { data: completedSchedule, error: updateError } = await supabaseAdmin
         .from('article_generation_schedule')
         .update({
           status: 'generated',
           generated_article_id: articleId,
+          generated_draft: null,
           locked_at: null,
           last_error: null,
           updated_at: new Date().toISOString(),
         })
         .eq('id', schedule.id)
-        .eq('status', 'pending');
+        .eq('status', 'pending')
+        .eq('locked_at', schedule.locked_at)
+        .select('id')
+        .maybeSingle();
       if (updateError) {
         logEvent('scheduled_article_status_update_failed', {
           schedule_id: schedule.id,
           article_id: articleId,
           error: updateError.message,
         }, 'error');
+        failed += 1;
+        await markGenerationFailed(schedule, updateError);
+        continue;
+      }
+      if (!completedSchedule) {
+        // Another worker may have reclaimed the lease or completed this exact
+        // schedule. Never overwrite its status or send a duplicate notification.
+        logEvent('scheduled_article_status_update_skipped', {
+          schedule_id: schedule.id,
+          article_id: articleId,
+          reason: 'generation lock or pending status changed',
+        }, 'warn');
         continue;
       }
 

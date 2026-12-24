@@ -16,17 +16,14 @@ export const dynamic = 'force-dynamic';
  * the SQL function `expire_stale_invitations()`: one conditional UPDATE, so a
  * run that races an extension or an acceptance simply matches zero rows.
  *
- * Scheduled daily at 03:00 UTC in vercel.json; the secret check mirrors
- * /api/cron/notifications (skipped when CRON_SECRET is unset, e.g. local dev).
+ * Scheduled daily at 03:00 UTC in vercel.json; a configured cron secret is
+ * mandatory, so static prerender and unauthenticated requests cannot run writes.
  */
 export async function GET(req: Request) {
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-    if (token !== cronSecret) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-  }
+  if (!cronSecret) return NextResponse.json({ error: 'Cron authorization is not configured' }, { status: 503 });
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (token !== cronSecret) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {
     const { data, error } = await supabaseAdmin.rpc('expire_stale_invitations');

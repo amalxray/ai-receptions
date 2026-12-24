@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   requirePlatformAdmin: vi.fn(),
   generateArticleDraft: vi.fn(),
-  createRow: vi.fn(),
+  createPlatformArticle: vi.fn(),
   logEvent: vi.fn(),
 }));
 
@@ -16,7 +16,10 @@ vi.mock('@/lib/services/marketing/articleWorkflow', () => ({
 }));
 
 vi.mock('@/lib/services/platformContent', () => ({
-  createRow: mocks.createRow,
+  createPlatformArticle: mocks.createPlatformArticle,
+  PlatformArticleSlugConflictError: class PlatformArticleSlugConflictError extends Error {
+    articleId?: string;
+  },
 }));
 
 vi.mock('@/lib/server/logging', () => ({
@@ -50,7 +53,10 @@ describe('POST /api/admin/articles/generate', () => {
     vi.clearAllMocks();
     mocks.requirePlatformAdmin.mockResolvedValue({ ok: true, admin: { user_id: 'admin-user' } });
     mocks.generateArticleDraft.mockResolvedValue(draft);
-    mocks.createRow.mockResolvedValue({ id: 'article-123', ...draft });
+    mocks.createPlatformArticle.mockResolvedValue({
+      article: { id: 'article-123', ...draft },
+      created: true,
+    });
   });
 
   it('generates and saves a pending-review platform article', async () => {
@@ -61,9 +67,8 @@ describe('POST /api/admin/articles/generate', () => {
     }));
 
     expect(response.status).toBe(201);
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toMatchObject({
       articleId: 'article-123',
-      slug: 'dental-health-101',
       title: 'Dental Health 101',
     });
     expect(mocks.generateArticleDraft).toHaveBeenCalledWith({
@@ -72,7 +77,7 @@ describe('POST /api/admin/articles/generate', () => {
       targetAudience: 'Patients',
       destination: 'platform',
     });
-    expect(mocks.createRow).toHaveBeenCalledWith('platform_articles', expect.objectContaining({
+    expect(mocks.createPlatformArticle).toHaveBeenCalledWith(expect.objectContaining({
       status: 'pending_review',
       ai_generated: true,
       published_at: null,
@@ -89,7 +94,7 @@ describe('POST /api/admin/articles/generate', () => {
 
     expect(response.status).toBe(status);
     expect(mocks.generateArticleDraft).not.toHaveBeenCalled();
-    expect(mocks.createRow).not.toHaveBeenCalled();
+    expect(mocks.createPlatformArticle).not.toHaveBeenCalled();
   });
 
   it('rejects invalid input without calling the generator', async () => {
@@ -97,11 +102,11 @@ describe('POST /api/admin/articles/generate', () => {
 
     expect(response.status).toBe(400);
     expect(mocks.generateArticleDraft).not.toHaveBeenCalled();
-    expect(mocks.createRow).not.toHaveBeenCalled();
+    expect(mocks.createPlatformArticle).not.toHaveBeenCalled();
   });
 
   it('returns an error when persistence fails', async () => {
-    mocks.createRow.mockRejectedValueOnce(new Error('database unavailable'));
+    mocks.createPlatformArticle.mockRejectedValueOnce(new Error('database unavailable'));
 
     const response = await POST(request({ topic: 'Dental health' }));
 

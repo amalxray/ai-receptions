@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
-import { getRow, updateRow, deleteRow } from '@/lib/services/platformContent';
+import {
+  deleteRow,
+  getRow,
+  PlatformArticleSlugConflictError,
+  updatePlatformArticle,
+} from '@/lib/services/platformContent';
 import { z } from 'zod';
 
 const updateSchema = z.object({
@@ -47,9 +52,12 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
           }
         : {}),
     };
-    const row = await updateRow('platform_articles', params.id, update);
+    const row = await updatePlatformArticle(params.id, update);
     return NextResponse.json({ data: row });
   } catch (err) {
+    if (err instanceof PlatformArticleSlugConflictError) {
+      return NextResponse.json({ error: 'ARTICLE_SLUG_CONFLICT', article_id: err.articleId }, { status: 409 });
+    }
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Error' }, { status: 500 });
   }
 }
