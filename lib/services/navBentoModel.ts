@@ -104,6 +104,7 @@ export const NAV_PRESENTATION: Record<string, NavPresentation> = {
   expenses: { emoji: '💸', description: 'المصروفات المسجلة وتصنيفاتها', span: 'wide' },
   revenues: { emoji: '🧾', description: 'الفواتير والمدفوعات المسجلة', span: 'wide' },
   reviews: { emoji: '⭐', description: 'تقييمات المرضى ومتابعتها', span: 'unit' },
+  marketing: { emoji: '📣', description: 'التسويق والحملات', span: 'unit' },
   payroll: { emoji: '💵', description: 'رواتب الفريق', span: 'wide' },
   analytics: { emoji: '📈', description: 'مؤشرات الأداء', span: 'unit' },
   growth: { emoji: '📊', description: 'النمو وقمع المبيعات', span: 'unit' },
@@ -181,6 +182,8 @@ export type NavStats = {
 
 export type NavStatTone = 'info' | 'warn' | 'money' | 'plan';
 export type NavStatChip = { text: string; tone: NavStatTone };
+export type NavStatTranslationKey = 'patientsCount' | 'todayAppointments';
+export type NavStatTranslator = (key: NavStatTranslationKey, count: string) => string;
 
 function chip(
   value: number | null | undefined,
@@ -199,12 +202,24 @@ export function formatCount(value: number): string {
  * The one statistic a module card shows. `null` = the source was unavailable (or
  * the module has no statistic) → the card shows no chip, never a fake zero.
  */
-export function statForModule(module: string, stats: NavStats): NavStatChip | null {
+export function statForModule(
+  module: string,
+  stats: NavStats,
+  translate?: NavStatTranslator
+): NavStatChip | null {
   switch (module) {
     case 'patients':
-      return chip(stats.patientsCount, (n) => `${formatCount(n)} مريض`, 'info');
+      return chip(
+        stats.patientsCount,
+        (n) => translate?.('patientsCount', formatCount(n)) ?? `${formatCount(n)} مريض`,
+        'info'
+      );
     case 'appointments':
-      return chip(stats.todayAppointments, (n) => `${formatCount(n)} اليوم`, 'info');
+      return chip(
+        stats.todayAppointments,
+        (n) => translate?.('todayAppointments', formatCount(n)) ?? `${formatCount(n)} اليوم`,
+        'info'
+      );
     case 'conversations':
       return chip(stats.conversations, (n) => `${formatCount(n)} جديدة`, 'info');
     case 'notifications':

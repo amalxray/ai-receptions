@@ -20,12 +20,10 @@
  * installed app can never disagree with the page it was installed from.
  *
  * IDENTITY SCOPE
- * Every tenant subdomain is its own ORIGIN, hence its own installable app; on a
- * tenant host `start_url`/`scope` stay `/` (the middleware rewrites the tenant
- * root to the tenant space) and `id` stays `/` so an app installed before this
- * change is UPDATED — never duplicated. The apex compatibility page cannot
- * install the tenant origin, so it brands with `?slug=` under its own id
- * (`/c/{slug}`).
+ * Every tenant subdomain is its own ORIGIN, hence its own installable app. The
+ * installed app opens the patient portal at `/portal`; `scope` stays `/` so
+ * booking and clinic content remain inside the app. `id` stays stable so an
+ * existing installation is updated rather than duplicated.
  *
  * GRACEFUL DEGRADATION (hard requirement)
  * No logo / unreadable settings / unknown host / DB error must never ship a
@@ -197,10 +195,7 @@ export type ClinicManifestInput = {
   description?: string | null;
   theme: PublicThemeSettings;
   activityType?: ActivityType;
-  /**
-   * Where "open the app" lands: `/` on a tenant host (the middleware rewrites the
-   * tenant root to the tenant space), `/c/{slug}` on the apex compatibility page.
-   */
+  /** Where "open the app" lands; clinic manifests currently use `/portal`. */
   startUrl: string;
   /** App identity within the install origin. Defaults to `/`. */
   appId?: string;
@@ -222,8 +217,8 @@ export function buildPwaManifest(input: ClinicManifestInput): PwaManifest {
     description:
       cleanText(input.description) ??
       `${name} — ${ACTIVITY_TYPE_LABELS_AR[activityType] ?? ACTIVITY_TYPE_LABELS_AR.clinic}`,
-    start_url: sameOriginPath(input.startUrl, '/'),
-    // The tenant root IS the app: the space, booking and chat all live under it.
+    start_url: sameOriginPath(input.startUrl, '/portal'),
+    // Keep booking and clinic pages available within the installed app's scope.
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
@@ -252,7 +247,7 @@ export function platformPwaManifest(): PwaManifest {
     name: PLATFORM_APP_NAME,
     short_name: PLATFORM_APP_NAME,
     description: PLATFORM_APP_DESCRIPTION,
-    start_url: '/',
+    start_url: '/portal',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',

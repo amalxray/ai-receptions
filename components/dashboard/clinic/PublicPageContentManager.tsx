@@ -47,6 +47,7 @@ const TAB_ORDER: TabId[] = ['theme', 'sections', 'achievements', 'testimonials',
 
 const SECTION_ORDER_ITEMS = [
   { id: 'hero', label: 'الغلاف والواجهة الرئيسية', icon: '🏠' },
+  { id: 'socialShare', label: 'أزرار المشاركة الاجتماعية', icon: '🔗' },
   { id: 'about', label: 'نبذة عن المنشأة', icon: 'ℹ️' },
   { id: 'services', label: 'الخدمات', icon: '🩺' },
   { id: 'clinic_services', label: 'خدمات التصوير', icon: '🩺' },

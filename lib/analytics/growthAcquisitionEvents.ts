@@ -24,11 +24,12 @@ export type GrowthAcquisitionEventInput = {
   metadata?: Record<string, unknown>;
 };
 
-const AMAL_X_RAY_CENTER_PROSPECT_NAME = 'مركز أمل';
-const AMAL_X_RAY_CENTER_SLUG = 'amal-x-ray-center';
+const AMAL_PROSPECT_SLUG = 'amal-x-ray-center';
+const AMAL_PROSPECT_NAME = 'مركز أمل';
 
-async function isAmalProspect(prospectId?: string): Promise<boolean> {
+async function isExcludedAmalProspect(prospectId?: string): Promise<boolean> {
   if (!prospectId) return false;
+
   try {
     const { data, error } = await supabaseAdmin
       .from('prospects')
@@ -42,10 +43,11 @@ async function isAmalProspect(prospectId?: string): Promise<boolean> {
       }, 'warn');
       return false;
     }
+
     const clinicName = typeof data?.clinic_name === 'string' ? data.clinic_name : '';
     const website = typeof data?.website === 'string' ? data.website : '';
-    return clinicName.includes(AMAL_X_RAY_CENTER_PROSPECT_NAME)
-      || website.toLocaleLowerCase('en').includes(AMAL_X_RAY_CENTER_SLUG);
+    return clinicName.includes(AMAL_PROSPECT_NAME)
+      || website.toLocaleLowerCase('en').includes(AMAL_PROSPECT_SLUG);
   } catch (error) {
     logEvent('growth_acquisition_prospect_filter_failed', {
       prospect_id: prospectId,
@@ -57,7 +59,7 @@ async function isAmalProspect(prospectId?: string): Promise<boolean> {
 
 export async function recordGrowthAcquisitionEvent(input: GrowthAcquisitionEventInput): Promise<boolean> {
   try {
-    if (await isAmalProspect(input.prospectId)) {
+    if (await isExcludedAmalProspect(input.prospectId)) {
       logEvent('growth_acquisition_event_excluded', {
         event_type: input.type,
         prospect_id: input.prospectId,
@@ -65,6 +67,7 @@ export async function recordGrowthAcquisitionEvent(input: GrowthAcquisitionEvent
       });
       return true;
     }
+
     const { error } = await supabaseAdmin
       .from('growth_acquisition_events')
       .upsert({

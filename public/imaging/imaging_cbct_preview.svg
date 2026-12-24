@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 600" role="img" aria-labelledby="title desc">
+  <title id="title">محاكاة توضيحية لمقطع CBCT</title>
+  <desc id="desc">رسم اصطناعي لمقطع طبقي دائري، وليس صورة تشخيصية.</desc>
+  <defs>
+    <radialGradient id="slice" cx="50%" cy="48%" r="58%">
+      <stop offset="0" stop-color="#155e75"/>
+      <stop offset=".68" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#020617"/>
+    </radialGradient>
+    <filter id="slice-glow"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+  <rect width="720" height="600" rx="28" fill="#020617"/>
+  <circle cx="360" cy="292" r="238" fill="url(#slice)" stroke="#67e8f9" stroke-opacity=".24" stroke-width="3"/>
+  <circle cx="360" cy="292" r="202" fill="none" stroke="#a5f3fc" stroke-opacity=".28" stroke-width="22" filter="url(#slice-glow)"/>
+  <circle cx="360" cy="292" r="202" fill="none" stroke="#cffafe" stroke-opacity=".66" stroke-width="4"/>
+  <path d="M223 195c36-46 78-68 137-68s101 22 137 68c-9 112-57 186-137 221-80-35-128-109-137-221Z" fill="#e0f2fe" fill-opacity=".12" stroke="#bae6fd" stroke-opacity=".55" stroke-width="4"/>
+  <ellipse cx="360" cy="282" rx="72" ry="112" fill="#020617" fill-opacity=".68" stroke="#cffafe" stroke-opacity=".72" stroke-width="5"/>
+  <path d="M360 65v454M133 292h454M199 131l322 322M521 131 199 453" stroke="#67e8f9" stroke-opacity=".2" stroke-dasharray="8 12" stroke-width="3"/>
+  <circle cx="360" cy="292" r="24" fill="#a5f3fc" fill-opacity=".24" stroke="#cffafe" stroke-opacity=".7" stroke-width="3"/>
+  <rect x="178" y="540" width="364" height="36" rx="18" fill="#0f172a" stroke="#67e8f9" stroke-opacity=".3"/>
+  <text x="360" y="564" text-anchor="middle" direction="rtl" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#cffafe">مقطع CBCT تجريبي — محاكاة غير تشخيصية</text>
+</svg>

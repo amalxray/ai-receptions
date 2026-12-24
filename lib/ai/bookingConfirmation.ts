@@ -2,7 +2,7 @@ import type { BookingConfirmation } from './chatInteractive';
 import type { ClinicOperatingData, ClinicProfile, ReceptionistConversationState } from './clinicDataContext';
 
 export function buildBookingConfirmation(
-  clinic: Pick<ClinicProfile, 'slug'>,
+  clinic: Pick<ClinicProfile, 'slug' | 'name'>,
   state: ReceptionistConversationState | null,
   operatingData: ClinicOperatingData,
 ): BookingConfirmation | null {
@@ -31,7 +31,7 @@ export function buildBookingConfirmation(
   return {
     type: 'booking_confirmation',
     data: {
-      clinic: clinic.slug,
+      clinic: clinic.name,
       service: service.name,
       service_id: service.id,
       provider: provider.name,

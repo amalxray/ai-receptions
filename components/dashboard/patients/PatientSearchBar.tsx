@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
 
 /**
  * N28 — the search bar of the search-only patients page.
@@ -88,8 +89,9 @@ export default function PatientSearchBar({
   hint = null,
   autoFocus = false,
   onEscape,
-  placeholder = 'ابحث بالاسم أو الهاتف أو البريد أو الملاحظة…',
+  placeholder,
 }: PatientSearchBarProps) {
+  const t = useTranslations('dashboard');
   const [draft, setDraft] = useState(value);
   const [focused, setFocused] = useState(false);
   const lastEmitted = useRef(value);
@@ -179,7 +181,7 @@ export default function PatientSearchBar({
           </motion.span>
 
           <label htmlFor="patient-search-input" className="sr-only">
-            البحث في المرضى
+            {t('patientsPage.searchAccessible')}
           </label>
           <input
             id="patient-search-input"
@@ -197,7 +199,7 @@ export default function PatientSearchBar({
               }
               if (event.key === 'Escape') clear();
             }}
-            placeholder={placeholder}
+            placeholder={placeholder ?? t('patientsPage.searchPlaceholder')}
             className="min-w-0 flex-1 bg-transparent text-lg font-medium text-slate-100 outline-none placeholder:text-slate-500 md:text-xl"
           />
 
@@ -207,7 +209,7 @@ export default function PatientSearchBar({
               <motion.button
                 key="clear"
                 type="button"
-                aria-label="مسح البحث"
+                aria-label={t('patientsPage.clearSearch')}
                 onClick={clear}
                 onPointerDown={spawn}
                 initial={{ opacity: 0, scale: 0.6 }}

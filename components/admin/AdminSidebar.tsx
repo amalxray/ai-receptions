@@ -12,6 +12,7 @@ import {
   Globe,
   GalleryHorizontalEnd,
   FileText,
+  CalendarDays,
   Sparkles,
   Lightbulb,
   HelpCircle,
@@ -20,6 +21,8 @@ import {
   HardDrive,
   Target,
   Radar,
+  BarChart3,
+  ScanLine,
   PanelRightClose,
   PanelRightOpen,
   Menu,
@@ -50,12 +53,15 @@ const NAV: NavGroup[] = [
     title: 'محتوى المنصة',
     items: [
       { href: '/admin/landing-page', label: 'الصفحة الرئيسية', icon: Globe },
+      { href: '/admin/landing-page/imaging', label: 'صور صفحة الأشعة', icon: ScanLine },
       { href: '/admin/gallery', label: 'المعرض', icon: GalleryHorizontalEnd },
     ],
   },
   {
     title: 'نمو المنصة',
     items: [
+      { href: '/admin/analytics', label: '📊 التحليلات', icon: BarChart3 },
+      { href: '/admin/seo', label: 'بحث Google', icon: Globe },
       { href: '/admin/marketing', label: '📣 تسويق المنصة', icon: Megaphone },
       { href: '/admin/prospects', label: 'العيادات المحتملة', icon: Target },
       { href: '/admin/growth-intelligence', label: 'ذكاء النمو والاكتساب', icon: Radar },
@@ -65,6 +71,7 @@ const NAV: NavGroup[] = [
     title: 'محتوى /ask',
     items: [
       { href: '/admin/articles', label: 'المقالات', icon: FileText },
+      { href: '/admin/articles/schedule', label: 'جدولة المقالات', icon: CalendarDays },
       { href: '/admin/stories', label: 'قصص النجاح', icon: Sparkles },
       { href: '/admin/tips', label: 'النصائح', icon: Lightbulb },
       { href: '/admin/faq', label: 'الأسئلة الشائعة', icon: HelpCircle },
@@ -83,6 +90,7 @@ const NAV: NavGroup[] = [
 /** Marks the active route — exact match for the index, prefix match for nested. */
 function isActive(pathname: string, href: string) {
   if (href === '/admin') return pathname === '/admin';
+  if (href === '/admin/articles') return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

@@ -20,6 +20,7 @@ export type ApiPatient = {
   name: string;
   email: string;
   phone: string;
+  phone_number?: string | null;
   source: string;
   status: string;
   created_at: string;
@@ -36,7 +37,8 @@ export function toPatientShape(record: any): ApiPatient {
     clinic_id: record?.clinic_id ?? '00000000-0000-0000-0000-000000000000',
     name: record?.name ?? record?.full_name ?? 'مريض جديد',
     email: record?.email ?? '',
-    phone: record?.phone ?? record?.phone_number ?? '',
+    phone: record?.phone || record?.phone_number || '',
+    ...(record?.phone_number !== undefined ? { phone_number: record.phone_number ?? null } : {}),
     source,
     status,
     created_at: record?.created_at ?? new Date().toISOString(),

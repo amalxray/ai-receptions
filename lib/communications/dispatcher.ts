@@ -4,6 +4,7 @@ import { getChannelAdapter } from './channels/adapters';
 import { ChannelType, NotificationType } from './channels/types';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
+import { sendReminderToPatient } from '@/lib/services/webPush';
 
 /**
  * Loads the patient contact identifiers available for a notification.
@@ -85,6 +86,15 @@ export async function dispatchNotification(notification: any): Promise<void> {
     ? configuredChannels.filter((channel) => channel === notification.channel)
     : configuredChannels;
 
+  const settings = notification.type === 'appointment_reminder' && notification.patient_id
+    ? await getClinicCommunicationSettings(notification.clinic_id)
+    : null;
+  const shouldSendPush = Boolean(
+    settings?.webPushEnabled &&
+    notification.channel === configuredChannels[0] &&
+    Number(notification.payload?.offset_minutes ?? 0) === (settings.webPushReminderHoursBefore ?? 24) * 60
+  );
+
   if (channels.length === 0) {
     // No applicable channel — log and resolve so the queue marks it sent
     // (there is nothing to deliver to).
@@ -93,6 +103,7 @@ export async function dispatchNotification(notification: any): Promise<void> {
       clinic_id: notification.clinic_id,
       type: notification.type,
     });
+    if (shouldSendPush) await sendPushReminder(notification);
     return;
   }
 
@@ -130,6 +141,18 @@ export async function dispatchNotification(notification: any): Promise<void> {
   if (failures.length === channels.length) {
     throw new Error(`All channels failed for notification ${notification.id}: ${failures.join(', ')}`);
   }
+
+  if (shouldSendPush) await sendPushReminder(notification);
+}
+
+async function sendPushReminder(notification: any) {
+  const { data: appointment } = await supabaseAdmin
+    .from('appointments')
+    .select('id, clinic_id, scheduled_at, service')
+    .eq('id', notification.appointment_id)
+    .eq('clinic_id', notification.clinic_id)
+    .maybeSingle();
+  if (appointment) await sendReminderToPatient(notification.patient_id, appointment);
 }
 
 /**

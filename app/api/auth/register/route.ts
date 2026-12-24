@@ -6,9 +6,8 @@ import { FOUNDING_SLOTS_TOTAL } from '@/lib/landing/landing-copy';
 import { TRIAL_DAYS } from '@/lib/subscription/plans';
 import { addClinicSubdomain } from '@/lib/vercel/domains';
 import { persistClinicProvisioning } from '@/lib/services/clinicProvisioning';
-import { sanitizeMarketingAttribution } from '@/lib/analytics/marketingAttribution';
-import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 import { findUniqueProspectMatch, linkProspectToClinic } from '@/lib/services/prospectIdentity';
 
 const registerSchema = z.object({
@@ -22,8 +21,14 @@ const registerSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'slug must be lowercase letters, numbers, and dashes'),
   phone: z.string().trim().max(30).optional(),
   activity_type: z.enum(['clinic', 'imaging_center', 'dental_lab']).default('clinic'),
-  selected_plan_id: z.enum(['basic', 'advanced', 'center']).optional(),
-  attribution: z.record(z.string(), z.string().max(100)).optional(),
+  country: z.enum(['PS', 'SA', 'AE', 'JO', 'KW']),
+  city: z.string().trim().max(120).nullable().optional(),
+  attribution: z.object({
+    source: z.string().trim().max(100).optional(),
+    utm_source: z.string().trim().max(100).optional(),
+    utm_campaign: z.string().trim().max(100).optional(),
+    utm_content: z.string().trim().max(100).optional(),
+  }).optional(),
 });
 
 /**
@@ -60,12 +65,22 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, password, clinic_name, clinic_slug, activity_type, selected_plan_id, phone, attribution: rawAttribution } = parsed.data;
-    const attribution = sanitizeMarketingAttribution(rawAttribution);
+    const {
+      email,
+      password,
+      clinic_name,
+      clinic_slug,
+      activity_type,
+      country,
+      city,
+      phone,
+      attribution: rawAttribution,
+    } = parsed.data;
     const growthAttribution = {
-      ...attribution,
-      ...(selected_plan_id ? { selected_plan_id } : {}),
-      source: attribution.source ?? 'website_registration',
+      source: rawAttribution?.source ?? 'website_registration',
+      utm_source: rawAttribution?.utm_source ?? null,
+      utm_campaign: rawAttribution?.utm_campaign ?? null,
+      utm_content: rawAttribution?.utm_content ?? null,
     };
     const clinicSettings = {
       timezone: 'Asia/Jerusalem',
@@ -168,6 +183,8 @@ export async function POST(req: Request) {
           name: clinic_name,
           slug: clinic_slug,
           activity_type,
+          country,
+          city: city || null,
           ...(phone ? { phone } : {}),
           settings: clinicSettings,
           is_founding_member: isFoundingMember,
@@ -183,6 +200,8 @@ export async function POST(req: Request) {
             name: clinic_name,
             slug: clinic_slug,
             activity_type,
+            country,
+            city: city || null,
             ...(phone ? { phone } : {}),
             settings: clinicSettings,
           })
@@ -199,10 +218,8 @@ export async function POST(req: Request) {
       if (!clinic) throw new Error('Clinic creation returned no row');
 
       let matchedProspectId: string | undefined;
-      // Best-effort identity resolution: only a unique email or phone match
-      // may connect a prospect to a newly registered clinic. Name/city remains
-      // a manual-review signal only.
       try {
+        const prospectMatch = await findUniqueProspectMatch({ email, phone });
         if (prospectMatch) {
           matchedProspectId = prospectMatch.prospect.id;
           await linkProspectToClinic({
@@ -252,16 +269,6 @@ export async function POST(req: Request) {
         logEvent('trial_subscription_failed', { clinic_id: clinic.id, error: subError.message }, 'error');
         throw new Error('TRIAL_SUBSCRIPTION_FAILED');
       }
-      await recordGrowthAcquisitionEvent({
-        type: 'trial_started',
-        sourceKey: `trial_started:${clinic.id}`,
-        prospectId: matchedProspectId,
-        source: growthAttribution.source,
-        utmSource: growthAttribution.utm_source,
-        utmCampaign: growthAttribution.utm_campaign,
-        utmContent: growthAttribution.utm_content,
-      });
-
       // Create owner membership
       const { error: memberError } = await supabaseAdmin.from('clinic_users').insert({
         clinic_id: clinic.id,

@@ -18,6 +18,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   attemptConversationBooking,
+  containsConfirmationWord,
   matchServiceByName,
   missingBookingFields,
   parseSlot,
@@ -134,6 +135,12 @@ describe('missingBookingFields', () => {
 
   it('requires a phone when imaging-center policy enables it', () => {
     expect(missingBookingFields({ booking: { ...baseBooking, phone: null } }, true, true)).toEqual(['phone']);
+  });
+});
+
+describe('containsConfirmationWord', () => {
+  it('does not treat a booking-status question as consent to create an appointment', () => {
+    expect(containsConfirmationWord('اكيد تم الحجز؟')).toBe(false);
   });
 });
 

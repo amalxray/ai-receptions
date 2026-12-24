@@ -30,6 +30,10 @@ describe('conversation intelligence', () => {
     expect(result.lead.temperature).toBe('warm');
   });
 
+  it('recognizes a discount request as a pricing question during a booking', () => {
+    expect(detectConversationIntelligence('هل ممكن مراعاه بالسعر؟').intent).toBe('pricing_inquiry');
+  });
+
   // Production deliberately treats unknown/greeting/general as conversational and
   // lets the AI answer. The real handoff guard fires on a MATCHED non-conversational
   // intent whose confidence falls below the configured threshold.
@@ -43,6 +47,11 @@ describe('conversation intelligence', () => {
   it('extracts a bare Arabic full name while booking details are requested', () => {
     expect(extractPatientNameFromBookingReply('نهايه احمد')).toBe('نهايه احمد');
     expect(extractPatientNameFromBookingReply('اسمي بلال دويك')).toBe('بلال دويك');
+  });
+
+  it('accepts a single first name when the active booking flow is collecting the patient name', () => {
+    expect(extractPatientNameFromBookingReply('ريان', true)).toBe('ريان');
+    expect(extractPatientNameFromBookingReply('بكرا', true)).toBeNull();
   });
 
   it('does not treat confirmation, availability questions, or times as patient names', () => {

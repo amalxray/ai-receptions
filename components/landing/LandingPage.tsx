@@ -1,7 +1,9 @@
 'use client';
 
 import { useLandingCopy } from '@/components/landing/LandingContent';
+import type { LandingPageMedia } from '@/lib/landing/imaging-media';
 import WhySection from './WhySection';
+import ImagingFeatureCard from './ImagingFeatureCard';
 import ResultsSection from './ResultsSection';
 import ForDoctorsSection from './ForDoctorsSection';
 import HowItWorksSection from './HowItWorksSection';
@@ -25,6 +27,8 @@ type LandingPageProps = {
   galleryImages?: Array<{ id: string; title: string; image_url: string; category: string | null }>;
   galleryVideos?: Array<{ id: string; title: string; video_url: string; category: string | null }>;
   sectionOrder?: string[];
+  imagingAnalysisMedia?: LandingPageMedia | null;
+  imagingFallbackMedia?: LandingPageMedia | null;
 };
 
 const DEFAULT_SECTION_ORDER = ['hero', 'features', 'services', 'for_doctors', 'how_it_works', 'compare', 'faq', 'pricing', 'testimonials', 'gallery', 'cta', 'results', 'imaging', 'clinic_ads', 'lead_form', 'footer'];
@@ -77,6 +81,7 @@ function LandingFooter() {
           <a href="#faq" className="text-sm text-slate-600 transition hover:text-slate-900">الأسئلة الشائعة</a>
           <a href="/terms" className="text-sm text-slate-600 transition hover:text-slate-900">شروط الخدمة</a>
           <a href="/privacy" className="text-sm text-slate-600 transition hover:text-slate-900">الخصوصية</a>
+          <a href="/refund" className="text-sm text-slate-600 transition hover:text-slate-900">سياسة الاسترداد</a>
           <a href="mailto:support@ai-receptions.com" className="text-sm text-slate-600 transition hover:text-slate-900">تواصل معنا</a>
         </nav>
         <p className="text-sm text-slate-500">{copy.footer.copyright}</p>
@@ -85,7 +90,13 @@ function LandingFooter() {
   );
 }
 
-export default function LandingPage({ galleryImages = [], galleryVideos = [], sectionOrder = DEFAULT_SECTION_ORDER }: LandingPageProps) {
+export default function LandingPage({
+  galleryImages = [],
+  galleryVideos = [],
+  sectionOrder = DEFAULT_SECTION_ORDER,
+  imagingAnalysisMedia = null,
+  imagingFallbackMedia = null,
+}: LandingPageProps) {
   const copy = useLandingCopy();
   const orderedSections = sectionOrder.length ? sectionOrder : DEFAULT_SECTION_ORDER;
   const hiddenSections = new Set<string>(Array.isArray(copy.__hiddenSections) ? copy.__hiddenSections : []);
@@ -93,7 +104,12 @@ export default function LandingPage({ galleryImages = [], galleryVideos = [], se
 
   const sectionMap: Record<string, React.ReactNode> = {
     hero: <><Hero /><PainStats /><SocialProof /></>,
-    features: <WhySection key="features" />,
+    features: (
+      <>
+        <WhySection />
+        <ImagingFeatureCard media={imagingAnalysisMedia} fallbackMedia={imagingFallbackMedia} />
+      </>
+    ),
     services: <ServicesGrid key="services" initialServices={services.items} />,
     for_doctors: <ForDoctorsSection key="for_doctors" />,
     how_it_works: <HowItWorksSection key="how_it_works" />,

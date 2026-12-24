@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useClinicContext } from '@/lib/useClinicContext';
 import MessagingInterface from '@/components/dashboard/messaging/MessagingInterface';
 import DashboardSection from '@/components/dashboard/DashboardSection';
 import Skeleton from '@/components/ui/Skeleton';
 
 export default function MessagesPage() {
+  const t = useTranslations('dashboard');
   const { clinicId, clinicSlug, loading, error } = useClinicContext();
   const [ready, setReady] = useState(false);
 
@@ -16,7 +18,7 @@ export default function MessagesPage() {
 
   if (loading) {
     return (
-      <DashboardSection title="الرسائل">
+      <DashboardSection title={t('messaging.title')}>
         <Skeleton className="mx-auto h-5 w-40" />
       </DashboardSection>
     );
@@ -24,7 +26,7 @@ export default function MessagesPage() {
 
   if (error) {
     return (
-      <DashboardSection title="الرسائل" subtitle="خطأ في التحميل">
+      <DashboardSection title={t('messaging.title')} subtitle={t('messaging.unknownError')}>
         <div className="text-center text-rose-400">{error}</div>
       </DashboardSection>
     );

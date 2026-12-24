@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 type ExpenseCategory = { id: string; name: string; is_active?: boolean; active?: boolean };
 
@@ -27,6 +28,7 @@ type Props = {
 const inputClass = 'w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-500';
 
 export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved, clinicId, authHeaders }: Props) {
+  const t = useTranslations('dashboard');
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [notes, setNotes] = useState('');
   const [vendor, setVendor] = useState('');
@@ -93,12 +95,12 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
           { headers: await authHeaders() }
         );
         const payload = await response.json().catch(() => null);
-        if (!response.ok) throw new Error((payload as { error?: string } | null)?.error ?? 'تعذر تحميل معاينة المرفق.');
+        if (!response.ok) throw new Error(t('expensesPage.attachmentPreviewFailed'));
         const signedUrl = (payload as { data?: { signedUrl?: string | null } } | null)?.data?.signedUrl ?? null;
-        if (!signedUrl) throw new Error('لا يوجد رابط صالح للمرفق.');
+        if (!signedUrl) throw new Error(t('expensesPage.invalidAttachment'));
         if (mounted) setPreviewUrl(signedUrl);
       } catch (error) {
-        if (mounted) setMessage(error instanceof Error ? error.message : 'تعذر تحميل معاينة المرفق.');
+        if (mounted) setMessage(error instanceof Error ? error.message : t('expensesPage.attachmentPreviewFailed'));
       } finally {
         if (mounted) setAttachmentLoading(false);
       }
@@ -107,7 +109,7 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
     return () => {
       mounted = false;
     };
-  }, [open, expense, clinicId, authHeaders]);
+  }, [open, expense, clinicId, authHeaders, t]);
 
   if (!open || !expense) return null;
 
@@ -125,10 +127,8 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
           category_id: categoryId || null,
         }),
       });
-      const payload = await response.json().catch(() => null);
       if (!response.ok) {
-        const apiMessage = (payload as { error?: string } | null)?.error;
-        setMessage(apiMessage ? `تعذر تحديث المصروف: ${apiMessage}` : 'تعذر تحديث المصروف');
+        setMessage(t('expensesPage.expenseSaveFailed'));
         return;
       }
 
@@ -140,20 +140,18 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
           headers: await authHeaders(),
           body: formData,
         });
-        const uploadPayload = await uploadResponse.json().catch(() => null);
         if (!uploadResponse.ok) {
-          const uploadError = (uploadPayload as { error?: string } | null)?.error;
-          setMessage(`تم حفظ التعديلات، لكن تعذر رفع المرفق${uploadError ? `: ${uploadError}` : ''}`);
+          setMessage(t('expensesPage.saveSuccessUploadFailed'));
           onSaved?.();
           return;
         }
       }
 
-      setMessage('تم حفظ التعديلات بنجاح');
+      setMessage(t('expensesPage.editSaved'));
       onSaved?.();
       onOpenChange(false);
     } catch {
-      setMessage('تعذر الاتصال بالخدمة');
+      setMessage(t('expensesPage.serviceUnavailable'));
     } finally {
       setSaving(false);
     }
@@ -168,17 +166,15 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
         method: 'POST',
         headers: await authHeaders(),
       });
-      const payload = await response.json().catch(() => null);
       if (!response.ok) {
-        const apiMessage = (payload as { error?: string } | null)?.error;
-        setMessage(apiMessage ? `تعذر حذف المرفق: ${apiMessage}` : 'تعذر حذف المرفق');
+        setMessage(t('expensesPage.openAttachmentError'));
         return;
       }
       setPreviewUrl(null);
       onSaved?.();
-      setMessage('تم حذف المرفق');
+      setMessage(t('expensesPage.attachmentDeleted'));
     } catch {
-      setMessage('تعذر حذف المرفق');
+      setMessage(t('expensesPage.openAttachmentError'));
     } finally {
       setSaving(false);
     }
@@ -193,13 +189,13 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
       );
       const payload = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error((payload as { error?: string } | null)?.error ?? 'تعذر تنزيل المرفق.');
+        throw new Error(t('expensesPage.downloadAttachmentFailed'));
       }
       const signedUrl = (payload as { data?: { signedUrl?: string | null } } | null)?.data?.signedUrl;
-      if (!signedUrl) throw new Error('لا يوجد رابط صالح لتنزيل المرفق.');
+      if (!signedUrl) throw new Error(t('expensesPage.invalidAttachment'));
       window.location.assign(signedUrl);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'تعذر تنزيل المرفق.');
+      setMessage(error instanceof Error ? error.message : t('expensesPage.downloadAttachmentFailed'));
     }
   };
 
@@ -209,30 +205,30 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4" role="dialog" aria-modal="true">
       <div className="w-full max-w-xl space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-white">تعديل المصروف</h3>
-          <button type="button" onClick={() => onOpenChange(false)} className="text-slate-400 hover:text-white" aria-label="إغلاق">✕</button>
+          <h3 className="text-base font-semibold text-white">{t('expensesPage.editExpense')}</h3>
+          <button type="button" onClick={() => onOpenChange(false)} className="text-slate-400 hover:text-white" aria-label={t('expensesPage.close')}>✕</button>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1">
-            <span className="text-xs text-slate-400">المبلغ</span>
+            <span className="text-xs text-slate-400">{t('expensesPage.amount')}</span>
             <input value={amountText} readOnly className={`${inputClass} cursor-not-allowed bg-slate-950/60`} />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs text-slate-400">التاريخ</span>
+            <span className="text-xs text-slate-400">{t('expensesPage.date')}</span>
             <input value={expense.spent_at ? String(expense.spent_at).slice(0, 10) : ''} readOnly className={`${inputClass} cursor-not-allowed bg-slate-950/60`} />
           </label>
         </div>
 
         <label className="block space-y-1">
-          <span className="text-xs text-slate-400">طريقة الدفع</span>
-          <input value={expense.method ?? ''} readOnly className={`${inputClass} cursor-not-allowed bg-slate-950/60`} />
+          <span className="text-xs text-slate-400">{t('expensesPage.paymentMethod')}</span>
+          <input value={t(`expensesPage.${expense.method === 'cash' ? 'cash' : expense.method === 'card' ? 'card' : expense.method === 'bank_transfer' ? 'bankTransfer' : 'otherMethod'}`)} readOnly className={`${inputClass} cursor-not-allowed bg-slate-950/60`} />
         </label>
 
         <label className="block space-y-1">
-          <span className="text-xs text-slate-400">الفئة</span>
+          <span className="text-xs text-slate-400">{t('expensesPage.category')}</span>
           <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
-            <option value="">غير مصنّف</option>
+            <option value="">{t('expensesPage.categoryUncategorized')}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>{category.name}</option>
             ))}
@@ -240,26 +236,26 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
         </label>
 
         <label className="block space-y-1">
-          <span className="text-xs text-slate-400">المورّد / الجهة</span>
-          <input type="text" value={vendor} onChange={(e) => setVendor(e.target.value)} className={inputClass} placeholder="اسم المورد" />
+          <span className="text-xs text-slate-400">{t('expensesPage.vendor')}</span>
+          <input type="text" value={vendor} onChange={(e) => setVendor(e.target.value)} className={inputClass} placeholder={t('expensesPage.vendorName')} />
         </label>
 
         <label className="block space-y-1">
-          <span className="text-xs text-slate-400">ملاحظات</span>
-          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder="ملاحظات إضافية" />
+          <span className="text-xs text-slate-400">{t('expensesPage.notes')}</span>
+          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder={t('expensesPage.additionalNotes')} />
         </label>
 
         <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
           <div className="mb-2 flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-400">المرفق</span>
+            <span className="text-xs text-slate-400">{t('expensesPage.attachment')}</span>
             <div className="flex gap-2">
               <label className="cursor-pointer rounded-lg bg-cyan-500 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950">
-                تغيير
+                {t('expensesPage.change')}
                 <input type="file" accept=".pdf,image/jpeg,image/png" className="hidden" onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)} />
               </label>
               {previewUrl ? (
                 <button type="button" onClick={removeAttachment} className="rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-[11px] text-rose-200">
-                  حذف
+                  {t('expensesPage.delete')}
                 </button>
               ) : null}
             </div>
@@ -269,7 +265,7 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 flex-1 truncate text-xs text-slate-300" title={attachmentName}>
-                  {attachmentName || 'الفاتورة المرفقة'}
+                  {attachmentName || t('expensesPage.attachedInvoice')}
                 </span>
                 <div className="flex gap-2">
                   <a
@@ -278,14 +274,14 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
                     rel="noopener noreferrer"
                     className="rounded-lg border border-cyan-500/40 px-2.5 py-1.5 text-[11px] text-cyan-200 hover:bg-cyan-500/10"
                   >
-                    معاينة
+                    {t('expensesPage.preview')}
                   </a>
                   <button
                     type="button"
                     onClick={() => void downloadAttachment()}
                     className="rounded-lg border border-slate-600 px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800"
                   >
-                    تنزيل
+                    {t('expensesPage.download')}
                   </button>
                 </div>
               </div>
@@ -296,23 +292,23 @@ export default function EditExpenseDialog({ expense, open, onOpenChange, onSaved
               )}
             </div>
           ) : attachmentLoading ? (
-            <p className="text-[11px] text-slate-500">جارٍ تحميل المرفق...</p>
+            <p className="text-[11px] text-slate-500">{t('expensesPage.loadingAttachment')}</p>
           ) : expense.attachment_url ? (
-            <p className="text-[11px] text-rose-300">تعذر تحميل معاينة المرفق. حاول إغلاق النافذة وإعادة فتحها.</p>
+            <p className="text-[11px] text-rose-300">{t('expensesPage.attachmentPreviewFailed')}</p>
           ) : (
-            <p className="text-[11px] text-slate-500">لا توجد فاتورة مرفقة.</p>
+            <p className="text-[11px] text-slate-500">{t('expensesPage.noInvoiceAttached')}</p>
           )}
-          {selectedFile ? <p className="mt-2 text-[11px] text-cyan-300">ملف جديد: {selectedFile.name}</p> : null}
+          {selectedFile ? <p className="mt-2 text-[11px] text-cyan-300">{t('expensesPage.fileSelected', { file: selectedFile.name })}</p> : null}
         </div>
 
-        <p className="text-[11px] text-slate-400">لتصحيح المبلغ/التاريخ/الطريقة: ألغِ المصروف ثم سجّل من جديد.</p>
+        <p className="text-[11px] text-slate-400">{t('expensesPage.correctByVoiding')}</p>
 
-        {message ? <p className={`rounded-lg px-3 py-2 text-xs ${message.includes('نجاح') ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>{message}</p> : null}
+        {message ? <p className={`rounded-lg px-3 py-2 text-xs ${message === t('expensesPage.editSaved') || message === t('expensesPage.attachmentDeleted') ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>{message}</p> : null}
 
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => onOpenChange(false)} className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300">إلغاء</button>
+          <button type="button" onClick={() => onOpenChange(false)} className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300">{t('expensesPage.cancel')}</button>
           <button type="button" onClick={updateExpense} disabled={saving} className="rounded-full bg-cyan-500 px-5 py-2 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-60">
-            {saving ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}
+            {saving ? t('expensesPage.saving') : t('expensesPage.saveChanges')}
           </button>
         </div>
       </div>

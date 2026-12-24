@@ -9,15 +9,20 @@ export function isSupportedLocale(locale: string | undefined): locale is Support
 }
 
 export function isI18nEnabledForHost(hostname: string): boolean {
-  return tenantSlugFromHostname(hostname) === 'hala-clinic';
+  return tenantSlugFromHostname(hostname) !== null;
+}
+
+export function isI18nEnabledForDashboard(slug: string | undefined): boolean {
+  return Boolean(slug);
 }
 
 export async function resolveRequestLocale(
   hostname: string,
   readCookieLocale: () => Promise<string | undefined>,
-  readClinicLocale: () => Promise<string | undefined>
+  readClinicLocale: () => Promise<string | undefined>,
+  dashboardClinicSlug?: string
 ): Promise<SupportedLocale> {
-  if (!isI18nEnabledForHost(hostname)) {
+  if (!isI18nEnabledForHost(hostname) && !isI18nEnabledForDashboard(dashboardClinicSlug)) {
     return 'ar';
   }
 

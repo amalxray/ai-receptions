@@ -19,7 +19,9 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mockAdmin.supabaseAdmin 
 import {
   LOCALIZATION_DEFAULTS,
   COUNTRY_NAME_TO_CODE,
+  COUNTRY_CURRENCY,
   countryToCode,
+  currencyForCountry,
   validateIanaTimezone,
   loadClinicLocalization,
   upsertClinicLocalization,
@@ -41,6 +43,7 @@ describe('countryToCode (D-L2 country-aware mapping)', () => {
     expect(countryToCode('السعودية')).toBe('SA');
     expect(countryToCode('الكويت')).toBe('KW');
     expect(countryToCode('الإمارات')).toBe('AE');
+    expect(countryToCode('sa')).toBe('SA');
   });
   it('returns null for unknown/empty input', () => {
     expect(countryToCode('Mars')).toBeNull();
@@ -49,6 +52,12 @@ describe('countryToCode (D-L2 country-aware mapping)', () => {
   });
   it('exposes the mapping constants for reuse', () => {
     expect(COUNTRY_NAME_TO_CODE['فلسطين']).toBe('PS');
+  });
+  it('maps supported country codes to their currencies', () => {
+    expect(COUNTRY_CURRENCY).toEqual({ PS: 'ILS', SA: 'SAR', AE: 'AED', JO: 'JOD', KW: 'KWD' });
+    expect(currencyForCountry('السعودية')).toBe('SAR');
+    expect(currencyForCountry('sa')).toBe('SAR');
+    expect(currencyForCountry('Mars')).toBeNull();
   });
 });
 
@@ -77,7 +86,7 @@ describe('loadClinicLocalization (D-L2 source of truth + transition fallback)', 
   it('falls back to the legacy clinics.settings.timezone JSONB when no row', async () => {
     const from = mockAdmin.supabaseAdmin.from;
     from.mockImplementation((table?: string) =>
-      // first call is clinic_settings (no row); second call is clinics (legacy)
+      // clinic_settings is missing; the clinics row contains the legacy settings.
       mockAdmin.__makeChain(
         table === 'clinics'
           ? { data: { settings: { timezone: 'Asia/Jerusalem' } }, error: null }
@@ -87,6 +96,16 @@ describe('loadClinicLocalization (D-L2 source of truth + transition fallback)', 
     const s = await loadClinicLocalization(CLINIC_A);
     expect(s.timezone).toBe('Asia/Jerusalem');
     expect(s.currency).toBe(LOCALIZATION_DEFAULTS.currency);
+  });
+
+  it('uses the clinics.country currency ahead of a stale clinic_settings currency', async () => {
+    mockAdmin.supabaseAdmin.from.mockImplementation((table?: string) =>
+      mockAdmin.__makeChain(table === 'clinics'
+        ? { data: { country: 'SA', settings: {} }, error: null }
+        : { data: { currency: 'ILS', timezone: 'UTC', locale: 'ar', date_format: 'YYYY-MM-DD', number_format: 'en', fiscal_year: 'calendar' }, error: null })
+    );
+    const s = await loadClinicLocalization(CLINIC_A);
+    expect(s.currency).toBe('SAR');
   });
 
   it('uses the safe UTC default when nothing is configured', async () => {
@@ -105,11 +124,16 @@ describe('upsertClinicLocalization (D-L2 validation at write)', () => {
   });
 
   it('upserts a valid row scoped by clinic_id', async () => {
-    mockAdmin.supabaseAdmin.from.mockReturnValue(mockAdmin.__makeChain({ data: [{}], error: null }));
-    await upsertClinicLocalization(CLINIC_A, { timezone: 'Asia/Amman', currency: 'jod' });
-    const chain = mockAdmin.supabaseAdmin.from.mock.results[0]?.value;
+    const settingsChain = mockAdmin.__makeChain({ data: [{}], error: null });
+    mockAdmin.supabaseAdmin.from.mockImplementation((table?: string) =>
+      table === 'clinics'
+        ? mockAdmin.__makeChain({ data: { country: 'SA' }, error: null })
+        : settingsChain
+    );
+    await upsertClinicLocalization(CLINIC_A, { timezone: 'Asia/Amman', currency: 'JOD' });
+    const chain = settingsChain;
     expect(chain.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ clinic_id: CLINIC_A, timezone: 'Asia/Amman', currency: 'jod' }),
+      expect.objectContaining({ clinic_id: CLINIC_A, timezone: 'Asia/Amman', currency: 'SAR' }),
       { onConflict: 'clinic_id' }
     );
   });

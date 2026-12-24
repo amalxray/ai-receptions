@@ -73,6 +73,7 @@ function buildSpaceJsonLd(space: ActivityPublicSpace) {
     city: space.city,
     area: space.area,
     address: space.address,
+    country: space.country,
     socialLinks: space.socialLinks,
     services: space.services,
     openingHours: space.workingHours,

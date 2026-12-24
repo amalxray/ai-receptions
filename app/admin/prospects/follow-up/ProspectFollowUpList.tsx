@@ -112,12 +112,14 @@ export default function ProspectFollowUpList({ pending: initialPending }: Props)
 
   async function sendAllStage1() {
     if (batchBusy || pending.stage_1.length === 0) return;
+    const prospects = [...pending.stage_1];
+    if (!window.confirm(`سيتم إرسال ${prospects.length} إيميل للمرحلة الأولى. هل أنت متأكد؟`)) return;
+
     setBatchBusy(true);
     setError('');
     setNotice('');
     let sent = 0;
     let failed = 0;
-    const prospects = [...pending.stage_1];
 
     for (let index = 0; index < prospects.length; index += 1) {
       const prospect = prospects[index];

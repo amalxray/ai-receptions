@@ -13,6 +13,9 @@ import { generateWithFailover } from '@/lib/ai/resilience';
 import {
   buildImagingCenterEmail,
   generateBlogArticle,
+  generateStructuredBlogArticle,
+  generateClinicPromoEmail,
+  generateProspectOutreachEmail,
   generateFollowUpEmail1,
   generateFollowUpEmail2,
   generateLinkedInPost,
@@ -31,6 +34,35 @@ beforeEach(() => {
 });
 
 describe('marketing agent', () => {
+  it('restricts scheduled structured article generation to Groq when requested', async () => {
+    vi.mocked(generateWithFailover).mockResolvedValueOnce({
+      text: JSON.stringify({
+        title: 'عنوان',
+        excerpt: 'مقتطف',
+        content: '<p>محتوى</p>',
+        category: 'صحة الفم',
+        tags: ['أسنان'],
+        seo_title: 'عنوان SEO',
+        seo_description: 'وصف SEO',
+      }),
+      providerId: 'groq',
+    });
+
+    await generateStructuredBlogArticle({
+      topic: 'صحة الأسنان',
+      providerId: 'groq',
+      model: 'openai/gpt-oss-20b',
+    });
+
+    expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
+      preferredProviderId: 'groq',
+      allowedProviderIds: ['groq'],
+      model: 'openai/gpt-oss-20b',
+      maxTokens: 4000,
+    }));
+    expect(vi.mocked(generateWithFailover).mock.calls[0][0]).not.toHaveProperty('responseFormat');
+  });
+
   it('generates LinkedIn content through the provider registry with Dentairec context', async () => {
     await expect(generateLinkedInPost('إدارة المكالمات', 'أطباء الأسنان'))
       .resolves.toBe('محتوى تسويقي تجريبي');
@@ -41,6 +73,51 @@ describe('marketing agent', () => {
     }));
     expect(vi.mocked(generateWithFailover).mock.calls[0][0].prompt)
       .toContain('أطباء الأسنان');
+  });
+
+  it('uses the supplied clinic context instead of platform context for clinic LinkedIn content', async () => {
+    const clinicContext = {
+      clinic: { name: 'Al Noor Clinic', location: 'Nablus' },
+      services: [{
+        name: 'Teeth cleaning',
+        description: 'Professional dental cleaning',
+        publicPricing: { pricingType: 'fixed', price: 50, minimum: null, maximum: null },
+      }],
+      knowledge: ['Appointments are available during clinic hours.'],
+    };
+
+    await generateLinkedInPost('Dental hygiene', 'Local patients', clinicContext);
+
+    const prompt = vi.mocked(generateWithFailover).mock.calls[0][0].prompt;
+    expect(prompt).toContain('Al Noor Clinic');
+    expect(prompt).toContain('Professional dental cleaning');
+    expect(prompt).toContain('Appointments are available during clinic hours.');
+    expect(prompt).not.toContain('30–38%');
+  });
+
+  it('includes clinic knowledge in clinic promotional emails', async () => {
+    const clinicContext = {
+      clinic: { name: 'Al Noor Clinic', location: 'Nablus' },
+      services: [{
+        name: 'Teeth cleaning',
+        description: 'Professional dental cleaning',
+        publicPricing: { pricingType: 'fixed', price: 50, minimum: null, maximum: null },
+      }],
+      knowledge: ['The clinic offers evening appointments.'],
+    };
+
+    await generateClinicPromoEmail(
+      'Al Noor Clinic',
+      'Dr Noor',
+      'Teeth cleaning',
+      'Free consultation',
+      clinicContext,
+    );
+
+    const prompt = vi.mocked(generateWithFailover).mock.calls[0][0].prompt;
+    expect(prompt).toContain('Al Noor Clinic');
+    expect(prompt).toContain('The clinic offers evening appointments.');
+    expect(prompt).toContain('Teeth cleaning');
   });
 
   it('returns the complete clinic-management sales email without placeholders', async () => {
@@ -56,6 +133,19 @@ describe('marketing agent', () => {
     expect(email.split(PLATFORM_LINKS.showcaseImaging)).toHaveLength(2);
     expect(email).not.toMatch(/\[[^\]]+\]/);
     expect(generateWithFailover).not.toHaveBeenCalled();
+  });
+
+  it('personalizes prospect outreach with the doctor and clinic note', () => {
+    const email = generateProspectOutreachEmail(
+      'عيادة النور',
+      'د. سارة',
+      'مهتمة بتحسين متابعة المرضى',
+    );
+
+    expect(email).toContain('إلى د. سارة وفريق عيادة النور المحترمين،');
+    expect(email).toContain('يسرّنا التعرف إلى احتياجات عيادتكم وتقديم عرض يناسبها.');
+    expect(email).not.toContain('مهتمة بتحسين متابعة المرضى');
+    expect(email).toContain(PLATFORM_LINKS_ARABIC_BLOCK);
   });
 
   it('keeps all five platform links in the shared links block and WhatsApp template', () => {
@@ -98,10 +188,10 @@ describe('marketing agent', () => {
     expect(email).toContain('amal-x-ray-center.dentairec.com');
   });
 
-  it('regenerates a prospect email using Groq-preferred failover and parses fenced JSON', async () => {
+  it('regenerates a prospect email using Gemini-preferred failover and parses fenced JSON', async () => {
     vi.mocked(generateWithFailover).mockResolvedValueOnce({
       text: '```json\n{"subject":"عنوان جديد","body":"نص جديد"}\n```',
-      providerId: 'groq',
+      providerId: 'gemini',
     });
 
     await expect(regenerateProspectEmail({
@@ -113,7 +203,7 @@ describe('marketing agent', () => {
 
     expect(ensureAIProviders).toHaveBeenCalledOnce();
     expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
-      preferredProviderId: 'groq',
+      preferredProviderId: 'gemini',
       responseFormat: 'json',
       maxTokens: 2000,
       temperature: 0.5,
@@ -307,6 +397,74 @@ describe('marketing agent', () => {
 
     expect(vi.mocked(generateWithFailover).mock.calls[0][0].prompt)
       .toContain('تجربة المريض في العيادات');
+  });
+
+  it('returns validated structured blog fields from JSON output', async () => {
+    const article = {
+      title: 'العناية بصحة الأسنان',
+      excerpt: 'نصائح عامة لصحة الفم.',
+      content: '<h2>نصائح</h2><p>راجع طبيب الأسنان بانتظام.</p>',
+      category: 'صحة الفم',
+      tags: ['أسنان'],
+      seo_title: 'دليل صحة الأسنان',
+      seo_description: 'إرشادات عامة للعناية بالأسنان.',
+    };
+    vi.mocked(generateWithFailover).mockResolvedValueOnce({
+      text: JSON.stringify(article),
+      providerId: 'openai',
+    });
+
+    await expect(generateStructuredBlogArticle({
+      topic: 'العناية بالأسنان',
+      keywords: ['نظافة الفم'],
+      targetAudience: 'الأهالي',
+    })).resolves.toEqual(article);
+
+    expect(generateWithFailover).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: expect.stringContaining('الأهالي'),
+      maxTokens: 4000,
+    }));
+    expect(vi.mocked(generateWithFailover).mock.calls[0][0]).not.toHaveProperty('responseFormat');
+  });
+
+  it('retries malformed structured article JSON with a corrective prompt', async () => {
+    const article = {
+      title: 'العناية بصحة الأسنان',
+      excerpt: 'نصائح عامة لصحة الفم.',
+      content: '<h2>نصائح</h2><p>راجع طبيب الأسنان بانتظام.</p>',
+      category: 'صحة الفم',
+      tags: ['أسنان'],
+      seo_title: 'دليل صحة الأسنان',
+      seo_description: 'إرشادات عامة للعناية بالأسنان.',
+    };
+    vi.mocked(generateWithFailover)
+      .mockResolvedValueOnce({ text: '{"title":"مقال غير مكتمل"', providerId: 'groq' })
+      .mockResolvedValueOnce({ text: JSON.stringify(article), providerId: 'groq' });
+
+    await expect(generateStructuredBlogArticle({
+      topic: 'العناية بالأسنان',
+      providerId: 'groq',
+    })).resolves.toEqual(article);
+
+    expect(generateWithFailover).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(generateWithFailover).mock.calls[1][0].prompt)
+      .toContain('الناتج السابق لم يكن كائن JSON صالحاً ومكتملاً');
+    expect(vi.mocked(generateWithFailover).mock.calls[1][0]).not.toHaveProperty('responseFormat');
+  });
+
+  it('rejects structured article output with missing required fields', async () => {
+    vi.mocked(generateWithFailover)
+      .mockResolvedValueOnce({
+        text: '{"title":"عنوان فقط"}',
+        providerId: 'openai',
+      })
+      .mockResolvedValueOnce({
+        text: '{"title":"عنوان فقط"}',
+        providerId: 'openai',
+      });
+
+    await expect(generateStructuredBlogArticle({ topic: 'موضوع' }))
+      .rejects.toThrow('invalid article fields');
   });
 
   it('rejects empty input and empty provider responses', async () => {

@@ -3,15 +3,19 @@ import { localStorageImageUrl } from '@/lib/media/localStorageImages';
 import { resolvePublicClinic } from '@/lib/services/clinics';
 import { getPublicClinicProfile, legacyClinicUrl } from '@/lib/services/clinicPublicProfile';
 import {
-  DEFAULT_PUBLIC_SECTION_ORDER,
-  PUBLIC_SECTION_ORDER_KEYS,
+  normalizePublicSectionOrder,
   readPublicProfile,
   type PublicThemeSettings,
 } from '@/lib/services/clinicPublicConfig';
 import { resolveGoogleReviewSettings } from '@/lib/services/googleReviewSettings';
 import { normalizeActivityType, type ActivityType } from '@/lib/services/activityTypes';
 import { clinicSpaceUrl } from '@/lib/vercel/domains';
-import { resolveTenantPublicUrl, resolveTenantPublicUrls, tenantSpaceFallbackUrl } from '@/lib/vercel/tenantLinks';
+import {
+  resolveTenantPublicUrl,
+  resolveTenantPublicUrls,
+  tenantSpaceFallbackUrl,
+} from '@/lib/vercel/tenantLinks';
+import { normalizeSocialShareSettings, type SocialShareSettings } from '@/lib/services/socialShareSettings';
 
 /**
  * Digital Healthcare Space — activity public-space resolver (Phase C/E).
@@ -61,6 +65,7 @@ export type ActivityPublicSpace = {
   coverUrl: string | null;
   /** Owner-managed social links (public_profile.social_links). */
   socialLinks: { facebook?: string; instagram?: string; whatsapp?: string; website?: string; email?: string };
+  socialShare: Pick<SocialShareSettings, 'order' | 'enabled'>;
   /** Owner section visibility toggles (public_profile.sections). */
   sections: Record<string, boolean | undefined>;
   /** Owner-defined sequence from clinics.settings.public_profile.sections_order. */
@@ -91,6 +96,7 @@ export type ActivityPublicSpace = {
     id: string;
     media_type: 'image' | 'video';
     public_url: string;
+    cover_url: string | null;
     title: string | null;
     caption: string | null;
     alt_text: string | null;
@@ -110,6 +116,7 @@ export type ActivityPublicSpace = {
   city: string | null;
   area: string | null;
   address: string | null;
+  country: string | null;
   /** Clinic map coordinates — surfaced from PublicClinicProfile for the map section. */
   latitude: number | null;
   longitude: number | null;
@@ -211,7 +218,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
   if (!clinic) return null;
 
   const [profile, activityRow] = await Promise.all([
-    getPublicClinicProfile({ slug }),
+    getPublicClinicProfile({ slug }, clinic),
     supabaseAdmin
       .from('clinics')
       .select('activity_type, settings')
@@ -224,20 +231,9 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
   const activityType = normalizeActivityType(activityRow.data?.activity_type ?? 'clinic');
   const publicProfile = readPublicProfile(activityRow.data?.settings, activityType);
   const googleReviewSettings = resolveGoogleReviewSettings(activityRow.data?.settings, activityType, slug);
-  const settings = activityRow.data?.settings as { public_profile?: { sections_order?: unknown } | null } | null;
+  const settings = activityRow.data?.settings as { public_profile?: { sections_order?: unknown; social_share?: unknown } | null } | null;
   const savedOrder = settings?.public_profile?.sections_order;
-  const storedOrder = Array.isArray(savedOrder)
-    ? savedOrder.filter((key): key is (typeof PUBLIC_SECTION_ORDER_KEYS)[number] =>
-        typeof key === 'string' && PUBLIC_SECTION_ORDER_KEYS.includes(key as (typeof PUBLIC_SECTION_ORDER_KEYS)[number])
-      )
-    : [];
-  const sectionOrder: (typeof PUBLIC_SECTION_ORDER_KEYS)[number][] = [];
-  for (const key of storedOrder) {
-    if (!sectionOrder.includes(key)) sectionOrder.push(key);
-  }
-  for (const key of DEFAULT_PUBLIC_SECTION_ORDER) {
-    if (!sectionOrder.includes(key)) sectionOrder.push(key);
-  }
+  const sectionOrder = publicProfile.sections_order ?? normalizePublicSectionOrder(savedOrder);
 
   const domainCatalogPromise = activityType === 'imaging_center'
     ? readDomainCatalog(clinic.id, 'imaging_services')
@@ -246,11 +242,11 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
       : Promise.resolve([] as ActivityDomainService[]);
   // The public content tables are independent once the tenant id is known.
   // Resolve them together so one slow table no longer holds up every later read.
-  const [domainCatalog, mediaResult, contentResults, beforeAfterResult, badgesResult, pageUrl] = await Promise.all([
+  const [domainCatalog, mediaResult, contentResults, beforeAfterResult, badgesResult] = await Promise.all([
     domainCatalogPromise,
     supabaseAdmin
       .from('clinic_public_media')
-      .select('id, media_type, public_url, title, caption, alt_text, category')
+      .select('id, media_type, public_url, cover_url, title, caption, alt_text, category')
       .eq('clinic_id', clinic.id)
       .eq('enabled', true)
       .order('display_order', { ascending: true })
@@ -279,7 +275,6 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
       .eq('enabled', true)
       .order('display_order', { ascending: true })
       .limit(24),
-    resolveTenantPublicUrl(profile.slug),
   ]);
   const imagingServices = activityType === 'imaging_center' ? domainCatalog : [];
   const labServices = activityType === 'dental_lab' ? domainCatalog : [];
@@ -290,6 +285,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     id: m.id,
     media_type: m.media_type as 'image' | 'video',
     public_url: localStorageImageUrl(m.public_url) ?? m.public_url,
+    cover_url: m.cover_url ? localStorageImageUrl(m.cover_url) ?? m.cover_url : null,
     title: m.title ?? null,
     caption: m.caption ?? null,
     alt_text: m.alt_text ?? null,
@@ -364,11 +360,13 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     about: profile.about ?? null,
     coverUrl: profile.cover_url ?? null,
     socialLinks: profile.social_links ?? {},
+    socialShare: normalizeSocialShareSettings(settings?.public_profile?.social_share),
     sections: profile.sections ?? {},
     sectionOrder,
     city: profile.city,
     area: profile.area,
     address: profile.address,
+    country: profile.country,
     latitude: profile.latitude ?? null,
     longitude: profile.longitude ?? null,
     google_maps_url: profile.google_maps_url ?? null,
@@ -380,10 +378,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     insurance: profile.insurance,
     bookingUrl: profile.bookingUrl,
     chatUrl: profile.chatUrl,
-    // Readiness-aware: the tenant subdomain when it is registered on the Vercel
-    // project, otherwise the reachable `/c/{slug}` page (P1 fallback). Never a
-    // host that would fail its TLS handshake.
-    pageUrl,
+    pageUrl: profile.pageUrl,
     legacyPageUrl: legacyClinicUrl(profile.slug),
     services: profile.services,
     providers: profile.providers,

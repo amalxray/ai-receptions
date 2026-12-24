@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
 import { getAppBaseUrl } from '@/lib/communications/links';
+import AcquisitionAnalyticsPanel from '@/components/admin/growth-intelligence/AcquisitionAnalyticsPanel';
 
 type Opportunity = {
   id: string;
@@ -25,40 +26,8 @@ type Opportunity = {
   last_verified_at: string | null;
 };
 
-type ProspectFunnel = {
-  total: number;
-  qualified: number;
-  contacted: number;
-  linked_to_clinic: number;
-  converted: number;
-  leads: number;
-  lead_requests_with_prospect_match: number;
-  lifecycle_events: number;
-};
-
-type ProspectAcquisitionPath = {
-  registrations: number;
-  trials: number;
-  paid_subscriptions: number;
-  event_history_coverage: 'recorded' | 'partial' | 'missing';
-};
-
 type ActivationRetention = {
   definition: { returnedAfterDays: number; inactiveAfterDays: number; returnEligible: number; inactiveEligible: number };
-  institutionSegments: {
-    totalInstitutions: number;
-    operationalInstitutions: number;
-    trialInstitutions: number;
-    payingCustomers: number;
-    awaitingPayment: number;
-    paymentUnverified: number;
-    trialToPaidConversions: number;
-    trialToPaidCohortSize: number;
-    trialToPaidConversionRate: number | null;
-    trialHistoryCoverage: 'recorded' | 'partial' | 'missing';
-    payingCustomersWithoutRecordedTrialHistory: number;
-  };
-
   stages: Array<{
     key: string;
     count: number;
@@ -109,6 +78,19 @@ const audienceLabels: Record<string, string> = {
   other: 'أخرى',
 };
 
+const confidenceLabels: Record<Opportunity['confidence'], string> = {
+  low: 'منخفضة',
+  medium: 'متوسطة',
+  high: 'عالية',
+};
+
+const evidenceStatusLabels: Record<Opportunity['evidence_status'], string> = {
+  verified: 'موثّق',
+  partial: 'جزئي',
+  theoretical: 'نظري',
+  needs_verification: 'بحاجة إلى التحقق',
+};
+
 export default async function GrowthIntelligencePage({
   searchParams,
 }: {
@@ -119,8 +101,6 @@ export default async function GrowthIntelligencePage({
 
   let opportunities: Opportunity[] = [];
   let activationRetention: ActivationRetention | null = null;
-  let prospectFunnel: ProspectFunnel | null = null;
-  let prospectAcquisitionPath: ProspectAcquisitionPath | null = null;
   let tableUnavailable = false;
   let dataError: string | null = null;
   try {
@@ -135,8 +115,6 @@ export default async function GrowthIntelligencePage({
       data?: {
         opportunities?: Opportunity[];
         activation_retention?: ActivationRetention | null;
-        prospect_funnel?: ProspectFunnel | null;
-        prospect_acquisition_path?: ProspectAcquisitionPath | null;
       };
       error?: string;
       detail?: string;
@@ -146,8 +124,6 @@ export default async function GrowthIntelligencePage({
       dataError = body.detail ?? body.error ?? 'تعذر الوصول إلى بيانات النمو';
     } else {
       activationRetention = body.data?.activation_retention ?? null;
-      prospectFunnel = body.data?.prospect_funnel ?? null;
-      prospectAcquisitionPath = body.data?.prospect_acquisition_path ?? null;
       opportunities = (body.data?.opportunities ?? []).filter((item) => (
         (!searchParams?.country || item.country === searchParams.country) &&
         (!searchParams?.language || item.language === searchParams.language)
@@ -173,6 +149,8 @@ export default async function GrowthIntelligencePage({
           فرص بحث أصحاب العيادات، ظهور المنصة في محركات البحث والذكاء الاصطناعي، والمنشآت التي يمكن أن تتحول إلى اشتراكات.
         </p>
       </section>
+
+      <AcquisitionAnalyticsPanel />
 
       {tableUnavailable ? (
         <section className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-100">
@@ -211,62 +189,6 @@ export default async function GrowthIntelligencePage({
         ))}
       </section>
 
-      {prospectFunnel ? (
-        <section className="rounded-[2rem] border border-amber-500/20 bg-slate-900/50 p-5">
-          <h2 className="text-lg font-bold text-white">مسار Prospect إلى العميل</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            مؤشرات مرتبطة بالبيانات المسجلة؛ القيمة غير المعروفة لا تُعرض كصفر.
-          </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              ['إجمالي Prospects', prospectFunnel.total],
-              ['تم التواصل معهم', prospectFunnel.contacted],
-              ['ردود/اجتماعات مؤهلة', prospectFunnel.qualified],
-              ['ربطت بعيادة مسجلة', prospectFunnel.linked_to_clinic],
-              ['تحولت إلى تسجيل', prospectFunnel.converted],
-              ['طلبات Leads', prospectFunnel.leads],
-              ['Leads رُبطت بـProspect', prospectFunnel.lead_requests_with_prospect_match],
-              ['Lifecycle events مسجلة', prospectFunnel.lifecycle_events],
-            ].map(([label, value]) => (
-              <article key={String(label)} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                <p className="text-xs text-slate-400">{label}</p>
-                <p className="mt-2 text-2xl font-black text-white">{value}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {prospectAcquisitionPath ? (
-        <section className="rounded-[2rem] border border-cyan-500/20 bg-slate-900/50 p-5">
-          <h2 className="text-lg font-bold text-white">مسار الاكتساب المرتبط بـProspects</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            الأعداد أدناه مرتبطة بأحداث acquisition event ذات prospect_id. التجارب المجانية لا تُحتسب كاشتراكات مدفوعة.
-          </p>
-          {prospectAcquisitionPath.event_history_coverage === 'missing' ? (
-            <p className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-200">
-              بيانات الربط التاريخية غير متاحة. لا يمكن استنتاج أن التسجيل أو التجربة أو الاشتراك المدفوع لم يحدث.
-            </p>
-          ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              {[
-                ['تسجيلات مرتبطة', prospectAcquisitionPath.registrations],
-                ['تجارب مرتبطة', prospectAcquisitionPath.trials],
-                ['اشتراكات مدفوعة مرتبطة', prospectAcquisitionPath.paid_subscriptions],
-              ].map(([label, value]) => (
-                <article key={String(label)} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                  <p className="text-xs text-slate-400">{label}</p>
-                  <p className="mt-2 text-2xl font-black text-white">{value}</p>
-                </article>
-              ))}
-            </div>
-          )}
-          {prospectAcquisitionPath.event_history_coverage === 'partial' && (
-            <p className="mt-3 text-xs text-amber-300">تغطية الربط جزئية؛ بعض الأحداث التاريخية لا تحتوي prospect_id.</p>
-          )}
-        </section>
-      ) : null}
-
       <section className="rounded-[2rem] border border-violet-500/20 bg-slate-900/50 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -280,47 +202,6 @@ export default async function GrowthIntelligencePage({
 
         {activationRetention ? (
           <>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <article className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                <p className="text-xs text-slate-400">Operational institutions</p>
-                <p className="mt-2 text-2xl font-black text-white">{activationRetention.institutionSegments.operationalInstitutions}</p>
-                <p className="mt-1 text-xs text-slate-500">Matched using the verified clinic database ID</p>
-              </article>
-              <article className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-                <p className="text-xs text-amber-200">Trial institutions</p>
-                <p className="mt-2 text-2xl font-black text-white">{activationRetention.institutionSegments.trialInstitutions}</p>
-                <p className="mt-1 text-xs text-slate-500">Current free-trial subscription state only</p>
-              </article>
-              <article className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-                <p className="text-xs text-emerald-200">Paying customers</p>
-                <p className="mt-2 text-2xl font-black text-white">{activationRetention.institutionSegments.payingCustomers}</p>
-                <p className="mt-1 text-xs text-slate-500">Active paid plan with Stripe subscription or verified payment event</p>
-              </article>
-              <article className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-4">
-                <p className="text-xs text-cyan-200">Trial → paid conversion</p>
-                <p className="mt-2 text-2xl font-black text-white">
-                  {activationRetention.institutionSegments.trialToPaidConversionRate === null
-                    ? 'Not available'
-                    : `${activationRetention.institutionSegments.trialToPaidConversionRate}%`}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {activationRetention.institutionSegments.trialToPaidConversions} of {activationRetention.institutionSegments.trialToPaidCohortSize} known trial cohort institutions
-                </p>
-                {activationRetention.institutionSegments.trialHistoryCoverage !== 'recorded' ? (
-                  <p className="mt-1 text-xs text-amber-200">Historical trial conversion coverage: {activationRetention.institutionSegments.trialHistoryCoverage}</p>
-                ) : null}
-                {activationRetention.institutionSegments.payingCustomersWithoutRecordedTrialHistory > 0 ? (
-                  <p className="mt-1 text-xs text-amber-200">
-                    Trial history not recorded for {activationRetention.institutionSegments.payingCustomersWithoutRecordedTrialHistory} paying customer(s)
-                  </p>
-                ) : null}
-              </article>
-            </div>
-            {(activationRetention.institutionSegments.awaitingPayment > 0 || activationRetention.institutionSegments.paymentUnverified > 0) ? (
-              <p className="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
-                Not counted as paying: {activationRetention.institutionSegments.awaitingPayment} awaiting payment · {activationRetention.institutionSegments.paymentUnverified} active paid-plan subscription(s) without sufficient payment evidence.
-              </p>
-            ) : null}
             <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-400">
               Recorded registration events: <strong className="text-white">{activationRetention.milestoneHistory.registrationsWithEvent}</strong> of {activationRetention.milestoneHistory.totalClinicRecords} current clinic records.
               Historical coverage is missing for {activationRetention.milestoneHistory.clinicsWithoutRegistrationEvent} clinics; their stage status is unknown.
@@ -423,7 +304,9 @@ export default async function GrowthIntelligencePage({
                     <td className="px-3 py-4"><span className="font-bold text-amber-300">{item.purchase_intent_score}%</span></td>
                     <td className="px-3 py-4">
                       {item.source_url ? <a href={item.source_url} target="_blank" rel="noreferrer" className="text-cyan-300 underline">المصدر</a> : <span className="text-slate-500">غير متاح</span>}
-                      <p className="mt-1 text-xs text-slate-500">{item.confidence} · {item.evidence_status}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {confidenceLabels[item.confidence]} · {evidenceStatusLabels[item.evidence_status]}
+                      </p>
                     </td>
                     <td className="px-3 py-4">
                       {item.dentairec_page ? <Link href={item.dentairec_page} className="text-cyan-300 underline">{item.dentairec_page}</Link> : '—'}

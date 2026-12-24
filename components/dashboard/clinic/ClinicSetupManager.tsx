@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useSupabaseConfig } from '@/lib/useSupabaseConfig';
 import { useClinicContext } from '@/lib/useClinicContext';
@@ -45,6 +46,7 @@ const CHECK_ITEMS: { key: keyof SetupStatus['checks']; label: string; href: stri
 ];
 
 export default function ClinicSetupManager() {
+  const t = useTranslations('dashboard');
   // `configLoading` = the Supabase health-check is still in flight; `checkFailed`
   // = the check itself errored (network/server). Neither may be reported to the
   // user as "Supabase is not configured".
@@ -167,7 +169,7 @@ export default function ClinicSetupManager() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || 'Failed to save profile');
       setProfile(body.data);
-      setSuccess('تم حفظ ملف العيادة بنجاح');
+      setSuccess(t('clinicSetupPage.saved'));
       await loadStatus(clinicId);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save profile');
@@ -180,7 +182,7 @@ export default function ClinicSetupManager() {
   // Only claim "not configured" once the health-check actually answered that
   // way: while it is in flight we show the skeleton, and if it failed we fall
   // through to the real load error below.
-  if (!isSupabaseConfigured && !checkFailed) return <EmptyState title="قاعدة البيانات غير مُهيّأة على هذا النشر" description="فعّل قاعدة بيانات العيادة لإعداد عيادتك." />;
+  if (!isSupabaseConfigured && !checkFailed) return <EmptyState title={t('clinicSetupPage.notConfiguredTitle')} description={t('clinicSetupPage.notConfiguredDetails')} />;
   if (error && !profile) return <EmptyState title="Service unavailable" description={error} />;
 
   return (
@@ -259,11 +261,11 @@ export default function ClinicSetupManager() {
             <input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} className="mt-1 w-full rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100" />
           </div>
           <div>
-            <label className="text-xs text-slate-400">العنوان</label>
+            <label className="text-xs text-slate-400">{t('clinicSetupPage.address')}</label>
             <input value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} className="mt-1 w-full rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100" />
           </div>
           <div>
-            <label className="text-xs text-slate-400">البريد الإلكتروني ✉️</label>
+            <label className="text-xs text-slate-400">{t('clinicSetupPage.email')} ✉️</label>
             <input
               type="email"
               value={form.email}
@@ -273,9 +275,9 @@ export default function ClinicSetupManager() {
             />
           </div>
           <div className="md:col-span-2">
-            <p className="mb-2 text-xs font-semibold text-slate-300">📍 موقع العيادة على الخريطة</p>
+            <p className="mb-2 text-xs font-semibold text-slate-300">📍 {t('clinicSetupPage.mapTitle')}</p>
             <p className="mb-3 text-xs text-slate-500">
-              اضغط على الخريطة أو اسحب العلامة لضبط الموقع — يظهر على صفحتك العامة ويساعد المرضى في الوصول.
+              {t('clinicSetupPage.mapHint')}
             </p>
             <LocationPicker value={location} onChange={setLocation} />
             {location.latitude !== '' && location.longitude !== '' && (
@@ -285,13 +287,13 @@ export default function ClinicSetupManager() {
                 rel="noopener noreferrer"
                 className="mt-3 inline-block text-sm font-semibold text-cyan-400"
               >
-                🗺️ معاينة في Google Maps
+                🗺️ {t('clinicSetupPage.previewMaps')}
               </a>
             )}
           </div>
           <div className="md:col-span-2 flex justify-end">
             <button type="submit" disabled={saving} className="rounded-full bg-cyan-500 px-5 py-3 text-base font-bold text-slate-950 shadow-lg shadow-cyan-500/20 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ الملف'}
+              {saving ? t('clinicSetupPage.saving') : t('clinicSetupPage.saveProfile')}
             </button>
           </div>
         </form>

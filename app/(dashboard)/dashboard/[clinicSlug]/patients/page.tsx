@@ -4,6 +4,7 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform } from '
 import { AlertCircle, FileText, TrendingUp, Users, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import DashboardSection from '@/components/dashboard/DashboardSection';
 import EmptyState from '@/components/dashboard/EmptyState';
@@ -31,9 +32,6 @@ import {
 import {
   SEARCH_FETCH_LIMIT,
   SEARCH_RESULT_LIMIT,
-  formatDateLongAr,
-  formatHijriAr,
-  greetingAr,
   isOnIsoDay,
   localIsoDay,
   searchPatients,
@@ -61,6 +59,7 @@ const EMPTY_PATIENT_FORM = {
   name: '',
   email: '',
   phone: '',
+  // Persisted enum values / user data, not display labels.
   source: 'موقع الويب',
   status: 'جديد',
   notes: '',
@@ -106,6 +105,13 @@ const EMPTY_SMART_ALERT_COUNTS: SmartAlertCounts = {
 };
 
 export default function PatientsPage() {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
+  const treatmentStatusLabel = (metadata: unknown) => {
+    const status = patientTreatmentStatusLabel(metadata);
+    if (locale !== 'en') return status;
+    return status === 'نشط' ? t('patientsPage.active') : t('patientsPage.expired');
+  };
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedDateFilter = searchParams.get('filter') === 'new_this_week' ? 'week' : 'today';
@@ -129,7 +135,7 @@ export default function PatientsPage() {
   /** Debounced query — the bar owns the raw draft and calls back after 300ms. */
   const [query, setQuery] = useState('');
   const [treatmentFilter, setTreatmentFilter] = useState<'all' | 'active' | 'closed'>('all');
-  /** «عرض الكل (N)» lifts the visible result cap. */
+  /** Showing all results lifts the visible result cap. */
   const [showAll, setShowAll] = useState(false);
   /** The patient whose panel is open — it survives later searches. */
   const [selected, setSelected] = useState<PatientSearchRecord | null>(null);
@@ -137,7 +143,7 @@ export default function PatientsPage() {
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
   const [summary, setSummary] = useState<DailySummary>(EMPTY_SUMMARY);
   /** Starts TRUE: the first paint (SSR included) shows skeletons, never a fake
-   *  «غير متاح» while the three requests are still in flight. */
+   *  Unavailable state while the three requests are still in flight. */
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [smartAlertCounts, setSmartAlertCounts] = useState<SmartAlertCounts>(EMPTY_SMART_ALERT_COUNTS);
 
@@ -166,7 +172,7 @@ export default function PatientsPage() {
           `/api/clinic/patients/today-stats?clinic_id=${encodeURIComponent(clinicId)}`,
           { headers }
         );
-        if (!response.ok) throw new Error('تعذر تحميل أداء اليوم');
+        if (!response.ok) throw new Error(t('patientsPage.loadDailyStatsError'));
         const payload = await response.json();
         if (cancelled) return;
 
@@ -215,14 +221,14 @@ export default function PatientsPage() {
           qs.set('timezone_offset', String(new Date().getTimezoneOffset()));
         }
         const res = await fetch(`/api/patients?${qs.toString()}`, { headers, signal });
-        if (!res.ok) throw new Error('بيانات المرضى غير متاحة');
+        if (!res.ok) throw new Error(t('patientsPage.serviceUnavailable'));
         const payload = await res.json();
         if (signal.aborted) return;
         setPatients(Array.isArray(payload) ? payload : []);
       } catch (caughtError) {
         if (signal.aborted) return;
         setPatients([]);
-        setError(caughtError instanceof Error ? caughtError.message : 'حدث خطأ غير معروف');
+        setError(caughtError instanceof Error ? caughtError.message : t('patientsPage.serviceUnavailable'));
       } finally {
         if (!signal.aborted) {
           setPatientsLoaded(true);
@@ -238,7 +244,7 @@ export default function PatientsPage() {
    * into this page's state: a one-shot copy of `clinicError` into the page's
    * `error` was never cleared, so one transient config/network failure
    * (including the async health-check's initial `false`, pre-B51-H) stuck to the
-   * page forever — and re-appeared inside the «إضافة مريض» form's action row
+   * page forever — and re-appeared inside the Add Patient form's action row
    * even though `/api/supabase-config` reported `isConfigured: true`.
    */
   useEffect(() => {
@@ -410,7 +416,7 @@ export default function PatientsPage() {
    */
   const persistSessions = useCallback(
     async (next: PatientSession[], failureMessage: string) => {
-      if (!clinicId || !selected) throw new Error('لم يتم تحديد المريض');
+      if (!clinicId || !selected) throw new Error(t('patientsPage.patientNotSelected'));
       const headers = await authHeaders();
       const res = await fetch(
         `/api/patients/${encodeURIComponent(selected.id)}?clinic_id=${encodeURIComponent(clinicId)}`,
@@ -421,8 +427,8 @@ export default function PatientsPage() {
         }
       );
       if (!res.ok) {
-        if (res.status === 401) throw new Error('انتهت الجلسة — أعد تسجيل الدخول ثم أعد المحاولة');
-        if (res.status === 404) throw new Error('لم يُعثر على هذا المريض في هذه العيادة');
+        if (res.status === 401) throw new Error(t('patientsPage.sessionExpired'));
+        if (res.status === 404) throw new Error(t('patientsPage.patientNotFound'));
         throw new Error(failureMessage);
       }
       const merge = (record: PatientSearchRecord): PatientSearchRecord =>
@@ -437,10 +443,10 @@ export default function PatientsPage() {
 
   const addSession = useCallback(
     async (draft: PatientSessionDraft) => {
-      if (!selected) throw new Error('لم يتم تحديد المريض');
+      if (!selected) throw new Error(t('patientsPage.patientNotSelected'));
       await persistSessions(
         appendPatientSession(selected.metadata, draft).sessions,
-        'تعذر حفظ الجلسة — حاول مرة أخرى'
+        t('patientsPage.saveSessionFailed')
       );
     },
     [persistSessions, selected]
@@ -448,10 +454,10 @@ export default function PatientsPage() {
 
   const changeSessionStatus = useCallback(
     async (session: PatientSession, status: PatientSessionStatus) => {
-      if (!selected) throw new Error('لم يتم تحديد المريض');
+      if (!selected) throw new Error(t('patientsPage.patientNotSelected'));
       await persistSessions(
         updatePatientSession(selected.metadata, session.id, { status }).sessions,
-        'تعذر تحديث الجلسة — حاول مرة أخرى'
+        t('patientsPage.updateSessionFailed')
       );
     },
     [persistSessions, selected]
@@ -462,7 +468,7 @@ export default function PatientsPage() {
     if (!formState.name.trim() || !clinicId) return;
     // N15.1 — the age is typed manually now, so validate it instead of a birth date.
     if (!isValidManualAge(formState.age)) {
-      setFormError(`العمر غير صالح (أدخل عدد سنوات بين 0 و ${MAX_PATIENT_AGE}).`);
+      setFormError(t('patientsPage.invalidAge', { max: MAX_PATIENT_AGE }));
       return;
     }
     const ageYears = formState.age.trim() ? parseManualAge(formState.age) : null;
@@ -495,7 +501,7 @@ export default function PatientsPage() {
         throw new Error(body?.error || 'Unable to save patient');
       }
       const savedPatient = (await response.json()) as PatientSearchRecord;
-      toast.success('تم حفظ بيانات المريض بنجاح');
+      toast.success(t('patientsPage.saveSuccess'));
       setPatients((current) => {
         if (editingPatient) return current.map((row) => (row.id === editingPatient.id ? { ...row, ...savedPatient } : row));
         return [savedPatient, ...current.filter((row) => row.id !== savedPatient.id)];
@@ -513,7 +519,7 @@ export default function PatientsPage() {
   }
 
   async function handleDelete(patientId: string) {
-    if (!confirm('هل تريد حذف هذا المريض؟')) return;
+    if (!confirm(t('patientsPage.deleteConfirm'))) return;
     try {
       const headers = await authHeaders();
       const response = await fetch(
@@ -556,15 +562,30 @@ export default function PatientsPage() {
     [visiblePatients, query, showAll]
   );
 
-  const greeting = useMemo(() => greetingAr(), []);
-  const longDate = useMemo(() => formatDateLongAr(), []);
-  const hijriDate = useMemo(() => formatHijriAr(), []);
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours();
+    const key = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+    return {
+      emoji: hour < 12 ? '🌅' : hour < 18 ? '☀️' : '🌙',
+      text: locale === 'en'
+        ? t(`patientsPage.greeting.${key}`)
+        : hour < 12 ? 'صباح الخير' : 'مساء الخير',
+    };
+  }, [locale, t]);
+  const longDate = useMemo(
+    () => new Intl.DateTimeFormat(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date()),
+    [locale]
+  );
+  const hijriDate = useMemo(
+    () => new Intl.DateTimeFormat(locale === 'en' ? 'en-u-ca-islamic' : 'ar-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()),
+    [locale]
+  );
   const quickActions = useMemo(
     () => [
-      { label: '+ مريض', href: '#', icon: '＋', tone: 'cyan' },
-      { label: '+ موعد', href: `/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/appointments?date=today`, icon: '📅', tone: 'sky' },
-      { label: '+ فاتورة', href: `/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/financial-intelligence?status=unpaid`, icon: '💰', tone: 'amber' },
-      { label: '🩻 رفع', href: `/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/medical-files?status=new`, icon: '🩻', tone: 'violet' },
+      { label: t('patientsPage.quickPatient'), href: '#', icon: '＋', tone: 'cyan' },
+      { label: t('patientsPage.quickAppointment'), href: `/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/appointments?date=today`, icon: '📅', tone: 'sky' },
+      { label: t('patientsPage.quickInvoice'), href: `/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/financial-intelligence?status=unpaid`, icon: '💰', tone: 'amber' },
+      { label: t('patientsPage.quickUpload'), href: `/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/medical-files?status=new`, icon: '🩻', tone: 'violet' },
     ],
     [clinicSlug]
   );
@@ -575,30 +596,30 @@ export default function PatientsPage() {
       return [
         {
           icon: '⚠️',
-          label: `${smartAlertCounts.overdueDebts} مديونيات متأخرة`,
+          label: t('patientsPage.overdueDebts', { count: smartAlertCounts.overdueDebts }),
           tone: 'rose',
-          description: 'إجراءات متابعة مطلوبة خلال 24 ساعة',
+          description: t('patientsPage.overdueDebtsDetails'),
           href: `${base}/debts`,
         },
         {
           icon: '🩻',
-          label: `${smartAlertCounts.pendingImaging} بانتظار نتائج أشعة`,
+          label: t('patientsPage.pendingImaging', { count: smartAlertCounts.pendingImaging }),
           tone: 'violet',
-          description: 'نتائج قادمة من المعمل أو الأشعة',
+          description: t('patientsPage.pendingImagingDetails'),
           href: `${base}/imaging?filter=pending`,
         },
         {
           icon: '📅',
-          label: `${smartAlertCounts.newPatients} مرضى جدد هذا الأسبوع`,
+          label: t('patientsPage.newPatientsWeek', { count: smartAlertCounts.newPatients }),
           tone: 'cyan',
-          description: 'تحديثات حديثة في قائمة المرضى',
+          description: t('patientsPage.newPatientsWeekDetails'),
           href: `${base}/patients?filter=new_this_week`,
         },
         {
           icon: '💬',
-          label: `${smartAlertCounts.unreadMessages} رسالة غير مقروءة`,
+          label: t('patientsPage.unreadMessages', { count: smartAlertCounts.unreadMessages }),
           tone: 'amber',
-          description: 'رسالة جديدة من المريض أو من العيادة',
+          description: t('patientsPage.unreadMessagesDetails'),
           href: `${base}/messages`,
         },
       ];
@@ -608,8 +629,8 @@ export default function PatientsPage() {
 
   const handleAlertClick = useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>, href: string, label: string) => {
-      toast.info(`جاري فتح ${label}...`, {
-        title: 'تنبيه ذكي',
+      toast.info(t('patientsPage.openAction', { action: label }), {
+        title: t('patientsPage.smartAlert'),
         duration: 2500,
       });
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -623,7 +644,7 @@ export default function PatientsPage() {
 
   const hasQuery = query.trim().length > 0;
   const hasPatientResults = hasQuery || patientsLoaded;
-  const hint = hasPatientResults ? (outcome.total === 1 ? 'نتيجة واحدة' : `${outcome.total} نتائج`) : null;
+  const hint = hasPatientResults ? (outcome.total === 1 ? t('patientsPage.resultOne') : t('patientsPage.resultMany', { count: outcome.total })) : null;
 
   const handleQueryChange = useCallback((next: string) => {
     setQuery(next);
@@ -640,8 +661,8 @@ export default function PatientsPage() {
 
   return (
     <DashboardSection
-      title="المرضى"
-      subtitle="اعرض المرضى حسب تاريخ الإضافة، وابحث وافتح الملف الطبي الكامل."
+      title={t('patientsPage.title')}
+      subtitle={t('patientsPage.subtitle')}
       action={
         <Magnetic>
           <ShimmerButton
@@ -654,7 +675,7 @@ export default function PatientsPage() {
             style={{ background: 'linear-gradient(120deg,#06b6d4,#0ea5e9,#10b981)' }}
             className="rounded-full px-5 py-3 text-sm font-bold text-slate-950"
           >
-            {isFormOpen ? '✕ إلغاء' : '+ إضافة مريض'}
+            {isFormOpen ? `✕ ${t('patientsPage.cancel')}` : `+ ${t('patientsPage.addPatient')}`}
           </ShimmerButton>
         </Magnetic>
       }
@@ -676,7 +697,7 @@ export default function PatientsPage() {
           </p>
         </div>
         <p className="rounded-full border border-slate-800 px-3 py-1 text-[11px] text-slate-500">
-          🔍 النتائج حسب الفترة والبحث
+          🔍 {t('patientsPage.resultsByDateAndSearch')}
         </p>
       </motion.div>
 
@@ -711,25 +732,25 @@ export default function PatientsPage() {
               <input
                 value={formState.name}
                 onChange={(event) => setFormState((current) => ({ ...current, name: event.target.value }))}
-                placeholder="اسم المريض"
+                placeholder={t('patientsPage.patientName')}
                 className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100"
                 required
               />
               <input
                 value={formState.email}
                 onChange={(event) => setFormState((current) => ({ ...current, email: event.target.value }))}
-                placeholder="البريد الإلكتروني"
+                placeholder={t('patientsPage.email')}
                 className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100"
               />
               <input
                 value={formState.phone}
                 onChange={(event) => setFormState((current) => ({ ...current, phone: event.target.value }))}
-                placeholder="رقم الهاتف"
+                placeholder={t('patientsPage.phone')}
                 className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100"
               />
               <div>
                 <label htmlFor="patient-age" className="mb-1 block text-xs text-slate-400">
-                  العمر (بالسنوات — يُدخل يدويًا)
+                  {t('patientsPage.ageYears')}
                 </label>
                 <input
                   id="patient-age"
@@ -739,7 +760,7 @@ export default function PatientsPage() {
                   max={MAX_PATIENT_AGE}
                   step={1}
                   dir="ltr"
-                  placeholder="مثال: 35"
+                  placeholder={t('patientsPage.ageExample')}
                   value={formState.age}
                   onChange={(event) => setFormState((current) => ({ ...current, age: event.target.value }))}
                   className="w-full rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100"
@@ -750,23 +771,23 @@ export default function PatientsPage() {
                 onChange={(event) => setFormState((current) => ({ ...current, source: event.target.value }))}
                 className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100"
               >
-                <option value="موقع الويب">الموقع الإلكتروني</option>
-                <option value="الهاتف">الهاتف</option>
-                <option value="الحضور">حضور مباشر</option>
+                <option value="موقع الويب">{t('patientsPage.website')}</option>
+                <option value="الهاتف">{t('patientsPage.phoneSource')}</option>
+                <option value="الحضور">{t('patientsPage.walkIn')}</option>
               </select>
               <select
                 value={formState.status}
                 onChange={(event) => setFormState((current) => ({ ...current, status: event.target.value }))}
                 className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100"
               >
-                <option value="جديد">جديد</option>
-                <option value="قيد المتابعة">قيد المتابعة</option>
-                <option value="مؤكد">مؤكد</option>
+                <option value="جديد">{t('patientsPage.new')}</option>
+                <option value="قيد المتابعة">{t('patientsPage.inFollowUp')}</option>
+                <option value="مؤكد">{t('patientsPage.confirmed')}</option>
               </select>
               <textarea
                 value={formState.notes}
                 onChange={(event) => setFormState((current) => ({ ...current, notes: event.target.value }))}
-                placeholder="ملاحظات طبية"
+                placeholder={t('patientsPage.medicalNotes')}
                 className="rounded-3xl border border-slate-800 bg-slate-900 px-4 py-3 text-slate-100 md:col-span-2"
               />
             </div>
@@ -776,7 +797,7 @@ export default function PatientsPage() {
                 disabled={submitting}
                 className="rounded-full bg-cyan-500 px-5 py-3 text-base font-bold text-slate-950 shadow-lg shadow-cyan-500/20 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting ? 'جارٍ الحفظ...' : editingPatient ? 'حفظ التعديلات' : 'إنشاء مريض'}
+                {submitting ? t('patientsPage.saving') : editingPatient ? t('patientsPage.saveChanges') : t('patientsPage.savePatient')}
               </button>
               <button
                 type="button"
@@ -787,7 +808,7 @@ export default function PatientsPage() {
                 }}
                 className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300"
               >
-                إلغاء
+                {t('patientsPage.cancel')}
               </button>
               {formError || clinicError || error ? (
                 <p role="alert" className="rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-300">
@@ -802,7 +823,7 @@ export default function PatientsPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="patient-date-filter" className="text-sm text-slate-400">
-            {hasQuery ? 'تاريخ الإضافة (يُتجاهل أثناء البحث)' : 'تاريخ الإضافة'}
+            {hasQuery ? t('patientsPage.dateAddedSearchNote') : t('patientsPage.dateAdded')}
           </label>
           <select
             id="patient-date-filter"
@@ -811,14 +832,14 @@ export default function PatientsPage() {
             onChange={(event) => handleDateFilterChange(event.target.value as 'today' | 'week' | 'all')}
             className="rounded-full border border-slate-700 bg-slate-900 px-4 py-2 text-sm text-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <option value="today">اليوم</option>
-            <option value="week">آخر 7 أيام</option>
-            <option value="all">الكل</option>
+            <option value="today">{t('patientsPage.today')}</option>
+            <option value="week">{t('patientsPage.last7Days')}</option>
+            <option value="all">{t('patientsPage.all')}</option>
           </select>
         </div>
         {patientsLoaded && !error && !clinicError ? (
           <p className="text-sm text-slate-400" aria-live="polite">
-            {hasQuery ? 'نتائج البحث:' : 'عدد المرضى ضمن الفترة:'}{' '}
+            {hasQuery ? t('patientsPage.searchResults') : t('patientsPage.patientCount')}{' '}
             <span className="font-semibold text-cyan-200">{outcome.total}</span>
           </p>
         ) : null}
@@ -837,7 +858,7 @@ export default function PatientsPage() {
                   : 'border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500'
               }`}
             >
-              {filter === 'all' ? 'الكل' : filter === 'active' ? 'نشط' : 'منتهي'}
+              {filter === 'all' ? t('patientsPage.all') : filter === 'active' ? t('patientsPage.active') : t('patientsPage.expired')}
             </button>
           ))}
         </div>
@@ -860,11 +881,11 @@ export default function PatientsPage() {
                 ))}
               </div>
             ) : clinicError || error ? (
-              <EmptyState title="خدمة المرضى غير متاحة" description={clinicError ?? error} />
+              <EmptyState title={t('patientsPage.serviceUnavailable')} description={clinicError ?? error} />
             ) : outcome.results.length === 0 ? (
               <EmptyState
-                title="لا نتائج مطابقة"
-                description="جرّب الاسم بدون همزات، أو جزءاً من رقم الهاتف أو البريد أو الملاحظة."
+                title={t('patientsPage.noMatchingResults')}
+                description={t('patientsPage.searchHint')}
               />
             ) : (
               <>
@@ -875,12 +896,12 @@ export default function PatientsPage() {
                       index={index}
                       patient={{
                         ...result,
-                        status: patientTreatmentStatusLabel(result.metadata),
+                        status: treatmentStatusLabel(result.metadata),
                       }}
                       query={outcome.query}
                       active={selected?.id === result.id}
                       clinicSlug={clinicSlug}
-                      onSelect={(next) => setSelected({ ...next, status: patientTreatmentStatusLabel(next.metadata) })}
+                      onSelect={(next) => setSelected({ ...next, status: treatmentStatusLabel(next.metadata) })}
                     />
                   ))}
                 </div>
@@ -892,7 +913,7 @@ export default function PatientsPage() {
                       onClick={() => setShowAll(true)}
                       className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-5 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
                     >
-                      عرض الكل ({outcome.total})
+                      {t('patientsPage.showAllResults', { count: outcome.total })}
                     </button>
                   </div>
                 ) : null}
@@ -904,7 +925,7 @@ export default function PatientsPage() {
                       onClick={() => setShowAll(false)}
                       className="rounded-full border border-slate-700 px-5 py-2 text-xs text-slate-300 transition hover:border-slate-500"
                     >
-                      إظهار أول {SEARCH_RESULT_LIMIT}
+                      {t('patientsPage.showFirstResults', { count: SEARCH_RESULT_LIMIT })}
                     </button>
                   </div>
                 ) : null}
@@ -920,7 +941,7 @@ export default function PatientsPage() {
           <div className="mt-6">
             <PatientPanel
               key={selected.id}
-              patient={{ ...selected, status: patientTreatmentStatusLabel(selected.metadata) }}
+              patient={{ ...selected, status: treatmentStatusLabel(selected.metadata) }}
               clinicId={clinicId ?? null}
               clinicSlug={clinicSlug}
               authHeaders={authHeaders}
@@ -952,9 +973,9 @@ export default function PatientsPage() {
       {!isFormOpen ? (
         <div className="mt-7 rounded-[1.5rem] border border-slate-800 bg-slate-950/60 p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <p className="text-sm font-bold text-white">تنبيهات ذكية</p>
+            <p className="text-sm font-bold text-white">{t('patientsPage.smartAlerts')}</p>
             <span className="rounded-full border border-slate-700 bg-slate-900/60 px-2 py-1 text-[10px] font-bold text-slate-300">
-              4 عناصر
+              4 {t('patientsPage.items')}
             </span>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -998,7 +1019,7 @@ export default function PatientsPage() {
 
       <div className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <TodayPerformanceCard
-          label="مرضى جدد اليوم"
+          label={t('patientsPage.newPatientsToday')}
           value={todayStats.newPatients}
           loading={todayStatsLoading}
           icon={Users}
@@ -1006,7 +1027,7 @@ export default function PatientsPage() {
           index={0}
         />
         <TodayPerformanceCard
-          label="إجمالي الفواتير"
+          label={t('patientsPage.totalInvoices')}
           value={todayStats.invoicesTotal}
           loading={todayStatsLoading}
           icon={FileText}
@@ -1015,7 +1036,7 @@ export default function PatientsPage() {
           index={1}
         />
         <TodayPerformanceCard
-          label="المبلغ المسدد اليوم"
+          label={t('patientsPage.paidToday')}
           value={todayStats.paymentsTotal}
           loading={todayStatsLoading}
           icon={Wallet}
@@ -1025,7 +1046,7 @@ export default function PatientsPage() {
           index={2}
         />
         <TodayPerformanceCard
-          label="المبلغ المتبقي اليوم"
+          label={t('patientsPage.remainingToday')}
           value={todayStats.remainingTotal}
           loading={todayStatsLoading}
           icon={AlertCircle}
@@ -1049,7 +1070,7 @@ export default function PatientsPage() {
               <SummaryTile
                 href={`/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/appointments?date=today`}
                 emoji="📅"
-                label="مواعيد اليوم"
+                label={t('patientsPage.todayAppointments')}
                 value={summary.appointmentsToday}
                 loading={summaryLoading}
                 accent="from-cyan-500/20 to-sky-500/10 ring-cyan-500/25"
@@ -1057,7 +1078,7 @@ export default function PatientsPage() {
               <SummaryTile
                 href={`/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/medical-files?status=new`}
                 emoji="🩻"
-                label="ملفات جديدة"
+                label={t('patientsPage.newFiles')}
                 value={summary.newFiles}
                 loading={summaryLoading}
                 accent="from-violet-500/20 to-fuchsia-500/10 ring-violet-500/25"
@@ -1065,7 +1086,7 @@ export default function PatientsPage() {
               <SummaryTile
                 href={`/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/financial-intelligence?status=unpaid`}
                 emoji="💰"
-                label="مستحقات غير مسدَّدة"
+                label={t('patientsPage.unpaidBalance')}
                 value={summary.outstanding}
                 loading={summaryLoading}
                 accent="from-amber-500/20 to-orange-500/10 ring-amber-500/25"
@@ -1093,8 +1114,8 @@ export default function PatientsPage() {
                         setFormState({ ...EMPTY_PATIENT_FORM });
                         setFormError(null);
                         setIsFormOpen(true);
-                        toast.info('جاري فتح نموذج إضافة مريض...', {
-                          title: 'إجراء سريع',
+                        toast.info(t('patientsPage.openAction', { action: t('patientsPage.addPatient') }), {
+                          title: t('patientsPage.quickAction'),
                           duration: 2500,
                         });
                       }}
@@ -1110,8 +1131,8 @@ export default function PatientsPage() {
                     href={action.href}
                     className={classes}
                     onClick={() => {
-                      toast.info(`جاري فتح ${action.label}...`, {
-                        title: 'إجراء سريع',
+                      toast.info(t('patientsPage.openAction', { action: action.label }), {
+                        title: t('patientsPage.quickAction'),
                         duration: 2500,
                       });
                       router.push(action.href);
@@ -1224,6 +1245,7 @@ function SummaryTile({
   accent: string;
   href: string;
 }) {
+  const t = useTranslations('dashboard');
   const content = (
     <>
       <p className="text-xs text-slate-300">
@@ -1232,7 +1254,7 @@ function SummaryTile({
       {loading ? (
         <Skeleton className="mt-3 h-7 w-20" />
       ) : value === null ? (
-        <p className="mt-2 text-sm text-slate-500">غير متاح لصلاحيتك</p>
+        <p className="mt-2 text-sm text-slate-500">{t('patientsPage.unavailableForPermission')}</p>
       ) : (
         <p className="mt-1 text-2xl font-bold text-white">
           <NumberTicker value={value} />
@@ -1251,7 +1273,7 @@ function SummaryTile({
         <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-white/25 transition-transform duration-500 group-active:scale-[12]" />
         <span className="relative z-10 block">{content}</span>
         <span className="mt-3 inline-flex items-center gap-2 text-[11px] font-bold text-white/80">
-          افتح <span aria-hidden>→</span>
+          {t('patientsPage.open')} <span aria-hidden>→</span>
         </span>
       </Link>
     </motion.div>
@@ -1277,6 +1299,7 @@ function TodayPerformanceCard({
   money?: boolean;
   highlight?: boolean;
 }) {
+  const t = useTranslations('dashboard');
   const toneStyles = {
     blue: {
       border: 'border-sky-400/20',
@@ -1349,26 +1372,26 @@ function TodayPerformanceCard({
             lang="ar"
             className="mb-1 font-heading text-[11px] leading-relaxed text-emerald-100 opacity-70 sm:text-xs"
           >
-            ﴿لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ﴾
+            {t('shell.quote')}
           </motion.p>
         ) : null}
         <div className="flex min-h-8 items-center gap-2">
           {loading ? (
             <Skeleton className="h-7 w-24" />
           ) : value === null ? (
-            <span className="text-sm font-medium text-slate-300">غير متاح</span>
+            <span className="text-sm font-medium text-slate-300">{t('patientsPage.unavailable')}</span>
           ) : (
             <>
               <AnimatedStatValue value={value} money={money} className={`text-xl font-extrabold tracking-tight sm:text-2xl ${toneStyles.value}`} />
               {highlight ? (
-                <TrendingUp aria-label="اتجاه صاعد" size={18} className="text-emerald-300 drop-shadow-[0_0_8px_rgba(110,231,183,0.8)]" />
+                <TrendingUp aria-label={t('patientsPage.trendingUp')} size={18} className="text-emerald-300 drop-shadow-[0_0_8px_rgba(110,231,183,0.8)]" />
               ) : null}
             </>
           )}
         </div>
       </div>
       {highlight ? (
-        <p className="relative z-10 mt-1 text-[11px] font-medium text-emerald-100/65">إجمالي ما تم تحصيله اليوم</p>
+        <p className="relative z-10 mt-1 text-[11px] font-medium text-emerald-100/65">{t('patientsPage.totalCollectedToday')}</p>
       ) : null}
     </motion.div>
   );
@@ -1383,9 +1406,12 @@ function AnimatedStatValue({
   money: boolean;
   className: string;
 }) {
+  const locale = useLocale();
   const animatedValue = useMotionValue(0);
   const displayValue = useTransform(animatedValue, (current) =>
-    money ? formatMoney(current, 'ILS') : formatNumber(Math.round(current), 'ar')
+    money
+      ? formatMoney(current, 'ILS', locale === 'en' ? 'en' : 'ar')
+      : formatNumber(Math.round(current), locale === 'en' ? 'en' : 'ar')
   );
 
   useEffect(() => {

@@ -2,11 +2,62 @@ import { listProviders, registerProvider } from '../provider';
 import { OpenAIProvider } from './openai';
 import { OllamaProvider } from './ollama';
 import { AnthropicProvider, isAnthropicConfigured } from './anthropic';
-import { GeminiProvider, createGeminiProvider } from './gemini';
-import { GroqProvider, isGroqConfigured } from './groq';
+import {
+  GeminiDentalProvider,
+  GeminiImagingProvider,
+  GeminiLabProvider,
+  GeminiProvider,
+  createGeminiProvider,
+} from './gemini';
+import {
+  GroqDentalProvider,
+  GroqImagingProvider,
+  GroqLabProvider,
+  GroqProvider,
+  isGroqConfigured,
+} from './groq';
 import { logEvent } from '@/lib/server/logging';
+import { ENABLED_ACTIVITIES } from '@/lib/ai/promptManager';
 
 let registered = false;
+
+export type ActivityProviderRoute = {
+  primaryProviderId: string;
+  allowedProviderIds: readonly string[];
+  keyEnvNames: readonly string[];
+};
+
+const ACTIVITY_PROVIDER_ROUTES: Record<string, ActivityProviderRoute> = {
+  clinic: {
+    primaryProviderId: 'groq-dental',
+    allowedProviderIds: ['groq-dental'],
+    keyEnvNames: ['GROQ_API_KEY_DENTAL'],
+  },
+  imaging_center: {
+    primaryProviderId: 'groq-imaging',
+    allowedProviderIds: ['groq-imaging'],
+    keyEnvNames: ['GROQ_API_KEY_IMAGING'],
+  },
+  dental_lab: {
+    primaryProviderId: 'groq-lab',
+    allowedProviderIds: ['groq-lab'],
+    keyEnvNames: ['GROQ_API_KEY_LAB'],
+  },
+};
+
+export function getActivityProviderRoute(activityType: string | null | undefined): ActivityProviderRoute {
+  const route = activityType ? ACTIVITY_PROVIDER_ROUTES[activityType] : undefined;
+  if (!route) throw new Error(`Unsupported AI activity: ${activityType ?? 'unknown'}`);
+  return route;
+}
+
+export function ensureActivityProviderConfigured(activityType: string | null | undefined): ActivityProviderRoute {
+  const route = getActivityProviderRoute(activityType);
+  if (!route.keyEnvNames.some((keyEnv) => process.env[keyEnv])) {
+    throw new Error(`Missing API key for activity: ${activityType}`);
+  }
+  return route;
+}
 
 /** Registers all supported providers once for every server entry point. */
 export function ensureAIProviders(): void {
@@ -18,15 +69,22 @@ export function ensureAIProviders(): void {
   // Only register Anthropic when its key is real — a placeholder credential
   // ("your-anthropic-key") must never occupy a slot in the failover chain.
   if (isAnthropicConfigured()) registerProvider(AnthropicProvider);
-  // Groq is the PRIMARY provider: fast (~0.7s) free tier that no longer trips
-  // Vercel's gateway timeout the way slow Gemini calls did. Registered only
-  // when its key is real so a missing credential never occupies a slot.
+  // Keep the generic Groq provider for non-activity callers; activity-specific
+  // chat routes are restricted to one Groq provider per activity.
   if (isGroqConfigured()) registerProvider(GroqProvider);
   registerProvider(GeminiProvider);
   // Real fallback: a second Gemini key. A dead/rate-limited primary key now
   // fails over to another Gemini credential (set GEMINI_API_KEY_FALLBACK).
   if (process.env.GEMINI_API_KEY_FALLBACK) {
     registerProvider(createGeminiProvider('gemini-fallback', 'GEMINI_API_KEY_FALLBACK'));
+  }
+  registerProvider(GeminiDentalProvider);
+  registerProvider(GeminiImagingProvider);
+  if (process.env.GROQ_API_KEY_DENTAL) registerProvider(GroqDentalProvider);
+  if (process.env.GROQ_API_KEY_IMAGING) registerProvider(GroqImagingProvider);
+  if ((ENABLED_ACTIVITIES as readonly string[]).includes('dental_lab')) {
+    registerProvider(GeminiLabProvider);
+    if (process.env.GROQ_API_KEY_LAB) registerProvider(GroqLabProvider);
   }
 
   const configuredId = process.env.AI_PROVIDER?.trim() || 'openai';
@@ -35,6 +93,12 @@ export function ensureAIProviders(): void {
     openai: 'OPENAI_API_KEY',
     groq: 'GROQ_API_KEY',
     gemini: 'GEMINI_API_KEY',
+    'gemini-dental': 'GEMINI_API_KEY_DENTAL',
+    'gemini-imaging': 'GEMINI_API_KEY_IMAGING',
+    'gemini-lab': 'GEMINI_API_KEY_LAB',
+    'groq-dental': 'GROQ_API_KEY_DENTAL',
+    'groq-imaging': 'GROQ_API_KEY_IMAGING',
+    'groq-lab': 'GROQ_API_KEY_LAB',
     anthropic: 'ANTHROPIC_API_KEY',
     ollama: 'OLLAMA_MODEL',
   };

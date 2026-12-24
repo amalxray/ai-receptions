@@ -2,11 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import { GoogleAnalytics } from '@next/third-parties/google';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
-import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getMessages } from 'next-intl/server';
-import MarketingAnalytics from '@/components/analytics/MarketingAnalytics';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
+import PublicClinicLocaleProvider from '@/components/public/PublicClinicLocaleProvider';
 import './globals.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
@@ -74,8 +72,14 @@ function OrganizationJsonLd() {
     url: base,
     logo: `${base}/icons/icon-512.png`,
     description:
-      'منصة استقبال رقمي لعيادات الأسنان، تتيح مساعد محادثة يجيب عن استفسارات المرضى وفق معلومات العيادة ويوجه طلبات المواعيد بحسب إعداداتها.',
-    areaServed: { '@type': 'AdministrativeArea', name: 'فلسطين' },
+      'منصة موظفة استقبال ذكية للعيادات ومراكز التصوير الطبي في فلسطين والسعودية والإمارات والأردن والكويت — حجز مواعيد تلقائي وإدارة مرضى 24/7.',
+    areaServed: [
+      { '@type': 'AdministrativeArea', name: 'فلسطين' },
+      { '@type': 'AdministrativeArea', name: 'الأردن' },
+      { '@type': 'AdministrativeArea', name: 'السعودية' },
+      { '@type': 'AdministrativeArea', name: 'الإمارات' },
+      { '@type': 'AdministrativeArea', name: 'الكويت' },
+    ],
     knowsLanguage: ['ar', 'en'],
   };
   return (
@@ -87,23 +91,16 @@ function OrganizationJsonLd() {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const locale = await getLocale();
-  const messages = await getMessages();
-
   return (
-    <html lang={locale} dir={locale === 'en' ? 'ltr' : 'rtl'} className={tajawal.variable}>
+    <html lang="ar" dir="rtl" className={tajawal.variable}>
       <head>
         <link id="dynamic-favicon" rel="icon" href="/icons/icon-32.png" />
       </head>
       <body>
         <OrganizationJsonLd />
-        {process.env.NEXT_PUBLIC_GA_ID ? (
-          <GoogleAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID} />
-        ) : null}
-        <MarketingAnalytics />
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <PublicClinicLocaleProvider>
           {children}
-        </NextIntlClientProvider>
+        </PublicClinicLocaleProvider>
         {/* PWA - stash `beforeinstallprompt` the moment Chrome fires it. The event
             is never replayed, and the install button lives in a client component
             that attaches its own listener after hydration, so a prompt that

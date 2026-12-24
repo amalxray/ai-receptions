@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -20,7 +21,7 @@ import { tenantDashboardUrl } from '@/lib/services/dashboardPaths';
  * Payroll integration (20261018): `kpis.expenses` now CONTAINS the net of every
  * PAID payroll period (`meta.payrollTotal` discloses the share, per month in
  * `pnlTrends[].payroll`). Nothing is executed from this UI — the only mutation
- * is the existing "+ مصروف" dialog (an explicit human action).
+ * is the existing expense dialog (an explicit human action).
  *
  * Granularity (documented, not hidden): the P&L is month-granular because
  * `financial_period_summary` is; the day chips therefore drive the DAILY cash
@@ -94,20 +95,20 @@ type Report = {
 
 /** Month windows the API can actually serve (`financial_period_summary` is monthly). */
 const MONTH_PRESETS = [
-  { key: 'm1', label: 'هذا الشهر', months: 1 },
-  { key: 'm2', label: 'آخر شهرين', months: 2 },
-  { key: 'm3', label: '٣ أشهر', months: 3 },
-  { key: 'm6', label: '٦ أشهر', months: 6 },
-  { key: 'm12', label: 'سنة', months: 12 },
-  { key: 'custom', label: 'مخصص', months: null },
+  { key: 'm1', label: 'periodThisMonth', months: 1 },
+  { key: 'm2', label: 'periodTwoMonths', months: 2 },
+  { key: 'm3', label: 'periodThreeMonths', months: 3 },
+  { key: 'm6', label: 'periodSixMonths', months: 6 },
+  { key: 'm12', label: 'periodYear', months: 12 },
+  { key: 'custom', label: 'periodCustom', months: null },
 ] as const;
 
 /** Day windows — applied to the daily cash register only (real daily rows). */
 const DAY_PRESETS = [
-  { key: 'd1', label: 'اليوم', days: 1 },
-  { key: 'd7', label: '٧ أيام', days: 7 },
-  { key: 'd30', label: '٣٠ يومًا', days: 30 },
-  { key: 'd90', label: '٩٠ يومًا', days: 90 },
+  { key: 'd1', label: 'daysToday', days: 1 },
+  { key: 'd7', label: 'days7', days: 7 },
+  { key: 'd30', label: 'days30', days: 30 },
+  { key: 'd90', label: 'days90', days: 90 },
 ] as const;
 
 const TONES = {
@@ -199,9 +200,10 @@ const severityTone: Record<string, string> = {
   medium: 'border-amber-500/50 bg-amber-500/10 text-amber-200',
   low: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200',
 };
-const severityLabel: Record<string, string> = { high: 'عالية', medium: 'متوسطة', low: 'منخفضة' };
+const severityKey: Record<string, 'high' | 'medium' | 'low'> = { high: 'high', medium: 'medium', low: 'low' };
 
 export default function FinancialIntelligencePage() {
+  const t = useTranslations('dashboard');
   const { clinicId, clinicSlug, authHeaders } = useClinicContext();
   const router = useRouter();
   const [data, setData] = useState<Report | null>(null);
@@ -213,7 +215,7 @@ export default function FinancialIntelligencePage() {
   const [customTo, setCustomTo] = useState<string>(() => monthISO(new Date()).slice(0, 7));
   const [cashDays, setCashDays] = useState<number>(7);
   const [activeSegment, setActiveSegment] = useState<string | null>(null);
-  // G — "+ مصروف": إعادة تحميل المؤشرات بعد تسجيل مصروف جديد، وفتح النافذة.
+  // G — Open the expense dialog and reload indicators after an expense is saved.
   const [reloadKey, setReloadKey] = useState(0);
   const [expenseOpen, setExpenseOpen] = useState(false);
 
@@ -243,8 +245,7 @@ export default function FinancialIntelligencePage() {
           const url = `/api/clinic/financial-intelligence?clinic_id=${encodeURIComponent(clinicId as string)}&from_month=${window.fromMonth}&to_month=${window.toMonth}`;
           const response = await fetch(url, { headers });
           if (!response.ok) {
-            if (response.status === 403) throw new Error('لا تملك صلاحية الوصول للمؤشرات المالية');
-            throw new Error('خدمة الذكاء المالي غير متاحة');
+            throw new Error(t('financialIntelligence.unavailable'));
           }
           const payload = await response.json();
           return (payload?.data as Report) ?? null;
@@ -264,7 +265,7 @@ export default function FinancialIntelligencePage() {
         if (isMounted) {
           setData(null);
           setPrevious(null);
-          setError(caughtError instanceof Error ? caughtError.message : 'حدث خطأ غير معروف');
+          setError(caughtError instanceof Error ? caughtError.message : t('appointmentsPage.unknownError'));
         }
       } finally {
         if (isMounted) setLoading(false);
@@ -301,16 +302,16 @@ export default function FinancialIntelligencePage() {
   const ratioPills = useMemo(() => {
     if (!kpis) return [];
     return [
-      { label: 'المحصَّل', value: fmtMoney(kpis.collected) },
-      { label: 'المستحق', value: fmtMoney(kpis.outstanding) },
-      { label: 'الاستردادات', value: fmtMoney(kpis.refunds) },
-      { label: 'ديون معدومة', value: fmtMoney(kpis.badDebt) },
-      { label: 'صافي النقد', value: fmtMoney(kpis.netCash) },
-      { label: 'نسبة التحصيل', value: fmtPct(kpis.collectionRate) },
-      { label: 'هامش الربح', value: fmtPct(kpis.netMargin) },
-      { label: 'نسبة المصروفات', value: fmtPct(kpis.expenseRatio) },
-      { label: 'نسبة الاستردادات', value: fmtPct(kpis.refundRatio) },
-      { label: 'متأخرات 90+', value: fmtPct(kpis.overdue90Share) },
+      { label: 'collected', value: fmtMoney(kpis.collected) },
+      { label: 'outstanding', value: fmtMoney(kpis.outstanding) },
+      { label: 'refunds', value: fmtMoney(kpis.refunds) },
+      { label: 'badDebt', value: fmtMoney(kpis.badDebt) },
+      { label: 'netCash', value: fmtMoney(kpis.netCash) },
+      { label: 'collectionRate', value: fmtPct(kpis.collectionRate) },
+      { label: 'netMargin', value: fmtPct(kpis.netMargin) },
+      { label: 'expenseRatio', value: fmtPct(kpis.expenseRatio) },
+      { label: 'refundRatio', value: fmtPct(kpis.refundRatio) },
+      { label: 'overdue90', value: fmtPct(kpis.overdue90Share) },
     ];
   }, [kpis]);
 
@@ -320,7 +321,7 @@ export default function FinancialIntelligencePage() {
     return rows.slice(-cashDays);
   }, [data, cashDays]);
 
-  const periodLabel = months === 1 ? 'شهر واحد' : `${months} أشهر`;
+  const periodLabel = months === 1 ? t('financialIntelligence.oneMonth') : t('financialIntelligence.manyMonths', { count: months });
   const openPayroll = () => {
     if (clinicSlug) router.push(tenantDashboardUrl(clinicSlug, 'payroll'));
   };
@@ -344,8 +345,8 @@ export default function FinancialIntelligencePage() {
   return (
     <div className="space-y-6">
       <DashboardSection
-        title="الذكاء المالي"
-        subtitle="مؤشرات واتجاهات وتحذيرات مالية مشتقة من سجلات العيادة (قراءة فقط — لا إجراءات تلقائية)."
+        title={t('financialIntelligence.title')}
+        subtitle={t('financialIntelligence.subtitle')}
         action={
           <div className="flex flex-wrap items-center gap-2">
             {clinicId ? (
@@ -354,7 +355,7 @@ export default function FinancialIntelligencePage() {
                 onClick={() => setExpenseOpen(true)}
                 className="rounded-full bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400"
               >
-                + مصروف
+                {t('financialIntelligence.addExpense')}
               </button>
             ) : null}
             {MONTH_PRESETS.map((option) => (
@@ -369,7 +370,7 @@ export default function FinancialIntelligencePage() {
                     : 'border-slate-700 text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {option.label}
+                {t(`financialIntelligence.${option.label}`)}
               </button>
             ))}
             <button
@@ -377,7 +378,7 @@ export default function FinancialIntelligencePage() {
               onClick={() => setReloadKey((key) => key + 1)}
               className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-400 transition hover:text-slate-200"
             >
-              ⟳ تحديث
+              ⟳ {t('financialIntelligence.refresh')}
             </button>
           </div>
         }
@@ -389,7 +390,7 @@ export default function FinancialIntelligencePage() {
             className="mb-5 flex flex-wrap items-center gap-3 text-xs text-slate-400"
           >
             <label className="flex items-center gap-2">
-              من
+              {t('financialIntelligence.from')}
               <input
                 type="month"
                 value={customFrom}
@@ -398,7 +399,7 @@ export default function FinancialIntelligencePage() {
               />
             </label>
             <label className="flex items-center gap-2">
-              إلى
+              {t('financialIntelligence.to')}
               <input
                 type="month"
                 value={customTo}
@@ -407,12 +408,12 @@ export default function FinancialIntelligencePage() {
               />
             </label>
             <span>
-              الفترة المختارة: {periodLabel} ({shortMonth(range.fromMonth)} → {shortMonth(range.toMonth)})
+              {t('financialIntelligence.selectedPeriod', { period: periodLabel, from: shortMonth(range.fromMonth), to: shortMonth(range.toMonth) })}
             </span>
           </motion.div>
         )}
         {!clinicId ? (
-          <EmptyState title="لا توجد عيادة محددة" description="اختر عيادة من القائمة لعرض مؤشراتها المالية." />
+          <EmptyState title={t('financialIntelligence.noClinicTitle')} description={t('financialIntelligence.noClinicDetails')} />
         ) : loading ? (
           <div className="space-y-4">
             <Skeleton className="h-32" />
@@ -427,40 +428,40 @@ export default function FinancialIntelligencePage() {
             </div>
           </div>
         ) : error ? (
-          <EmptyState title="خدمة الذكاء المالي غير متاحة" description={error} />
+          <EmptyState title={t('financialIntelligence.unavailable')} description={error} />
         ) : data && kpis && isEmptyFinancial ? (
           <EmptyState
-            title="لا توجد بيانات مالية بعد"
-            description="ستظهر المؤشرات والاتجاهات هنا عند تسجيل أول فاتورة أو دفعة أو مصروف في عيادتك."
+            title={t('financialIntelligence.noDataTitle')}
+            description={t('financialIntelligence.noDataDetails')}
           />
         ) : data && kpis ? (
           <div className="space-y-6">
             <PnlHero net={netProfit} delta={deltas.net} months={months} spark={data.pnlTrends.map((t) => t.net)} />
 
-            {/* الإيرادات → الرواتب → المصروفات التشغيلية → صافي الربح */}
+            {/* Revenue → payroll → operating expenses → net profit */}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
               <FlowCard
                 index={0}
-                label="الإيرادات"
+                label={t('financialIntelligence.revenue')}
                 value={kpis.revenue}
-                hint={`مقابل ${periodLabel} سابقة`}
+                hint={t('financialIntelligence.comparedPreviousPeriod', { period: periodLabel })}
                 delta={deltas.revenue}
                 tone={TONES.revenue}
                 href={clinicSlug ? tenantDashboardUrl(clinicSlug, 'revenues') : undefined}
               />
               <FlowCard
                 index={1}
-                label="المدفوعات المحصلة (التصوير)"
+                label={t('financialIntelligence.collectedImaging')}
                 value={data.imagingCollected}
-                hint="صافي المدفوعات خلال الفترة"
+                hint={t('financialIntelligence.netPaymentsInPeriod')}
                 delta={deltas.imagingCollected}
                 tone="#a78bfa"
               />
               <FlowCard
                 index={2}
-                label="رواتب مدفوعة"
+                label={t('financialIntelligence.paidPayroll')}
                 value={payrollTotal}
-                hint="فترات معتمدة كمدفوعة فقط"
+                hint={t('financialIntelligence.paidPeriodsOnly')}
                 delta={deltas.payroll}
                 tone={TONES.payroll}
                 invert
@@ -468,9 +469,9 @@ export default function FinancialIntelligencePage() {
               />
               <FlowCard
                 index={3}
-                label="مصروفات تشغيلية"
+                label={t('financialIntelligence.operatingExpenses')}
                 value={operatingExpenses}
-                hint="المصروفات − الرواتب"
+                hint={t('financialIntelligence.expensesMinusPayroll')}
                 delta={deltas.operating}
                 tone={TONES.expenses}
                 invert
@@ -478,9 +479,9 @@ export default function FinancialIntelligencePage() {
               />
               <FlowCard
                 index={4}
-                label="صافي الربح"
+                label={t('financialIntelligence.netProfit')}
                 value={netProfit}
-                hint="الإيرادات − كل المصروفات"
+                hint={t('financialIntelligence.revenueMinusExpenses')}
                 delta={deltas.net}
                 tone={netProfit >= 0 ? TONES.net : TONES.loss}
               />
@@ -497,8 +498,8 @@ export default function FinancialIntelligencePage() {
             <div className="grid gap-4 lg:grid-cols-2">
               <motion.div {...FADE_UP} transition={{ duration: 0.35, delay: 0.2 }} className="h-full">
                 <Panel
-                  title="الاتجاه الشهري"
-                  hint={`الإيرادات مقابل الرواتب المدفوعة وصافي الربح — ${periodLabel} (تجميع شهري).`}
+                  title={t('financialIntelligence.monthlyTrend')}
+                  hint={t('financialIntelligence.monthlyTrendHint', { period: periodLabel })}
                   className="h-full"
                 >
                   <BarChart
@@ -507,38 +508,38 @@ export default function FinancialIntelligencePage() {
                       values: [t.revenue, t.payroll, t.net],
                     }))}
                     series={[
-                      { label: 'الإيرادات', color: TONES.revenue },
-                      { label: 'رواتب مدفوعة', color: TONES.payroll },
-                      { label: 'صافي الربح', color: TONES.net },
+                      { label: t('financialIntelligence.revenue'), color: TONES.revenue },
+                      { label: t('financialIntelligence.paidPayroll'), color: TONES.payroll },
+                      { label: t('financialIntelligence.netProfit'), color: TONES.net },
                     ]}
                     height={220}
                     formatValue={fmtMoney}
-                    emptyLabel="لا توجد صفوف P&L في هذه الفترة."
+                    emptyLabel={t('financialIntelligence.pnlEmpty')}
                   />
                 </Panel>
               </motion.div>
               <motion.div {...FADE_UP} transition={{ duration: 0.35, delay: 0.25 }} className="h-full">
                 <Panel
-                  title="توزيع المصروفات"
-                  hint="اضغط أي شريحة للانتقال إلى مصدرها (الرواتب أو سجل المصروفات)."
+                  title={t('financialIntelligence.expenseDistribution')}
+                  hint={t('financialIntelligence.expenseDistributionHint')}
                   className="h-full"
                 >
                   <DonutChart
                     segments={[
-                      { label: 'رواتب مدفوعة', value: payrollTotal, color: TONES.payroll },
-                      { label: 'مصروفات تشغيلية', value: operatingExpenses, color: TONES.expenses },
+                      { label: t('financialIntelligence.paidPayroll'), value: payrollTotal, color: TONES.payroll },
+                      { label: t('financialIntelligence.operatingExpenses'), value: operatingExpenses, color: TONES.expenses },
                     ]}
-                    centerLabel="إجمالي المصروفات"
+                    centerLabel={t('financialIntelligence.totalExpenses')}
                     centerValue={fmtMoney(kpis.expenses)}
                     activeLabel={activeSegment}
                     onSelect={(segment) => {
                       setActiveSegment(segment.label);
-                      if (segment.label === 'رواتب مدفوعة') openPayroll();
+                      if (segment.label === t('financialIntelligence.paidPayroll')) openPayroll();
                       else setExpenseOpen(true);
                     }}
                   />
                   <p className="mt-3 text-[11px] text-slate-500">
-                    المجموع = مصروفات فترة P&amp;L ({fmtMoney(kpis.expenses)}) — الرواتب داخلها وليست بندًا إضافيًا.
+                    {t('financialIntelligence.expenseTotalExplanation', { amount: fmtMoney(kpis.expenses) })}
                   </p>
                 </Panel>
               </motion.div>
@@ -546,28 +547,29 @@ export default function FinancialIntelligencePage() {
 
             <DailyCashCard rows={cashRows} days={cashDays} onDaysChange={setCashDays} />
 
-            {/* الإفصاح الصريح: المصروفات تشمل الرواتب المدفوعة */}
+            {/* Explicit disclosure: expenses include paid payroll. */}
             <motion.p
               {...FADE_UP}
               transition={{ duration: 0.3, delay: 0.3 }}
               className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 text-[12px] leading-6 text-slate-300"
             >
-              المصروفات تشمل رواتب مدفوعة بقيمة{' '}
-              <span className="font-semibold text-amber-200">{fmtMoney(payrollTotal)}</span> داخل {periodLabel}
-              {payrollTotal > 0
-                ? ' (فترات معتمدة كمدفوعة فقط)'
-                : ' — لا توجد فترة رواتب مدفوعة في هذه الفترة'}{' '}
-              · المصدر: {data.meta.source} · تم التوليد: {new Date(data.meta.generatedAt).toLocaleString('en-GB')}
+              {t('financialIntelligence.payrollDisclosure', {
+                amount: fmtMoney(payrollTotal),
+                period: periodLabel,
+                qualifier: payrollTotal > 0 ? t('financialIntelligence.paidPeriodsQualifier') : t('financialIntelligence.noPaidPayrollQualifier'),
+                source: data.meta.source,
+                date: new Date(data.meta.generatedAt).toLocaleString('en-GB'),
+              })}
             </motion.p>
 
-            {/* الشريط الثانوي — كل أرقام التصميم السابق ما زالت ظاهرة */}
+            {/* Secondary strip: retain the prior layout's financial metrics. */}
             <div className="flex flex-wrap gap-2">
               {ratioPills.map((pill) => (
                 <span
                   key={pill.label}
                   className="rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-[11px] text-slate-400"
                 >
-                  {pill.label}: <span className="font-semibold text-slate-200">{pill.value}</span>
+                  {t(`financialIntelligence.${pill.label}`)}: <span className="font-semibold text-slate-200">{pill.value}</span>
                 </span>
               ))}
             </div>
@@ -577,7 +579,7 @@ export default function FinancialIntelligencePage() {
         ) : null}
       </DashboardSection>
 
-      {/* G — نافذة المصروفات: مركّبة هنا لأن هذا المكوّن صاحب الحالة (clinicId/expenseOpen/reloadKey). */}
+      {/* G — Keep the expense dialog here because this component owns its state. */}
       <ExpenseDialog
         clinicId={clinicId as string}
         authHeaders={authHeaders}
@@ -590,40 +592,60 @@ export default function FinancialIntelligencePage() {
 }
 
 function PP5InsightBlocks({ data }: { data: Report }) {
+  const t = useTranslations('dashboard');
+  const severity = (value: string) => t(`financialIntelligence.${severityKey[value] ?? 'low'}`);
+  const recommendationMessage: Record<string, string> = {
+    REVIEW_OVERDUE: t('financialIntelligence.recommendOverdue'),
+    REVIEW_REVENUE_DROP: t('financialIntelligence.recommendRevenueDrop'),
+    FOLLOW_COLLECTION_DROP: t('financialIntelligence.recommendCollection'),
+    REVIEW_EXPENSES: t('financialIntelligence.recommendExpenses'),
+    REVIEW_CASH_FLOW: t('financialIntelligence.recommendCashFlow'),
+    REVIEW_UNUSUAL_REFUNDS: t('financialIntelligence.recommendRefunds'),
+    NOTE_REVENUE_SPIKE: t('financialIntelligence.recommendRevenueSpike'),
+  };
+  const anomalyLabel: Record<string, string> = {
+    revenue_drop: t('financialIntelligence.anomalyRevenueDrop'),
+    revenue_spike: t('financialIntelligence.anomalyRevenueSpike'),
+    unusual_refunds: t('financialIntelligence.anomalyRefunds'),
+    expense_spike: t('financialIntelligence.anomalyExpenseSpike'),
+    collection_deterioration: t('financialIntelligence.anomalyCollectionDrop'),
+    negative_cash_net: t('financialIntelligence.anomalyNegativeCash'),
+    overdue90_concentration: t('financialIntelligence.anomalyOverdue'),
+  };
   return (
     <motion.div {...FADE_UP} transition={{ duration: 0.35, delay: 0.32 }} className="space-y-4">
       {/* Recommendations (informational) */}
       {data.recommendations.length > 0 && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <h3 className="mb-3 text-sm font-semibold text-white">توصيات مقترحة</h3>
+          <h3 className="mb-3 text-sm font-semibold text-white">{t('financialIntelligence.recommendations')}</h3>
           <ul className="space-y-2">
             {data.recommendations.map((r) => (
               <li key={r.code} className="flex items-start gap-2 text-sm text-slate-200">
                 <span className={`mt-0.5 rounded-full border px-2 py-0.5 text-[10px] ${severityTone[r.severity]}`}>
-                  {severityLabel[r.severity]}
+                  {severity(r.severity)}
                 </span>
-                <span>{r.message}</span>
+                <span>{recommendationMessage[r.code] ?? ''}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[11px] text-slate-500">التوصيات إرشادية فقط — لا تُنفَّذ أي إجراء تلقائي.</p>
+          <p className="mt-3 text-[11px] text-slate-500">{t('financialIntelligence.recommendationsHint')}</p>
         </div>
       )}
 
       {/* Anomalies */}
       {data.anomalies.length > 0 && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <h3 className="mb-3 text-sm font-semibold text-white">تحذيرات (قواعد موثقة)</h3>
+          <h3 className="mb-3 text-sm font-semibold text-white">{t('financialIntelligence.warnings')}</h3>
           <ul className="space-y-2">
             {data.anomalies.map((a, idx) => (
               <li key={`${a.kind}-${a.month ?? 'all'}-${idx}`} className="flex items-start gap-2 text-sm text-slate-200">
                 <span className={`mt-0.5 rounded-full border px-2 py-0.5 text-[10px] ${severityTone[a.severity]}`}>
-                  {severityLabel[a.severity]}
+                  {severity(a.severity)}
                 </span>
                 <span>
-                  <span className="font-medium text-slate-100">{a.label}</span>
+                  <span className="font-medium text-slate-100">{anomalyLabel[a.kind] ?? a.kind}</span>
                   {a.month ? ` (${a.month})` : ''}
-                  <span className="text-slate-400"> — {a.detail}</span>
+                  <span className="text-slate-400"> — {t('financialIntelligence.anomalyDetails', { month: a.month ?? '' })}</span>
                 </span>
               </li>
             ))}
@@ -636,11 +658,12 @@ function PP5InsightBlocks({ data }: { data: Report }) {
 }
 
 function PP5Receivables({ data }: { data: Report }) {
+  const t = useTranslations('dashboard');
   const totalOutstanding = data.receivables.buckets.reduce((total, bucket) => total + bucket.balance, 0);
 
   return (
     <motion.div {...FADE_UP} transition={{ duration: 0.35, delay: 0.35 }}>
-      <Panel title="توزيع المستحقات" hint="من aging summary — حِزم التقادم وطرق الدفع المحصَّلة.">
+      <Panel title={t('financialIntelligence.receivables')} hint={t('financialIntelligence.receivablesHint')}>
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-2">
             {totalOutstanding <= 0 ? (
@@ -649,13 +672,13 @@ function PP5Receivables({ data }: { data: Report }) {
                 className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-emerald-200"
               >
                 <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
-                <span>لا توجد مستحقات مفتوحة حالياً. جميع الفواتير مدفوعة أو ملغاة.</span>
+                <span>{t('financialIntelligence.noReceivables')}</span>
               </div>
             ) : (
               data.receivables.buckets.map((b) => (
                 <div key={b.bucket} className="flex items-center justify-between text-sm">
                   <span className="text-slate-300">
-                    {b.bucket === 'current' ? 'حالي' : b.bucket} ({b.invoices} فاتورة)
+                    {b.bucket === 'current' ? t('financialIntelligence.currentBucket') : b.bucket} ({t('financialIntelligence.invoiceCount', { count: b.invoices })})
                   </span>
                   <span className="text-slate-200">
                     {fmtMoney(b.balance)} · {fmtPct(b.shareOfOutstanding)}
@@ -666,14 +689,14 @@ function PP5Receivables({ data }: { data: Report }) {
           </div>
 
           <div>
-            <h4 className="mb-3 text-xs font-semibold text-slate-400">توزيع طرق الدفع</h4>
+            <h4 className="mb-3 text-xs font-semibold text-slate-400">{t('financialIntelligence.paymentMethods')}</h4>
             {data.receivables.paymentMethods.length === 0 ? (
-              <p className="text-sm text-slate-500">لا توجد دفعات في هذه الفترة.</p>
+              <p className="text-sm text-slate-500">{t('financialIntelligence.noPayments')}</p>
             ) : (
               <div className="space-y-1">
                 {data.receivables.paymentMethods.map((m) => (
                   <div key={m.method} className="flex items-center justify-between text-sm">
-                    <span className="text-slate-300">{m.method}</span>
+                    <span className="text-slate-300">{t(`financialIntelligence.payment${m.method === 'cash' ? 'Cash' : m.method === 'card' ? 'Card' : m.method === 'bank_transfer' ? 'Bank' : m.method === 'insurance' ? 'Insurance' : 'Other'}`)}</span>
                     <span className="text-slate-200">
                       {fmtMoney(m.inflows)} · {fmtPct(m.shareOfCollected)}
                     </span>
@@ -689,9 +712,10 @@ function PP5Receivables({ data }: { data: Report }) {
 }
 
 function DeltaChip({ delta, invert = false }: { delta: Delta; invert?: boolean }) {
+  const t = useTranslations('dashboard');
   if (delta.pct == null) {
     return (
-      <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[11px] text-slate-500">— لا مقارنة</span>
+      <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[11px] text-slate-500">— {t('financialIntelligence.noComparison')}</span>
     );
   }
   const up = delta.direction === 'up';
@@ -709,7 +733,7 @@ function DeltaChip({ delta, invert = false }: { delta: Delta; invert?: boolean }
   );
 }
 
-/** One link in the الإيرادات → الرواتب → المصروفات → الصافي chain (drill-down aware). */
+/** One link in the revenue → payroll → expenses → net-profit chain. */
 function FlowCard({
   index,
   label,
@@ -731,6 +755,7 @@ function FlowCard({
   href?: string;
   onClick?: () => void;
 }) {
+  const t = useTranslations('dashboard');
   const body = (
     <motion.div
       {...FADE_UP}
@@ -751,7 +776,7 @@ function FlowCard({
       </div>
       {(href || onClick) && (
         <span className="mt-2 text-[11px] text-cyan-400 opacity-0 transition group-hover:opacity-100">
-          عرض التفاصيل ←
+          {t('financialIntelligence.details')} ←
         </span>
       )}
     </motion.div>
@@ -776,6 +801,8 @@ function FlowCard({
 
 /** Net-profit hero: count-up value + direction chip + zero-aware monthly sparkline. */
 function PnlHero({ net, delta, months, spark }: { net: number; delta: Delta; months: number; spark: number[] }) {
+  const t = useTranslations('dashboard');
+  const period = months === 1 ? t('financialIntelligence.periodPreviousSingle') : t('financialIntelligence.periodPreviousMany', { count: months });
   const loss = net < 0;
   return (
     <motion.div
@@ -785,25 +812,25 @@ function PnlHero({ net, delta, months, spark }: { net: number; delta: Delta; mon
     >
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div className="space-y-2">
-          <p className="text-sm text-slate-400">صافي الربح (بعد الرواتب المدفوعة)</p>
+          <p className="text-sm text-slate-400">{t('financialIntelligence.profitAfterPayroll')}</p>
           <p className={`text-4xl font-bold ${loss ? 'text-rose-300' : 'text-emerald-300'}`}>
             <CountUp value={net} />
           </p>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
             <DeltaChip delta={delta} />
-            <span>مقارنة بـ{months === 1 ? 'شهر واحد' : `${months} أشهر`} سابقة</span>
+            <span>{t('financialIntelligence.comparedWithMonths', { period })}</span>
           </div>
         </div>
         <div className="w-full max-w-sm">
           <Sparkline values={spark.length > 1 ? spark : [0, net]} baseline="zero" stroke={loss ? 'loss' : 'profit'} />
-          <p className="mt-2 text-[11px] text-slate-500">صافي الربح شهريًا خلال الفترة المختارة.</p>
+          <p className="mt-2 text-[11px] text-slate-500">{t('financialIntelligence.monthlyProfit')}</p>
         </div>
       </div>
       <a
         href="#pnl-details"
         className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 transition hover:text-cyan-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
-        عرض التفاصيل ←
+        {t('financialIntelligence.details')} ←
       </a>
     </motion.div>
   );
@@ -824,11 +851,12 @@ function RevenueStack({
   operating: number;
   other: number;
 }) {
+  const t = useTranslations('dashboard');
   const segments = [
-    { label: 'صافي الربح', value: Math.max(0, net), color: TONES.net },
-    { label: 'رواتب مدفوعة', value: payroll, color: TONES.payroll },
-    { label: 'مصروفات تشغيلية', value: operating, color: TONES.expenses },
-    { label: 'استردادات وديون معدومة', value: other, color: TONES.other },
+    { label: t('financialIntelligence.netProfit'), value: Math.max(0, net), color: TONES.net },
+    { label: t('financialIntelligence.paidPayroll'), value: payroll, color: TONES.payroll },
+    { label: t('financialIntelligence.operatingExpenses'), value: operating, color: TONES.expenses },
+    { label: t('financialIntelligence.refundsAndBadDebt'), value: other, color: TONES.other },
   ].filter((segment) => segment.value > 0.005);
   const allocated = segments.reduce((total, segment) => total + segment.value, 0);
   const scale = Math.max(revenue, allocated, 1);
@@ -839,8 +867,8 @@ function RevenueStack({
   return (
     <motion.div id="pnl-details" {...FADE_UP} transition={{ duration: 0.35, delay: 0.15 }}>
       <Panel
-        title="من الإيراد إلى صافي الربح"
-        hint="نسب الإيرادات المُسجَّلة في الفترة — المصروفات تشمل الرواتب المدفوعة (وليست بندًا إضافيًا)."
+        title={t('financialIntelligence.revenueToProfit')}
+        hint={t('financialIntelligence.revenueToProfitHint')}
       >
         <div className="flex h-8 w-full overflow-hidden rounded-full border border-slate-800 bg-slate-950/60" dir="ltr">
           {segments.map((segment, index) => (
@@ -859,7 +887,7 @@ function RevenueStack({
               animate={{ width: `${(unallocated / scale) * 100}%` }}
               transition={{ duration: 0.7, delay: 0.35, ease: 'easeOut' }}
               className="bg-slate-700/60"
-              title={`غير مُوزَّع: ${fmtMoney(unallocated)}`}
+              title={`${t('financialIntelligence.unallocated')}: ${fmtMoney(unallocated)}`}
             />
           )}
         </div>
@@ -881,7 +909,7 @@ function RevenueStack({
             <li className="flex items-center justify-between gap-3 text-sm">
               <span className="flex items-center gap-2 text-slate-400">
                 <span className="h-2.5 w-2.5 rounded-full bg-slate-700" />
-                غير مُوزَّع (لم يُصرف بعد)
+                {t('financialIntelligence.notYetSpent')}
               </span>
               <span className="font-semibold text-slate-300">{fmtMoney(unallocated)}</span>
             </li>
@@ -889,9 +917,8 @@ function RevenueStack({
         </ul>
 
         <p className="mt-3 text-[11px] leading-5 text-slate-500">
-          الإيرادات {fmtMoney(revenue)} − مصروفات (رواتب {fmtMoney(payroll)} + تشغيلية {fmtMoney(operating)}) − استردادات
-          وديون معدومة {fmtMoney(other)} = صافي {fmtMoney(net)}
-          {overflow > 0 ? ` · المصروفات تتجاوز الإيرادات بمقدار ${fmtMoney(overflow)}` : ''}
+          {t('financialIntelligence.flowEquation', { revenue: fmtMoney(revenue), payroll: fmtMoney(payroll), operating: fmtMoney(operating), other: fmtMoney(other), net: fmtMoney(net) })}
+          {overflow > 0 ? t('financialIntelligence.expensesExceedRevenue', { amount: fmtMoney(overflow) }) : ''}
         </p>
       </Panel>
     </motion.div>
@@ -909,6 +936,7 @@ function DailyCashCard({
   days: number;
   onDaysChange: (days: number) => void;
 }) {
+  const t = useTranslations('dashboard');
   const cashIn = rows.reduce((total, row) => total + row.cashIn, 0);
   const cashOut = rows.reduce((total, row) => total + row.cashOut, 0);
   const netCash = rows.reduce((total, row) => total + row.netCash, 0);
@@ -916,8 +944,8 @@ function DailyCashCard({
   return (
     <motion.div {...FADE_UP} transition={{ duration: 0.35, delay: 0.28 }}>
       <Panel
-        title="الصندوق اليومي (نقدي)"
-        hint="من daily_cash_positions — طريقة الدفع النقدية فقط؛ أما المؤشرات أعلاه فشهرية التجميع."
+        title={t('financialIntelligence.dailyCash')}
+        hint={t('financialIntelligence.dailyCashHint')}
       >
         <div className="mb-4 flex flex-wrap items-center gap-2">
           {DAY_PRESETS.map((option) => (
@@ -932,19 +960,19 @@ function DailyCashCard({
                   : 'border-slate-700 text-slate-400 hover:text-slate-200'
               }`}
             >
-              {option.label}
+              {t(`financialIntelligence.${option.label}`)}
             </button>
           ))}
         </div>
 
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
           {[
-            { label: 'داخل', value: cashIn, tone: TONES.net },
-            { label: 'خارج', value: cashOut, tone: TONES.expenses },
-            { label: 'صافي', value: netCash, tone: netCash >= 0 ? TONES.net : TONES.loss },
+            { label: 'inflow', value: cashIn, tone: TONES.net },
+            { label: 'outflow', value: cashOut, tone: TONES.expenses },
+            { label: 'net', value: netCash, tone: netCash >= 0 ? TONES.net : TONES.loss },
           ].map((item) => (
             <div key={item.label} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3">
-              <p className="text-[11px] text-slate-400">{item.label}</p>
+              <p className="text-[11px] text-slate-400">{t(`financialIntelligence.${item.label}`)}</p>
               <p className="mt-1 text-lg font-semibold" style={{ color: item.tone }}>
                 <CountUp value={item.value} />
               </p>
@@ -955,15 +983,15 @@ function DailyCashCard({
         <BarChart
           data={rows.map((row) => ({ label: row.businessDate.slice(5), values: [row.cashIn, row.cashOut] }))}
           series={[
-            { label: 'داخل', color: TONES.net },
-            { label: 'خارج', color: TONES.expenses },
+            { label: t('financialIntelligence.inflow'), color: TONES.net },
+            { label: t('financialIntelligence.outflow'), color: TONES.expenses },
           ]}
           height={180}
           formatValue={fmtMoney}
-          emptyLabel="لا توجد حركة نقدية مسجَّلة في هذه الأيام."
+          emptyLabel={t('financialIntelligence.cashEmpty')}
         />
         <p className="mt-3 text-[11px] text-slate-500">
-          {rows.length} يوم عمل يحتوي حركة (حتى {days} يومًا) · حركات نقدية يومية فقط وليست بديلًا عن التحليل الشهري.
+          {t('financialIntelligence.businessDays', { count: rows.length, days })}
         </p>
       </Panel>
     </motion.div>

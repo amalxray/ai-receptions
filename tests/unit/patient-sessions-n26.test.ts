@@ -300,9 +300,9 @@ describe('N26 — wiring guards', () => {
 
   it('carries the required visual feedback', () => {
     expect(panel).toContain('backdrop-blur-md');       // modal backdrop
-    expect(panel).toContain('تسجيل جلسة مكتملة');       // complete button
+    expect(panel).toContain("t('patientSessions.markDone')"); // localized complete button
     expect(panel).toContain('setBursts');              // ripple
-    expect(panel).toContain('خطة العلاج');              // progress bar
+    expect(panel).toContain("t('patientSessions.planTitle')"); // localized progress bar
     expect(profile).toContain("export const SESSION_STATUS_AR");
   });
 });

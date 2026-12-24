@@ -3,6 +3,8 @@ import { logEvent } from '@/lib/server/logging';
 import { loadProviderSchedule, getActiveServiceById, loadExistingAppointments, isClinicHoliday } from './bookingService';
 import { checkSlotAvailability } from './scheduling';
 import { createAppointmentReminders, cancelAppointmentReminders } from './reminderEngine';
+import { getClinicHours } from './clinicHours';
+import { isClinicAppointmentInFuture } from './appointmentEligibility';
 
 /**
  * B52 — typed failure contract for rescheduling.
@@ -24,6 +26,7 @@ export type RescheduleErrorCode =
   | 'no_provider'
   | 'provider_not_assigned'
   | 'provider_not_found'
+  | 'appointment_not_future'
   | 'slot_unavailable'
   | 'conflict'
   | 'update_failed';
@@ -48,6 +51,7 @@ export const RESCHEDULE_HTTP_STATUS: Record<RescheduleErrorCode, number> = {
   no_provider: 409,
   provider_not_assigned: 403,
   provider_not_found: 404,
+  appointment_not_future: 409,
   slot_unavailable: 409,
   conflict: 409,
   update_failed: 500,
@@ -60,6 +64,7 @@ export const RESCHEDULE_USER_MESSAGE: Record<RescheduleErrorCode, string> = {
   no_provider: 'لا يمكن إعادة الجدولة: هذا الموعد غير مرتبط بمقدّم خدمة. افتح «تعديل الموعد» وحدّد الطبيب ثم أعِد المحاولة.',
   provider_not_assigned: 'مقدّم الخدمة غير مسجّل لهذه الخدمة — صحّح ارتباطه بها من صفحة «الخدمات».',
   provider_not_found: 'مقدّم الخدمة المرتبط بهذا الموعد لم يعد موجودًا في هذه العيادة — حدّد بديلًا أولًا.',
+  appointment_not_future: 'لا يمكن تعديل موعد بدأ أو انتهى بالفعل. اختر موعدًا مستقبليًا.',
   slot_unavailable: 'التوقيت المختار غير متاح لمقدّم الخدمة في هذا اليوم — اختر وقتًا آخر.',
   conflict: 'تم حجز هذا الوقت للتو من جهاز آخر — اختر وقتًا آخر.',
   update_failed: 'تعذر حفظ الموعد — أعد المحاولة، وإن تكرّر الخطأ تواصل مع الدعم.',
@@ -106,17 +111,20 @@ export async function rescheduleAppointment(params: {
    *     through a raw PATCH that could double-book a slot.
    */
   providerId?: string | null;
+  /** When supplied, both appointment lookup and update are patient-scoped. */
+  patientId?: string;
 }): Promise<{ id: string; scheduled_at: string; appointment_date: string; status: string; patient_id: string | null; provider_id: string | null }> {
   const { clinicId, appointmentId, date, time } = params;
 
   // 1. Load the existing appointment
-  const { data: appointment, error: loadError } = await supabaseAdmin
+  let appointmentQuery = supabaseAdmin
     .from('appointments')
     .select('*')
     .eq('id', appointmentId)
     .eq('clinic_id', clinicId)
-    .is('deleted_at', null)
-    .maybeSingle();
+    .is('deleted_at', null);
+  if (params.patientId) appointmentQuery = appointmentQuery.eq('patient_id', params.patientId);
+  const { data: appointment, error: loadError } = await appointmentQuery.maybeSingle();
 
   if (loadError || !appointment) {
     throw new RescheduleError('not_found', 'Appointment not found for this clinic');
@@ -126,6 +134,24 @@ export async function rescheduleAppointment(params: {
   const INELIGIBLE = new Set(['cancelled', 'completed', 'no_show']);
   if (INELIGIBLE.has(appointment.status)) {
     throw new RescheduleError('ineligible_status', `Appointment cannot be rescheduled from status: ${appointment.status}`);
+  }
+
+  if (params.patientId) {
+    const { timezone } = await getClinicHours(clinicId);
+    if (
+      !isClinicAppointmentInFuture({
+        appointmentDate: appointment.appointment_date,
+        scheduledAt: appointment.scheduled_at,
+        timezone,
+      }) ||
+      !isClinicAppointmentInFuture({
+        appointmentDate: date,
+        scheduledAt: `${date}T${time}:00.000Z`,
+        timezone,
+      })
+    ) {
+      throw new RescheduleError('appointment_not_future', 'Appointment must be in the future');
+    }
   }
 
   /** The provider this appointment belongs to AFTER the move: the one picked in
@@ -179,7 +205,7 @@ export async function rescheduleAppointment(params: {
   }
 
   // 7. Atomically update the appointment
-  const { data: updated, error: updateError } = await supabaseAdmin
+  let updateQuery = supabaseAdmin
     .from('appointments')
     .update({
       appointment_date: date,
@@ -192,8 +218,18 @@ export async function rescheduleAppointment(params: {
     })
     .eq('id', appointmentId)
     .eq('clinic_id', clinicId)
+  if (params.patientId) {
+    updateQuery = updateQuery
+      .eq('patient_id', params.patientId)
+      .eq('status', appointment.status);
+  }
+  const { data: updated, error: updateError } = await updateQuery
     .select('id, scheduled_at, appointment_date, status, patient_id, provider_id')
     .single();
+
+  if (params.patientId && updateError?.code === 'PGRST116') {
+    throw new RescheduleError('conflict', 'Appointment changed while it was being rescheduled');
+  }
 
   if (updateError) {
     // A unique violation on provider_id+scheduled_at indicates a concurrent booking

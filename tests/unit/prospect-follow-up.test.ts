@@ -93,6 +93,7 @@ function makeEmail(type: string, sentAt: string, overrides: Record<string, unkno
     type,
     status: 'sent',
     sent_at: sentAt,
+    created_at: sentAt,
     ...overrides,
   };
 }
@@ -162,15 +163,34 @@ describe('hybrid prospect follow-up', () => {
     expect(pending.stage_2).toEqual([]);
   });
 
-  it('allows a failed first follow-up claim to be retried', async () => {
-    state.emails.push(makeEmail('follow_up_1', '2026-01-04T12:00:00.000Z', { status: 'failed' }));
-    state.emails.push(makeEmail('follow_up_1', '2026-01-04T12:00:00.000Z', { status: 'queued' }));
-    const queuedPending = await getPendingFollowUps(new Date('2026-01-05T12:00:00.000Z'));
-    expect(queuedPending.stage_1).toEqual([]);
+  it('blocks follow-up for prospects that need enrichment with the shared error code', async () => {
+    state.prospects = [makeProspect({ status: 'needs_enrichment', phone: null, email: null })];
 
-    state.emails = state.emails.filter((email) => email.status !== 'queued');
-    const pending = await getPendingFollowUps(new Date('2026-01-05T12:00:00.000Z'));
-    expect(pending.stage_1.map((item) => item.id)).toEqual([prospectId]);
+    await expect(sendFollowUp(prospectId, 'stage_1')).resolves.toEqual({
+      success: false,
+      error: 'هذه العيادة بحاجة إلى إثراء بياناتها قبل التواصل. أضف وسيلة تواصل أولاً.',
+      status: 409,
+      code: 'NEEDS_ENRICHMENT',
+    });
+    expect(state.sendProspectEmail).not.toHaveBeenCalled();
+  });
+
+  it('ignores stale queued first follow-ups but keeps recent reservations active', async () => {
+    state.emails.push(makeEmail('follow_up_1', '2026-01-04T12:00:00.000Z', { status: 'failed' }));
+    state.emails.push(makeEmail('follow_up_1', '2026-01-04T12:00:00.000Z', {
+      status: 'queued',
+      created_at: '2026-01-05T11:00:00.000Z',
+    }));
+    const now = new Date('2026-01-05T12:00:00.000Z');
+    const recentQueued = await getPendingFollowUps(now);
+    expect(recentQueued.stage_1).toEqual([]);
+
+    state.emails[2] = makeEmail('follow_up_1', '2026-01-04T12:00:00.000Z', {
+      status: 'queued',
+      created_at: '2026-01-05T10:59:59.999Z',
+    });
+    const staleQueued = await getPendingFollowUps(now);
+    expect(staleQueued.stage_1.map((item) => item.id)).toEqual([prospectId]);
   });
 
   it('sends the final follow-up using the matching atomic email type', async () => {

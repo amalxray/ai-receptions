@@ -42,7 +42,8 @@ const ACTIVE_STATUSES = new Set(['scheduled', 'tentative', 'pending_confirmation
 const IMAGING_SERVICE_PATTERN = /تصوير|بانوراما|cbct|أشعة|اشعة|x[- ]?ray|xray|opg|سيفال|مقطعي|طبقي/i;
 export const MAX_IMAGING_APPOINTMENTS_PER_HOUR = 3;
 const MAX_IMAGING_DURATION_MINUTES = 60;
-export const MAX_SUGGESTED_SLOTS_PER_DAY = 96;
+// Full-day callers align with the API limit; suggestFreeSlots applies the exact schedule-derived cap.
+export const MAX_SUGGESTED_SLOTS_PER_DAY = 200;
 
 export function isImagingService(serviceName: string | null | undefined): boolean {
   return IMAGING_SERVICE_PATTERN.test(serviceName ?? '');
@@ -207,7 +208,13 @@ export function suggestFreeSlots(params: {
   if (!day?.enabled) return [];
   const duration = params.serviceDurationMinutes ?? params.schedule.appointmentDurationMinutes;
   const interval = params.intervalMinutes ?? (isImagingService(params.serviceName) ? 15 : duration);
-  const limit = Math.max(0, Math.min(params.limit ?? 10, MAX_SUGGESTED_SLOTS_PER_DAY));
+  if (!Number.isInteger(duration) || duration <= 0 || !Number.isInteger(interval) || interval <= 0) return [];
+  const periods = dayPeriods(day);
+  const maxSlotsForDay = periods.reduce((total, period) => {
+    const windowDuration = minutes(period.end) - minutes(period.start);
+    return total + Math.max(0, Math.floor((windowDuration - duration) / interval) + 1);
+  }, 0);
+  const limit = Math.max(0, Math.min(params.limit ?? 10, maxSlotsForDay));
   if (limit === 0) return [];
   const toInstant = (time: string) =>
     params.timeZone
@@ -216,7 +223,7 @@ export function suggestFreeSlots(params: {
   const slots: string[] = [];
   // F6: walk EVERY open window of the day (multi-shift), using the clinic's REAL
   // appointment duration, and let checkSlotAvailability drop breaks/overlaps.
-  for (const period of dayPeriods(day)) {
+  for (const period of periods) {
     for (let cursor = minutes(period.start); cursor + duration <= minutes(period.end); cursor += interval) {
       const time = `${String(Math.floor(cursor / 60)).padStart(2, '0')}:${String(cursor % 60).padStart(2, '0')}`;
       const startsAt = toInstant(time);

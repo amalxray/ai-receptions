@@ -8,6 +8,11 @@ const mockDispatcher = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/communications/dispatcher', () => mockDispatcher);
 
+const mockWebPushCron = vi.hoisted(() => ({
+  processWebPushReminders: vi.fn().mockResolvedValue({ clinics: 0, appointments: 0, skipped: 0 }),
+}));
+vi.mock('@/lib/services/webPushCron', () => mockWebPushCron);
+
 // Mock logging
 const mockLogging = vi.hoisted(() => ({ logEvent: vi.fn() }));
 vi.mock('@/lib/server/logging', () => mockLogging);
@@ -29,9 +34,12 @@ describe('GET /api/cron/notifications', () => {
   });
 
   it('invokes the notification queue processor', async () => {
+    process.env.CRON_SECRET = 'my-secret';
     mockDispatcher.processNotificationQueueWithDispatcher.mockResolvedValue([{ id: 'n1' }, { id: 'n2' }]);
 
-    const res = await cronGET(makeRequest('http://localhost/api/cron/notifications'));
+    const res = await cronGET(makeRequest('http://localhost/api/cron/notifications', {
+      headers: { Authorization: 'Bearer my-secret' },
+    }));
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -39,11 +47,13 @@ describe('GET /api/cron/notifications', () => {
     expect(mockDispatcher.processNotificationQueueWithDispatcher).toHaveBeenCalledWith({ limit: 50 });
   });
 
-  it('allows unauthenticated calls when CRON_SECRET is not set', async () => {
-    mockDispatcher.processNotificationQueueWithDispatcher.mockResolvedValue([]);
-
+  it('rejects all calls when CRON_SECRET is not configured', async () => {
     const res = await cronGET(makeRequest('http://localhost/api/cron/notifications'));
-    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(body.error).toBe('Cron secret is not configured');
+    expect(mockDispatcher.processNotificationQueueWithDispatcher).not.toHaveBeenCalled();
   });
 
   it('rejects calls without the cron secret when CRON_SECRET is set', async () => {
@@ -65,9 +75,12 @@ describe('GET /api/cron/notifications', () => {
   });
 
   it('returns 500 when queue processing fails', async () => {
+    process.env.CRON_SECRET = 'my-secret';
     mockDispatcher.processNotificationQueueWithDispatcher.mockRejectedValue(new Error('DB down'));
 
-    const res = await cronGET(makeRequest('http://localhost/api/cron/notifications'));
+    const res = await cronGET(makeRequest('http://localhost/api/cron/notifications', {
+      headers: { Authorization: 'Bearer my-secret' },
+    }));
     const body = await res.json();
 
     expect(res.status).toBe(500);

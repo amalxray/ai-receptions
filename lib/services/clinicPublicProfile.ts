@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { resolvePublicClinic } from '@/lib/services/clinics';
+import { resolvePublicClinic, type PublicClinic } from '@/lib/services/clinics';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { clinicSpaceUrl } from '@/lib/vercel/domains';
 import { resolveTenantPublicUrl } from '@/lib/vercel/tenantLinks';
@@ -96,6 +96,7 @@ export type PublicClinicProfile = {
   city: string | null;
   area: string | null;
   address: string | null;
+  country: string | null;
   /** Clinic map coordinates (clinics.latitude/longitude — owner-set via clinic-setup). */
   latitude: number | null;
   longitude: number | null;
@@ -239,9 +240,10 @@ function readPublicInsurance(value: unknown): string | null {
  * to the explicit allow-list above.
  */
 export async function getPublicClinicProfile(
-  params: { id?: string; slug?: string }
+  params: { id?: string; slug?: string },
+  resolvedClinic?: PublicClinic
 ): Promise<PublicClinicProfile | null> {
-  const clinic = await resolvePublicClinic(params);
+  const clinic = resolvedClinic ?? await resolvePublicClinic(params);
   if (!clinic) {
     return null;
   }
@@ -249,7 +251,7 @@ export async function getPublicClinicProfile(
   // Narrow second read for public-only columns of the resolved clinic.
   const { data: clinicRow } = await supabaseAdmin
     .from('clinics')
-    .select('id, public_id, slug, name, logo, city, area, address_detail, phone, settings, latitude, longitude, google_maps_url')
+    .select('id, public_id, slug, name, logo, city, area, address_detail, country, phone, settings, latitude, longitude, google_maps_url')
     .eq('id', clinic.id)
     .is('deleted_at', null)
     .maybeSingle();
@@ -294,7 +296,7 @@ export async function getPublicClinicProfile(
   // These reads are independent after resolving the tenant and its public
   // settings. Fetch them together instead of serially waiting on the database.
   const today = new Date().toISOString().slice(0, 10);
-  const [servicesResult, scheduleResult, providersResult, adsResult] = await Promise.all([
+  const [servicesResult, scheduleResult, providersResult, adsResult, pageUrl] = await Promise.all([
     supabaseAdmin
       .from('clinic_services')
       .select('id, name, description, duration_minutes, price, price_min, price_max, price_visible_to_patients')
@@ -326,6 +328,7 @@ export async function getPublicClinicProfile(
       .or(`end_date.is.null,end_date.gte.${today}`)
       .order('display_order', { ascending: true })
       .limit(50),
+    resolveTenantPublicUrl(clinicRow.slug),
   ]);
   const { data: servicesRows } = servicesResult;
 
@@ -421,6 +424,7 @@ export async function getPublicClinicProfile(
     city: clinicRow.city ?? null,
     area: clinicRow.area ?? null,
     address: clinicRow.address_detail ?? null,
+    country: clinicRow.country ?? null,
     latitude: typeof clinicRow.latitude === 'number' ? clinicRow.latitude : null,
     longitude: typeof clinicRow.longitude === 'number' ? clinicRow.longitude : null,
     google_maps_url: clinicRow.google_maps_url ?? null,
@@ -436,7 +440,7 @@ export async function getPublicClinicProfile(
     // Readiness-aware (P1): the canonical subdomain when it is registered on the
     // Vercel project, otherwise the reachable `/c/{slug}` form — a canonical
     // tag must always point at a URL a crawler can actually fetch.
-    pageUrl: await resolveTenantPublicUrl(clinicRow.slug),
+    pageUrl,
     display: readDisplaySettings(clinicRow.settings),
     theme: readTheme(clinicRow.settings),
   };

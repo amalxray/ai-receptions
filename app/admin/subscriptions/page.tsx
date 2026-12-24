@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { CreditCard } from 'lucide-react';
 import { BarList } from '@/components/admin/AdminCharts';
 import {
@@ -169,7 +170,7 @@ export default function AdminSubscriptionsPage() {
               <Th>الباقة</Th>
               <Th>الحالة</Th>
               <Th>نهاية الفترة</Th>
-              <Th>إجراء</Th>
+              <Th>إدارة</Th>
             </tr>
           </thead>
           <tbody>
@@ -189,13 +190,21 @@ export default function AdminSubscriptionsPage() {
                     {s.current_period_end ? dateFmt.format(new Date(s.current_period_end)) : '—'}
                   </Td>
                   <Td>
-                    <button
-                      type="button"
-                      onClick={() => setExtendId(s.id)}
-                      className="rounded-full bg-slate-800 px-4 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
-                    >
-                      تمديد
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/admin/subscriptions/${encodeURIComponent(s.clinic_id)}`}
+                        className="rounded-full bg-amber-500/15 px-4 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                      >
+                        الاستحقاقات
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setExtendId(s.id)}
+                        className="rounded-full bg-slate-800 px-4 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                      >
+                        تمديد
+                      </button>
+                    </div>
                   </Td>
                 </tr>
               ))}

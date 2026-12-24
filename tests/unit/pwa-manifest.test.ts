@@ -123,7 +123,7 @@ describe('buildPwaManifest', () => {
     logo: 'https://cdn.example.com/logo.png',
     theme: { ...DEFAULT_THEME, primary_color: '#9cafde', background_color: '#93ccd7' },
     activityType: 'imaging_center' as const,
-    startUrl: '/',
+    startUrl: '/portal',
   };
 
   it('carries the clinic identity, colors and icons', () => {
@@ -134,7 +134,7 @@ describe('buildPwaManifest', () => {
     expect(manifest.background_color).toBe('#93ccd7');
     expect(manifest.icons[0].src).toBe('https://cdn.example.com/logo.png');
     expect(manifest.id).toBe('/');
-    expect(manifest.start_url).toBe('/');
+    expect(manifest.start_url).toBe('/portal');
     expect(manifest.scope).toBe('/');
     expect(manifest.display).toBe('standalone');
     expect(manifest.lang).toBe('ar');
@@ -164,7 +164,7 @@ describe('buildPwaManifest', () => {
       startUrl: 'https://evil.example.com',
       appId: 'https://evil.example.com',
     });
-    expect(manifest.start_url).toBe('/');
+    expect(manifest.start_url).toBe('/portal');
     expect(manifest.id).toBe('/');
   });
 
@@ -194,7 +194,7 @@ describe('platformPwaManifest', () => {
     expect(manifest.short_name).toBe('AI-Receptions');
     expect(manifest.theme_color).toBe('#10B981');
     expect(manifest.background_color).toBe('#0F172A');
-    expect(manifest.start_url).toBe('/');
+    expect(manifest.start_url).toBe('/portal');
     expect(manifest.scope).toBe('/');
     expect(manifest.icons.map((i) => i.src)).toEqual([PLATFORM_ICON_192, PLATFORM_ICON_512]);
     expect(manifest.shortcuts.map((s) => s.url)).toEqual(['/ask', '/ask/articles', '/ask/stories']);

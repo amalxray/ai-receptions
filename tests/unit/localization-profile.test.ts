@@ -48,7 +48,7 @@ function jsonBody(data: unknown): RequestInit {
 
 const clinicRow = {
   id: CLINIC_A, name: 'Test Clinic', phone: '123', address: 'Addr', website: null,
-  slug: 'test', settings: { timezone: 'Asia/Jerusalem', country: 'فلسطين' },
+  slug: 'test', country: 'SA', settings: { timezone: 'Asia/Jerusalem', country: 'فلسطين' },
   created_at: '2026-01-01', updated_at: '2026-01-01',
 };
 
@@ -72,7 +72,7 @@ describe('Localization — profile GET surfaces clinic_settings', () => {
     const res = await getProfile(makeRequest(`/api/clinic/profile?clinic_id=${CLINIC_A}`));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.data.currency).toBe('ils');
+    expect(body.data.currency).toBe('SAR');
     expect(body.data.timezone).toBe('Asia/Jerusalem');
     expect(body.data.locale).toBe('ar');
     expect(body.data.date_format).toBe('YYYY-MM-DD');
@@ -81,11 +81,12 @@ describe('Localization — profile GET surfaces clinic_settings', () => {
   });
 
   it('falls back to the legacy settings.timezone when no clinic_settings row', async () => {
+    mockSupabaseAdmin.rows.clinics = { data: { ...clinicRow, country: null }, error: null };
     mockSupabaseAdmin.rows.clinic_settings = { data: null, error: null };
     const res = await getProfile(makeRequest(`/api/clinic/profile?clinic_id=${CLINIC_A}`));
     const body = await res.json();
     expect(body.data.timezone).toBe('Asia/Jerusalem');
-    expect(body.data.currency).toBeNull();
+    expect(body.data.currency).toBe('ILS');
   });
 
   it('401 when unauthenticated', async () => {
@@ -111,7 +112,7 @@ describe('Localization — profile PUT persists clinic_settings', () => {
     expect(body.error).toBe('INVALID_TIMEZONE');
   });
 
-  it('persists valid timezone + currency to clinic_settings', async () => {
+  it('uses the country currency when persisting localization settings', async () => {
     const res = await putProfile(makeRequest(`/api/clinic/profile?clinic_id=${CLINIC_A}`, jsonBody({
       name: 'Test Clinic',
       timezone: 'Asia/Amman',
@@ -123,7 +124,7 @@ describe('Localization — profile PUT persists clinic_settings', () => {
       .map((r: any) => r.value.upsert)
       .filter((u: any) => u && u.mock.calls.length > 0);
     expect(upserts.length).toBeGreaterThan(0);
-    expect(upserts[0].mock.calls[0][0]).toEqual(expect.objectContaining({ currency: 'JOD', timezone: 'Asia/Amman' }));
+    expect(upserts[0].mock.calls[0][0]).toEqual(expect.objectContaining({ currency: 'SAR', timezone: 'Asia/Amman' }));
   });
 
   it('does NOT touch clinic_settings when no localization fields are sent', async () => {

@@ -1,15 +1,10 @@
 'use client';
 
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PasswordInput from '@/components/ui/PasswordInput';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { captureCurrentMarketingAttribution } from '@/components/analytics/MarketingAnalytics';
-import { isPublicPlanId } from '@/lib/analytics/marketingAttribution';
-import type { PublicPlanId } from '@/lib/analytics/marketingAttribution';
-import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
-import { registrationLoginHref } from '@/lib/analytics/registrationFlow';
 
 function normalizeSlug(value: string) {
   return value
@@ -19,6 +14,14 @@ function normalizeSlug(value: string) {
     .replace(/^-+|-+$/g, '')
     .replace(/-{2,}/g, '-');
 }
+
+const COUNTRY_OPTIONS = [
+  { code: 'PS', label: 'فلسطين', cities: ['القدس', 'رام الله', 'نابلس', 'الخليل', 'بيت لحم', 'جنين', 'طولكرم', 'غزة'] },
+  { code: 'SA', label: 'السعودية', cities: ['الرياض', 'جدة', 'مكة المكرمة', 'المدينة المنورة', 'الدمام', 'الخبر', 'الطائف', 'أبها'] },
+  { code: 'AE', label: 'الإمارات', cities: ['أبوظبي', 'دبي', 'الشارقة', 'عجمان', 'العين', 'رأس الخيمة', 'الفجيرة'] },
+  { code: 'JO', label: 'الأردن', cities: ['عمّان', 'إربد', 'الزرقاء', 'العقبة', 'السلط', 'مادبا', 'الكرك'] },
+  { code: 'KW', label: 'الكويت', cities: ['مدينة الكويت', 'حولي', 'السالمية', 'الفروانية', 'الجهراء', 'الأحمدي'] },
+] as const;
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -33,22 +36,9 @@ export default function RegisterPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [activityType, setActivityType] = useState('clinic');
-  const [selectedPlan, setSelectedPlan] = useState<PublicPlanId | null>(null);
-  const registrationStarted = useRef(false);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const requestedPlan = params.get('plan');
-    const plan = isPublicPlanId(requestedPlan) ? requestedPlan : null;
-    captureCurrentMarketingAttribution();
-    setSelectedPlan(plan);
-    if (!registrationStarted.current) {
-      trackMarketingEvent('registration_started', {
-        ...(plan ? { plan_id: plan } : {}),
-      });
-      registrationStarted.current = true;
-    }
-  }, []);
+  const [country, setCountry] = useState('PS');
+  const [city, setCity] = useState('');
+  const cities = COUNTRY_OPTIONS.find((option) => option.code === country)?.cities ?? [];
 
   const ACTIVITY_OPTIONS = [
     { id: 'clinic', icon: '🦷', label: t('dentalClinic') },
@@ -110,8 +100,8 @@ export default function RegisterPage() {
           clinic_slug: slug,
           activity_type: activityType,
           ...(phone.trim() ? { phone: phone.trim() } : {}),
-          ...(selectedPlan ? { selected_plan_id: selectedPlan } : {}),
-          attribution: captureCurrentMarketingAttribution(),
+          country,
+          city: city || null,
         }),
       });
 
@@ -123,16 +113,12 @@ export default function RegisterPage() {
         return;
       }
 
-      trackMarketingEvent('registration_completed', {
-        ...(selectedPlan ? { plan_id: selectedPlan } : {}),
-        activity_type: activityType,
-      });
       setMessage(t('registeredSuccess'));
 
       // Server created a confirmed auth user; redirect to login so the user
       // signs in with a fresh, real session.
       setTimeout(() => {
-        router.replace(registrationLoginHref(selectedPlan, true));
+        router.replace('/login?registered=1');
       }, 1200);
     } catch (caught) {
       setError(t('registerNetworkError'));
@@ -147,12 +133,6 @@ export default function RegisterPage() {
           {t('registerTitle', { entity: activityType === 'clinic' ? t('newClinic') : entityLabel })}
         </h1>
         <p className="mt-3 text-slate-400">{t('registerDescription')}</p>
-        {selectedPlan ? (
-          <p className="mt-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-100">
-            تم اختيار باقة {selectedPlan === 'basic' ? 'طبيب' : selectedPlan === 'advanced' ? 'عيادة' : 'مركز'}.
-            بعد إنشاء الحساب ستنتقل إلى صفحة الاشتراك لإكمال اختيارك.
-          </p>
-        ) : null}
 
         <fieldset className="mt-6 space-y-2">
           <legend className="text-sm font-medium text-slate-300">{t('activityType')}</legend>
@@ -177,6 +157,19 @@ export default function RegisterPage() {
         </fieldset>
 
         <form className="mt-6 space-y-6" onSubmit={handleSubmit}>
+          <div>
+            <label htmlFor="country" className="block text-sm font-medium text-slate-200">الدولة</label>
+            <select id="country" name="country" value={country} onChange={(event) => { setCountry(event.target.value); setCity(''); }} required className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20">
+              {COUNTRY_OPTIONS.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="city" className="block text-sm font-medium text-slate-200">المدينة <span className="text-slate-500">(اختياري)</span></label>
+            <select id="city" name="city" value={city} onChange={(event) => setCity(event.target.value)} className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20">
+              <option value="">اختر المدينة (اختياري)</option>
+              {cities.map((cityName) => <option key={cityName} value={cityName}>{cityName}</option>)}
+            </select>
+          </div>
           <div>
             <label htmlFor="clinicName" className="block text-sm font-medium text-slate-200">
               {t('entityName', { entity: entityLabel })}
@@ -288,7 +281,7 @@ export default function RegisterPage() {
 
         <div className="mt-6 text-center text-sm text-slate-500">
           <p>{t('hasAccount')}</p>
-          <Link href={registrationLoginHref(selectedPlan)} className="text-cyan-300 hover:text-cyan-200">
+          <Link href="/login" className="text-cyan-300 hover:text-cyan-200">
             {t('signIn')}
           </Link>
         </div>

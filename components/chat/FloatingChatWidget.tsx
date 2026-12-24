@@ -152,9 +152,9 @@ export default function FloatingChatWidget({
               {/* Chat body — voice (V2) on tenant hosts only; apex/www keep the original. */}
               <div className="min-h-0 flex-1">
                 {isTenant ? (
-                  <ChatInterfaceV2 clinicId={clinicId} clinicSlug={clinicSlug} activityType={activityType} initialPrompt={chatPrompt} embedded />
+                  <ChatInterfaceV2 clinicId={clinicId} clinicSlug={clinicSlug} clinicDisplayName={clinicName} activityType={activityType} initialPrompt={chatPrompt} embedded />
                 ) : (
-                  <ChatInterface clinicId={clinicId} clinicSlug={clinicSlug} activityType={activityType} initialPrompt={chatPrompt} embedded />
+                  <ChatInterface clinicId={clinicId} clinicSlug={clinicSlug} clinicDisplayName={clinicName} activityType={activityType} initialPrompt={chatPrompt} embedded />
                 )}
               </div>
             </div>

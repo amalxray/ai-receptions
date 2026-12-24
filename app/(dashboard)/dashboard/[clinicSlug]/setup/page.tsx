@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import DashboardSection from '@/components/dashboard/DashboardSection';
 import EmptyState from '@/components/dashboard/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
@@ -27,16 +28,17 @@ type SetupStatus = {
 
 // Steps backed by /api/clinic/setup-status "checks" have tracked: set.
 const STEPS = [
-  { key: 'profile', label: 'بيانات العيادة', desc: 'الاسم والهاتف والعنوان', href: '/dashboard/clinic-setup', tracked: true },
-  { key: 'providers', label: 'الأطباء والموظفون', desc: 'أضف طبيباً واحداً على الأقل', href: '/dashboard/team', tracked: true },
-  { key: 'services', label: 'الخدمات والأسعار', desc: 'عرّف خدمات عيادتك ومدتها', href: '/dashboard/services', tracked: true },
-  { key: 'assignment', label: 'ربط الأطباء بالخدمات', desc: 'من يقدّم أي خدمة', href: '/dashboard/providers', tracked: true },
-  { key: 'schedule', label: 'ساعات العمل', desc: 'جدول العمل والاستراحات', href: '/dashboard/providers', tracked: true },
-  { key: null, label: 'إعداد الذكاء الاصطناعي', desc: 'فعّل الاستقبال الآلي', href: '/dashboard/ai-settings', tracked: false },
-  { key: null, label: 'قاعدة المعرفة', desc: 'ارفع معلومات عيادتك للـAI', href: '/dashboard/knowledge-base', tracked: false },
+  { key: 'profile', label: 'profile', desc: 'profileDetails', href: '/dashboard/clinic-setup', tracked: true },
+  { key: 'providers', label: 'providers', desc: 'providersDetails', href: '/dashboard/team', tracked: true },
+  { key: 'services', label: 'services', desc: 'servicesDetails', href: '/dashboard/services', tracked: true },
+  { key: 'assignment', label: 'assignment', desc: 'assignmentDetails', href: '/dashboard/providers', tracked: true },
+  { key: 'schedule', label: 'schedule', desc: 'scheduleDetails', href: '/dashboard/providers', tracked: true },
+  { key: null, label: 'ai', desc: 'aiDetails', href: '/dashboard/ai-settings', tracked: false },
+  { key: null, label: 'knowledge', desc: 'knowledgeDetails', href: '/dashboard/knowledge-base', tracked: false },
 ] as const;
 
 export default function SetupWizardPage() {
+  const t = useTranslations('dashboard');
   const { clinicId, authHeaders, loading, error: clinicError } = useClinicContext();
   const [status, setStatus] = useState<SetupStatus | null>(null);
 
@@ -53,15 +55,15 @@ export default function SetupWizardPage() {
   }, [loading, clinicId, authHeaders]);
 
   if (loading) return <Skeleton className="h-60" />;
-  if (clinicError) return <EmptyState title="تعذر تحميل الإعداد" description={clinicError} />;
-  if (!clinicId) return <EmptyState title="لا توجد عيادة" description="سجّل الدخول لبدء إعداد عيادتك." />;
+  if (clinicError) return <EmptyState title={t('setupWizard.loadingError')} description={clinicError} />;
+  if (!clinicId) return <EmptyState title={t('setupWizard.clinicMissing')} description={t('setupWizard.signInRequired')} />;
 
   const done = STEPS.filter((s) => s.tracked && status?.checks?.[s.key]).length;
 
   return (
     <DashboardSection
-      title="إعداد العيادة"
-      subtitle={`أكمل الخطوات بالترتيب الذي يناسبك — يمكنك العودة في أي وقت. أكملت ${done} من ${STEPS.filter((s) => s.tracked).length} خطوة أساسية (${STEPS.length} إجمالًا، والمتبقي اختياري).`}
+      title={t('setupWizard.title')}
+      subtitle={t('setupWizard.subtitle', { done, total: STEPS.filter((s) => s.tracked).length, all: STEPS.length })}
     >
       <ol className="space-y-3">
         {STEPS.map((step, i) => {
@@ -82,11 +84,11 @@ export default function SetupWizardPage() {
                   {complete ? '✓' : i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-white">{step.label}</span>
-                  <span className="block text-sm text-slate-400">{step.desc}</span>
+                  <span className="block font-semibold text-white">{t(`setupWizard.${step.label}`)}</span>
+                  <span className="block text-sm text-slate-400">{t(`setupWizard.${step.desc}`)}</span>
                 </span>
                 {!step.tracked && (
-                  <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-400">اختياري</span>
+                  <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-400">{t('setupWizard.optional')}</span>
                 )}
                 <span className="text-cyan-300">←</span>
               </Link>
@@ -101,10 +103,10 @@ export default function SetupWizardPage() {
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 text-sm">🚀</span>
             <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-white">مراجعة ونشر</span>
-              <span className="block text-sm text-slate-400">عند إكمال كل الخطوات الأساسية تصبح عيادتك جاهزة لاستقبال المرضى عبر الـAI.</span>
+              <span className="block font-semibold text-white">{t('setupWizard.reviewPublish')}</span>
+              <span className="block text-sm text-slate-400">{t('setupWizard.readyToPublish')}</span>
             </span>
-            {done === STEPS.filter((s) => s.tracked).length && <span className="text-sm font-semibold text-cyan-300">جاهزة ✓</span>}
+            {done === STEPS.filter((s) => s.tracked).length && <span className="text-sm font-semibold text-cyan-300">{t('setupWizard.ready')} ✓</span>}
           </div>
         </li>
       </ol>

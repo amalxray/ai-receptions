@@ -1,13 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import ar from '@/messages/ar.json';
+import dashboardAr from '@/messages/dashboard/ar.json';
+import SmartPatientProfile from '@/components/dashboard/patients/SmartPatientProfile';
 import {
   appendQuickNote,
   buildWhatsAppHref,
+  getPhoneForWhatsApp,
   normalizePhoneForWhatsApp,
   parsePatientMetadata,
 } from '@/components/dashboard/patients/smartProfile';
 import { buildWhatsAppHref as buildWhatsAppUtilityHref } from '@/lib/utils/whatsapp';
+
+function renderPatientProfile(phone: string | null, metadata: Record<string, unknown> = {}): string {
+  return renderToStaticMarkup(
+    React.createElement(
+      NextIntlClientProvider,
+      { locale: 'ar', timeZone: 'Asia/Jerusalem', messages: { ...ar, dashboard: { ...ar.dashboard, ...dashboardAr } } },
+      React.createElement(SmartPatientProfile, {
+        patient: { id: 'p1', name: 'سالم النوري', phone, metadata },
+        stats: { visitsCount: 0, filesCount: 0, referralsCount: 0, invoicesCount: 0 },
+      })
+    )
+  );
+}
 
 /**
  * B38 — the patient profile built its WhatsApp link by hand
@@ -24,17 +44,20 @@ describe('B38 — WhatsApp link normalization', () => {
     expect(normalizePhoneForWhatsApp('0599123456')).toBe('970599123456');
     expect(normalizePhoneForWhatsApp('0599 123 456')).toBe('970599123456');
     expect(normalizePhoneForWhatsApp('059-912-3456')).toBe('970599123456');
+    expect(normalizePhoneForWhatsApp('0598119587')).toBe('970598119587');
   });
 
   it('keeps numbers that already carry +970 or 00970 intact', () => {
     expect(normalizePhoneForWhatsApp('+970599123456')).toBe('970599123456');
+    expect(normalizePhoneForWhatsApp('+970598119587')).toBe('970598119587');
+    expect(normalizePhoneForWhatsApp('\u2066+970598119587\u2069')).toBe('970598119587');
     expect(normalizePhoneForWhatsApp('00970599123456')).toBe('970599123456');
     expect(normalizePhoneForWhatsApp('+962 79 123 4567')).toBe('962791234567');
   });
 
   it('accepts landlines and rejects unusable input instead of emitting a broken link', () => {
     expect(normalizePhoneForWhatsApp('02 298 1234')).toBe('97022981234');
-    expect(normalizePhoneForWhatsApp('599123456')).toBe('599123456');
+    expect(normalizePhoneForWhatsApp('599123456')).toBe('970599123456');
     expect(normalizePhoneForWhatsApp('')).toBeNull();
     expect(normalizePhoneForWhatsApp(null)).toBeNull();
     expect(normalizePhoneForWhatsApp(undefined)).toBeNull();
@@ -61,6 +84,38 @@ describe('B38 — WhatsApp link normalization', () => {
     expect(buildWhatsAppUtilityHref('0791234567', 'مرحباً', '962'))
       .toBe(`https://wa.me/962791234567?text=${encodeURIComponent('مرحباً')}`);
     expect(buildWhatsAppUtilityHref('لا يوجد', 'مرحباً')).toBeNull();
+  });
+
+  it('accepts the patient phone from metadata when the primary phone is absent', () => {
+    const patient = {
+      phone: null,
+      metadata: { phone: '+970 59-811-9587' },
+    };
+    expect(getPhoneForWhatsApp(patient)).toBe('970598119587');
+    expect(buildWhatsAppUtilityHref(getPhoneForWhatsApp(patient), '')).toBe('https://wa.me/970598119587');
+  });
+
+  it('skips empty or invalid earlier candidates and tries phone_number last', () => {
+    expect(getPhoneForWhatsApp({
+      phone: '',
+      metadata: { phone: 'not a number' },
+      phone_number: '0598119587',
+    })).toBe('970598119587');
+    expect(getPhoneForWhatsApp({
+      phone: 'invalid',
+      metadata: { phone: '+970598119587' },
+      phone_number: '0599123456',
+    })).toBe('970598119587');
+  });
+
+  it('renders an active WhatsApp link for a phone containing invisible RTL controls', () => {
+    const html = renderPatientProfile('\u2066+970598119587\u2069');
+    expect(html).toContain('href="https://wa.me/970598119587"');
+  });
+
+  it('keeps rejecting non-phone text while allowing a legacy 8-15 digit value', () => {
+    expect(normalizePhoneForWhatsApp('abc')).toBeNull();
+    expect(normalizePhoneForWhatsApp('12345678')).toBe('12345678');
   });
 });
 
@@ -137,6 +192,7 @@ describe('B38/B39 — wiring guard', () => {
 
   it('the profile uses the shared normalizer and no longer hand-builds wa.me links', () => {
     expect(profile).toContain('normalizePhoneForWhatsApp');
+    expect(profile).toContain('getPhoneForWhatsApp(patient)');
     expect(profile).not.toMatch(/wa\.me\/\$\{patient\.phone/);
     expect(profile).not.toMatch(/patient\.phone\.replace/);
   });

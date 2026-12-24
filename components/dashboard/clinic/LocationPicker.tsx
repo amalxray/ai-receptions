@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import LocationMap from './LocationMap';
 
 /** LOCATION PICKER — geolocation + reverse geocoding + map + manual fallback. */
@@ -21,6 +22,7 @@ export default function LocationPicker({
   value: LocationValue;
   onChange: (next: LocationValue) => void;
 }) {
+  const t = useTranslations('dashboard');
   const [detecting, setDetecting] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [geocoding, setGeocoding] = useState(false);
@@ -35,7 +37,7 @@ export default function LocationPicker({
       onChange({ ...value, latitude: String(c.lat.toFixed(6)), longitude: String(c.lng.toFixed(6)) });
       setMapVersion((v) => v + 1);
     },
-    [onChange, value]
+    [onChange, t, value]
   );
 
   const reverseGeocode = useCallback(
@@ -61,7 +63,7 @@ export default function LocationPicker({
         });
         setMapVersion((v) => v + 1);
       } catch {
-        setGeoError('تعذر تحويل الإحداثيات إلى عنوان — أكمل العنوان يدويًا.');
+        setGeoError(t('clinicSetupPage.geocodeError'));
       } finally {
         setGeocoding(false);
       }
@@ -71,7 +73,7 @@ export default function LocationPicker({
 const detectMyLocation = useCallback(() => {
     setGeoError(null);
     if (!('geolocation' in navigator)) {
-      setGeoError('متصفحك لا يدعم تحديد الموقع تلقائيًا — أدخل العنوان يدويًا أو حدّده على الخريطة.');
+      setGeoError(t('clinicSetupPage.browserGeolocationUnsupported'));
       return;
     }
     setDetecting(true);
@@ -86,13 +88,13 @@ const detectMyLocation = useCallback(() => {
         setDetecting(false);
         setGeoError(
           err.code === err.PERMISSION_DENIED
-            ? 'تم رفض إذن الموقع — أدخل العنوان يدويًا أو حدّده على الخريطة.'
-            : 'تعذر تحديد الموقع تلقائيًا — أدخل العنوان يدويًا أو حدّده على الخريطة.'
+            ? t('clinicSetupPage.locationPermissionDenied')
+            : t('clinicSetupPage.locationDetectionFailed')
         );
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 }
     );
-  }, [reverseGeocode, setCoords]);
+  }, [reverseGeocode, setCoords, t]);
 
   const geocodeAddress = useCallback(async () => {
     const q = [value.address, value.area, value.city].filter(Boolean).join(', ');
@@ -103,33 +105,33 @@ const detectMyLocation = useCallback(() => {
       const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=1&accept-language=ar`);
       const arr = await res.json();
       if (!Array.isArray(arr) || arr.length === 0) {
-        setGeoError('تعذر العثور على العنوان — حدّده على الخريطة يدويًا.');
+        setGeoError(t('clinicSetupPage.addressNotFound'));
         return;
       }
       setCoords({ lat: Number(arr[0].lat), lng: Number(arr[0].lon) });
     } catch {
-      setGeoError('تعذر تحويل العنوان إلى إحداثيات — حدّده على الخريطة يدويًا.');
+      setGeoError(t('clinicSetupPage.coordinatesUpdateFailed'));
     } finally {
       setGeocoding(false);
     }
-  }, [value.address, value.area, value.city, setCoords]);
+  }, [value.address, value.area, value.city, setCoords, t]);
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-white">موقع المؤسسة</p>
+        <p className="text-sm font-semibold text-white">{t('clinicSetupPage.institutionLocation')}</p>
         <button
           type="button"
           onClick={detectMyLocation}
           disabled={detecting || geocoding}
           className="inline-flex items-center gap-2 rounded-full bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
         >
-          {detecting ? 'جارٍ تحديد موقعك…' : '📍 تحديد موقعي تلقائيًا'}
+          {detecting ? t('clinicSetupPage.detectingLocation') : `📍 ${t('clinicSetupPage.detectLocation')}`}
         </button>
       </div>
 
       {geoError && <p className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{geoError}</p>}
-      {geocoding && <p className="mt-3 text-xs text-cyan-300">جارٍ تحويل العنوان…</p>}
+      {geocoding && <p className="mt-3 text-xs text-cyan-300">{t('clinicSetupPage.convertingAddress')}</p>}
 
       {hasCoords && (
         <div className="mt-4 overflow-hidden rounded-2xl border border-slate-800">
@@ -138,18 +140,18 @@ const detectMyLocation = useCallback(() => {
       )}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Field label="المدينة" value={value.city} onChange={(v) => onChange({ ...value, city: v })} />
-        <Field label="المنطقة/الحي" value={value.area} onChange={(v) => onChange({ ...value, area: v })} />
-        <Field label="الشارع" value={value.address} onChange={(v) => onChange({ ...value, address: v })} />
-        <Field label="وصف العنوان" value={value.address_detail} onChange={(v) => onChange({ ...value, address_detail: v })} />
+        <Field label={t('clinicSetupPage.city')} value={value.city} onChange={(v) => onChange({ ...value, city: v })} />
+        <Field label={t('clinicSetupPage.area')} value={value.area} onChange={(v) => onChange({ ...value, area: v })} />
+        <Field label={t('clinicSetupPage.street')} value={value.address} onChange={(v) => onChange({ ...value, address: v })} />
+        <Field label={t('clinicSetupPage.addressDescription')} value={value.address_detail} onChange={(v) => onChange({ ...value, address_detail: v })} />
       </div>
 
       {hasCoords ? (
         <button type="button" onClick={() => void geocodeAddress()} className="mt-3 rounded-full border border-slate-700 px-4 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/70">
-          تحديث الإحداثيات من العنوان
+          {t('clinicSetupPage.updateCoordinates')}
         </button>
       ) : (
-        <p className="mt-3 text-xs text-slate-500">لم يُحدد الموقع بعد — استخدم «تحديد موقعي تلقائيًا» أو أدخل العنوان يدويًا.</p>
+        <p className="mt-3 text-xs text-slate-500">{t('clinicSetupPage.locationNotSet')}</p>
       )}
     </div>
   );

@@ -35,7 +35,7 @@ let demoLeads = [
 let nextLeadId = demoLeads.length + 1;
 
 // ─── Public landing-page lead schema (strict) ───
-// Public contact requests keep accepting the previous client identifier during rollout.
+// Only the founding-members offer source is allowed from the public landing page.
 // clinic_id is NOT accepted here — it is always forced to null server-side.
 const publicLeadSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(200, 'Name is too long'),
@@ -62,20 +62,6 @@ const clinicLeadSchema = z.object({
   source: z.string().max(200),
   status: z.string().max(50),
 });
-
-type PublicLeadInput = {
-  name: string;
-  email: string;
-  phone: string;
-  source: 'landing_page_contact';
-  request_id?: string;
-  metadata: {
-    market_country?: string;
-    market_city: string;
-    need?: string;
-    attribution: Record<string, string>;
-  };
-};
 
 export async function GET(request: NextRequest) {
   const config = getSupabaseEnvConfig();
@@ -119,13 +105,16 @@ export async function POST(request: NextRequest) {
   }
 
   // ─── Public landing-page lead path ───
-  // Validate contact requests strictly
+  // If the payload looks like a landing-page founding offer, validate strictly
   // and insert via the server-side service-role path (clinic_id forced NULL).
   if (
-    body &&
-    typeof body === 'object' &&
-    'source' in body &&
-    (body.source === 'landing_page_contact' || body.source === 'landing_page_founding_offer')
+    body
+    && typeof body === 'object'
+    && 'source' in body
+    && (
+      body.source === 'landing_page_contact'
+      || body.source === 'landing_page_founding_offer'
+    )
   ) {
     const parsed = publicLeadSchema.safeParse(body);
     if (!parsed.success) {
@@ -139,8 +128,8 @@ export async function POST(request: NextRequest) {
       const { attribution: rawAttribution, ...leadMetadata } = parsed.data.metadata;
       const attribution = Object.fromEntries(
         Object.entries(rawAttribution).filter(([key]) =>
-          ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id', 'gclid', 'gbraid', 'wbraid', 'source'].includes(key)
-        )
+          ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id', 'gclid', 'gbraid', 'wbraid', 'source'].includes(key),
+        ),
       );
       const requestKey = parsed.data.request_id?.trim() || null;
       if (requestKey) {
@@ -180,15 +169,16 @@ export async function POST(request: NextRequest) {
             }
           : {}),
       };
-
       const lead = await createPublicLead({
-        ...parsed.data,
+        name: parsed.data.name,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
         source: 'landing_page_contact',
         metadata: leadMetadataWithIdentity,
         marketing_attribution: Object.fromEntries(
           Object.entries(attribution).filter(([, value]) => typeof value === 'string'),
         ),
-      } as PublicLeadInput);
+      });
 
       if (prospectMatch) {
         const { data: prospect, error: prospectError } = await supabaseAdmin
@@ -197,17 +187,19 @@ export async function POST(request: NextRequest) {
           .eq('id', prospectMatch.prospect.id)
           .maybeSingle();
         if (!prospectError && prospect) {
-          const metadata = prospect.metadata && typeof prospect.metadata === 'object'
+          const prospectMetadata = prospect.metadata && typeof prospect.metadata === 'object'
             ? { ...prospect.metadata as Record<string, unknown> }
             : {};
           await supabaseAdmin
             .from('prospects')
             .update({
               metadata: {
-                ...metadata,
+                ...prospectMetadata,
                 latest_lead_id: lead.id,
                 latest_lead_at: new Date().toISOString(),
-                ...(metadata.first_touch_source ? {} : { first_touch_source: attribution.source ?? 'landing_page' }),
+                ...(prospectMetadata.first_touch_source
+                  ? {}
+                  : { first_touch_source: attribution.source ?? 'landing_page' }),
               },
             })
             .eq('id', prospect.id);

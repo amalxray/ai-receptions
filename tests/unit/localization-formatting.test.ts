@@ -60,7 +60,7 @@ describe('formatDate (D-L4)', () => {
 describe('currencyLabel / fiscalYearLabel (D-L4/D-L5)', () => {
   it('labels known currencies in Arabic/English', () => {
     expect(currencyLabel('ILS', 'ar')).toBe('شيكل');
-    expect(currencyLabel('SAR', 'ar')).toBe('ريال سعودي');
+    expect(currencyLabel('SAR', 'ar')).toBe('ريال');
     expect(currencyLabel('XYZ', 'ar')).toBe('XYZ');
   });
   it('labels fiscal year config', () => {

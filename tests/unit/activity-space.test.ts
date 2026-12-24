@@ -16,7 +16,7 @@ const CID = '11111111-1111-1111-1111-111111111111';
 
 const mockState = vi.hoisted(() => ({
   clinic: null as { id: string; slug: string; name: string } | null,
-  activityRow: null as { activity_type: string } | null,
+  activityRow: null as { activity_type: string; settings?: unknown } | null,
   profile: null as Record<string, unknown> | null,
   imaging: [] as unknown[],
   lab: [] as unknown[],
@@ -53,13 +53,6 @@ vi.mock('@/lib/supabase/admin', () => ({
   },
 }));
 vi.mock('@/lib/communications/links', () => ({ getAppBaseUrl: () => 'https://clinics.example.com' }));
-// Readiness-aware link resolution (P1): the space's `pageUrl` comes from
-// `resolveTenantPublicUrl`, which returns the tenant subdomain while its host is
-// registered on the Vercel project. Mirrored here so the projection test stays
-// offline (the real helper is covered by `subdomain-readiness.test.ts`).
-vi.mock('@/lib/vercel/tenantLinks', () => ({
-  resolveTenantPublicUrl: vi.fn(async (slug: string) => `https://${slug}.dentairec.com`),
-}));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -76,7 +69,7 @@ beforeEach(() => {
     phone: null,
     bookingUrl: '/book?slug=demo-clinic',
     chatUrl: '/chat?clinic=demo-clinic',
-    pageUrl: 'https://clinics.example.com/c/demo-clinic',
+    pageUrl: 'https://demo-clinic.dentairec.com',
     services: [],
     workingHours: [],
   };
@@ -116,6 +109,17 @@ describe('Phase C — activity public space', () => {
     expect(space!.legacyPageUrl).toBe('https://clinics.example.com/c/demo-clinic');
     expect(space!.imagingServices).toEqual([]);
     expect(space!.labServices).toEqual([]);
+  });
+
+  it('places social sharing after hero when a saved legacy order omits it', async () => {
+    mockState.activityRow = {
+      activity_type: 'clinic',
+      settings: { public_profile: { sections_order: ['gallery', 'hero', 'about'] } },
+    };
+
+    const space = await getActivityPublicSpace('demo-clinic');
+
+    expect(space!.sectionOrder[space!.sectionOrder.indexOf('socialShare') - 1]).toBe('hero');
   });
 
   it('resolves an imaging space with imaging domain catalog only', async () => {

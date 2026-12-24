@@ -8,6 +8,11 @@ import { searchGeoapifyClinics } from '@/lib/services/prospecting/geoapify';
 describe('searchGeoapifyClinics', () => {
   beforeEach(() => {
     process.env.GEOAPIFY_API_KEY = 'test-geoapify-key';
+    geocodeCity.mockResolvedValue({
+      lat: 31.9,
+      lon: 35.2,
+      display_name: 'Ramallah, Palestine',
+    });
   });
 
   afterEach(() => {
@@ -26,6 +31,7 @@ describe('searchGeoapifyClinics', () => {
             place_id: 'geo-1',
             name: 'مركز بسمة',
             formatted: 'شارع القدس، رام الله',
+            categories: ['healthcare.dentist'],
             contact: {
               phone: '+970 599 111 111',
               website: 'https://basma.example',
@@ -33,6 +39,12 @@ describe('searchGeoapifyClinics', () => {
             },
           },
           geometry: { coordinates: [35.2, 31.9] },
+        }, {
+          properties: {
+            place_id: 'geo-2',
+            name: 'عيادة طبية عامة',
+            categories: ['healthcare.clinic_or_praxis'],
+          },
         }],
       }),
     });
@@ -48,10 +60,15 @@ describe('searchGeoapifyClinics', () => {
       website: 'https://basma.example',
       source: 'geoapify',
       source_id: 'geoapify:geo-1',
-      metadata: { latitude: 31.9, longitude: 35.2 },
+      metadata: {
+        latitude: 31.9,
+        longitude: 35.2,
+        categories: ['healthcare.dentist'],
+      },
     });
     const requestUrl = new URL(fetchMock.mock.calls[0][0]);
-    expect(requestUrl.searchParams.get('categories')).toContain('healthcare.dentist');
+    expect(requestUrl.searchParams.get('categories')).toBe('healthcare.dentist');
+    expect(requestUrl.searchParams.get('filter')).toBe('circle:35.2,31.9,15000');
     expect(requestUrl.searchParams.get('apiKey')).toBe('test-geoapify-key');
   });
 });

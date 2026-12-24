@@ -22,9 +22,11 @@ export type OSMClinic = {
   country: string;
   source: 'openstreetmap';
   source_id: string;
+  status?: 'new' | 'needs_enrichment' | 'rejected';
   metadata: {
     latitude?: number;
     longitude?: number;
+    categories?: string[];
     tags: Record<string, string>;
   };
 };
@@ -69,10 +71,8 @@ function buildQuery(lat: number, lon: number): string {
 (
   node["amenity"="dentist"](around:15000,${lat},${lon});
   way["amenity"="dentist"](around:15000,${lat},${lon});
-  node["healthcare"="dentist"](around:15000,${lat},${lon});
-  way["healthcare"="dentist"](around:15000,${lat},${lon});
-  node["healthcare"="imaging"](around:15000,${lat},${lon});
-  way["healthcare"="imaging"](around:15000,${lat},${lon});
+  node["healthcare:speciality"="dentistry"](around:15000,${lat},${lon});
+  way["healthcare:speciality"="dentistry"](around:15000,${lat},${lon});
 );
 out center tags;
 `.trim();
@@ -338,7 +338,7 @@ async function searchNominatimClinics(city: string, country: string): Promise<OS
   });
 }
 
-/** Search OpenStreetMap for dental clinics and imaging providers in a city. */
+/** Search OpenStreetMap for dental clinics in a city. */
 export async function searchClinics(city: string, country: string): Promise<OSMClinic[]> {
   if (!city.trim()) throw new Error('City must not be empty');
   if (!country.trim()) throw new Error('Country must not be empty');

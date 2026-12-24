@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
   authorizeClinicRequest,
@@ -13,6 +14,7 @@ import {
 } from '@/lib/services/clinicPublicMedia';
 import { logEvent } from '@/lib/server/logging';
 import { writeAuditLog } from '@/lib/services/auditService';
+import { resolveClinicPublicPageSlug } from '@/lib/services/clinicPublicConfig';
 
 const uploadedMediaSchema = z.object({
   path: z.string().min(1).max(600),
@@ -22,6 +24,7 @@ const uploadedMediaSchema = z.object({
   caption: z.string().max(500).nullable().optional(),
   alt_text: z.string().max(500).nullable().optional(),
   category: z.string().max(20).optional(),
+  cover_path: z.string().min(1).max(600).optional(),
 });
 
 export async function GET(req: Request) {
@@ -69,6 +72,7 @@ export async function POST(req: Request) {
     }
     const denied = await permissionDenied(req, clinicId, 'manage_public_page', { allowedRoles: ADMIN_ROLES });
     if (denied) return denied;
+    const clinicSlug = await resolveClinicPublicPageSlug(clinicId);
 
     if (req.headers.get('content-type')?.includes('application/json')) {
       const parsed = uploadedMediaSchema.safeParse(await req.json());
@@ -90,6 +94,9 @@ export async function POST(req: Request) {
       if ('message' in result) {
         return NextResponse.json({ error: result.message }, { status: 400 });
       }
+
+      revalidatePath(`/${encodeURIComponent(clinicSlug)}`, 'page');
+      revalidatePath(`/dashboard/${encodeURIComponent(clinicSlug)}/public-page`, 'page');
 
       await writeAuditLog({
         clinicId,
@@ -123,6 +130,9 @@ export async function POST(req: Request) {
       category: str('category', 20) ?? undefined,
     });
     if (!result.ok) return NextResponse.json({ error: 'message' in result ? result.message : 'Upload failed' }, { status: 400 });
+
+    revalidatePath(`/${encodeURIComponent(clinicSlug)}`, 'page');
+    revalidatePath(`/dashboard/${encodeURIComponent(clinicSlug)}/public-page`, 'page');
 
     await writeAuditLog({
       clinicId,

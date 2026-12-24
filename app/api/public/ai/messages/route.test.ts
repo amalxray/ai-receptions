@@ -282,10 +282,15 @@ describe('public AI messages booking responses and history restoration', () => {
       requirePhone: true,
     }));
     expect(mocks.from).toHaveBeenCalledWith('messages');
-    expect(payload.assistant_message.content).toBe('✅ تم تأكيد الحجز');
+    expect(payload.assistant_message.content).toContain('✅ تم تأكيد الحجز الساعة 10:00 صباحاً');
+    expect(payload.assistant_message.content).toContain('رقم المرجع: APPOINTM');
     expect(payload.booking_confirmation_result).toMatchObject({
       appointment_id: 'appointment-1',
+      reference: 'APPOINTM',
     });
+    expect(mocks.getConversationById).toHaveBeenCalledTimes(2);
+    expect(mocks.loadReceptionistConversationState).toHaveBeenCalledTimes(1);
+    expect(mocks.loadClinicOperatingData).toHaveBeenCalledTimes(1);
   });
 
   it('POST does not show a booking-card failure after an appointment already exists', async () => {
@@ -301,7 +306,8 @@ describe('public AI messages booking responses and history restoration', () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.assistant_message.content).toBe('✅ تم تأكيد الحجز');
+    expect(payload.assistant_message.content).toContain('✅ تم تأكيد الحجز الساعة 10:00 صباحاً');
+    expect(payload.assistant_message.content).toContain('رقم المرجع: APPOINTM');
     expect(payload.assistant_message.content).not.toContain('لم يتم إنشاء الحجز');
     expect(payload.booking_completed).toBe(true);
     expect(payload.booking_confirmation_result).toMatchObject({
@@ -513,11 +519,13 @@ describe('public AI messages booking responses and history restoration', () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.data[1].content).toBe('✅ تم تأكيد الحجز');
+    expect(payload.data[1].content).toContain('✅ تم تأكيد الحجز الساعة 10:00 صباحاً');
+    expect(payload.data[1].content).toContain('رقم المرجع: APPOINTM');
     expect(payload.data[1].content).not.toContain('لم يتم إنشاء الحجز');
     expect(payload.booking_completed).toBe(true);
     expect(payload.booking_confirmation_result).toMatchObject({
       appointment_id: 'appointment-1',
+      reference: 'APPOINTM',
       service: 'موعد',
     });
     expect(payload.interactive.booking_confirmation).toBeUndefined();

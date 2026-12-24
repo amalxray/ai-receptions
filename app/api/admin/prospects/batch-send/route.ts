@@ -6,9 +6,10 @@ import {
   sendProspectEmail,
 } from '@/lib/services/prospecting/prospectEmail';
 
+export const maxDuration = 120;
+
 const requestSchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(50),
-  generateDraft: z.boolean().optional().default(false),
 });
 
 function delay(milliseconds: number) {
@@ -30,21 +31,26 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'يجب إرسال من 1 إلى 50 معرّفاً صالحاً.' }, { status: 400 });
   }
 
-  const results: Array<{ id: string; ok: boolean; error?: string }> = [];
+  const results: Array<{ id: string; ok: boolean; error?: string; code?: string }> = [];
   for (let index = 0; index < parsed.data.ids.length; index += 1) {
     const id = parsed.data.ids[index];
     try {
       await sendProspectEmail(
         id,
-        { generateDraft: parsed.data.generateDraft },
-        { useDefaultBody: true, type: 'initial' },
+        { generateDraft: true },
+        { type: 'initial', allowedStatuses: ['new', 'contacted'] },
       );
       results.push({ id, ok: true });
     } catch (error) {
       const message = error instanceof ProspectEmailError
         ? error.message
         : error instanceof Error ? error.message : 'فشل إرسال البريد.';
-      results.push({ id, ok: false, error: message });
+      results.push({
+        id,
+        ok: false,
+        error: message,
+        ...(error instanceof ProspectEmailError && error.code ? { code: error.code } : {}),
+      });
 
       if (error instanceof ProspectEmailError && error.status === 429) {
         for (let remaining = index + 1; remaining < parsed.data.ids.length; remaining += 1) {

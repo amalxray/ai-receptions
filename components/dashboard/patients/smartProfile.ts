@@ -25,6 +25,7 @@ export type SmartPatientData = {
   id: string;
   name: string;
   phone?: string | null;
+  phone_number?: string | null;
   email?: string | null;
   source?: string | null;
   status?: string | null;
@@ -32,6 +33,17 @@ export type SmartPatientData = {
   created_at?: string | null;
   metadata?: Record<string, unknown> | null;
 };
+
+export function getPhoneForWhatsApp(
+  patient: Pick<SmartPatientData, 'phone' | 'metadata' | 'phone_number'>
+): string | null {
+  for (const candidate of [patient.phone, patient.metadata?.phone, patient.phone_number]) {
+    if (typeof candidate !== 'string') continue;
+    const normalized = normalizePhoneForWhatsApp(candidate);
+    if (normalized) return normalized;
+  }
+  return null;
+}
 
 export type SmartAppointment = {
   id: string;

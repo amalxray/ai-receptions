@@ -7,16 +7,17 @@ import { CalendarCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { ACTIVITY_TYPE_LABELS_AR } from '@/lib/services/activityTypes';
 import type { ActivityPublicSpace } from '@/lib/services/activityPublicSpace';
-import { displayPublicClinicName } from '@/lib/services/askClinicPresentation';
+import { displayPublicClinicName, extractClinicNameFromWelcomeTicker } from '@/lib/services/askClinicPresentation';
 import { clinicMapsUrl } from '@/lib/services/clinicMapsUrl';
 import { buildPublicWhatsAppHref } from '@/lib/utils/whatsapp';
 import { ShareSection } from '@/components/public/ShareSection';
-import SocialShareBar from '@/components/public/SocialShareBar';
+import SocialShareBar from '@/components/clinic/SocialShareBar';
 import PublicGalleryLightbox from '@/components/public/PublicGalleryLightbox';
 import ImageCarousel from '@/components/public/ImageCarousel';
 import HoursStatusBadge from '@/components/public/HoursStatusBadge';
 import { ownerLoginUrl } from '@/lib/services/dashboardPaths';
 import FloatingChatWidget from '@/components/chat/FloatingChatWidget';
+import PublicClinicLocaleProvider from '@/components/public/PublicClinicLocaleProvider';
 import BeforeAfterSection from '@/components/public/BeforeAfterSection';
 import AchievementsSection from '@/components/public/AchievementsSection';
 import { publicGalleryImageSrc, publicGalleryImageSrcSet } from '@/lib/media/publicGalleryImages';
@@ -43,6 +44,21 @@ const PublicLocationMap = dynamic(() => import('@/components/public/PublicLocati
 
 const WEEKDAY_NAMES_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const WEEKDAY_NAMES_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function uniqueLocationParts(...parts: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const part of parts) {
+    const value = part?.trim().replace(/\s+/g, ' ');
+    const normalized = value?.toLocaleLowerCase();
+    if (!value || !normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    result.push(value);
+  }
+
+  return result;
+}
 
 /** Gallery categories (Phase 2) — kept local: the service module imports
  * node crypto + supabase admin and must never reach the client bundle. */
@@ -228,22 +244,18 @@ export function InitialsBrandMark({
   );
 }
 
-function BrandLogo({ space, size = 'lg' }: { space: ActivityPublicSpace; size?: 'lg' | 'sm' }) {
-  const locale = useLocale();
+function BrandLogo({ space, displayName, size = 'lg' }: { space: ActivityPublicSpace; displayName: string; size?: 'lg' | 'sm' }) {
   const t = useTranslations('publicPage');
-  const logoName = locale === 'en' && space.slug === 'hala-clinic'
-    ? t('halaClinicName')
-    : space.name;
   const cls =
     size === 'lg'
       ? 'h-16 w-16 rounded-3xl border-2 border-teal-400/50 object-cover shadow-lg shadow-teal-500/10 aspect-square sm:h-24 sm:w-24'
       : 'h-12 w-12 rounded-xl border border-teal-400/40 object-cover';
   if (space.logo) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={space.logo} alt={t('logoAlt', { name: logoName })} className={cls} />;
+    return <img src={space.logo} alt={t('logoAlt', { name: displayName })} className={cls} />;
   }
   return (
-    <InitialsBrandMark name={space.name} className={size === 'lg' ? 'h-16 w-16 text-2xl sm:h-24 sm:w-24 sm:text-3xl' : 'h-12 w-12 text-lg'} />
+    <InitialsBrandMark name={displayName} className={size === 'lg' ? 'h-16 w-16 text-2xl sm:h-24 sm:w-24 sm:text-3xl' : 'h-12 w-12 text-lg'} />
   );
 }
 
@@ -304,7 +316,18 @@ function RevealSection({
   );
 }
 
-export function ActivitySpaceChrome({
+export function ActivitySpaceChrome(props: {
+  space: ActivityPublicSpace & { subscriptionExpired?: boolean };
+  headline: string;
+  children: React.ReactNode;
+}) {
+  const chrome = <ActivitySpaceChromeContent {...props} />;
+  return props.space.slug === 'hala-clinic'
+    ? <PublicClinicLocaleProvider>{chrome}</PublicClinicLocaleProvider>
+    : chrome;
+}
+
+function ActivitySpaceChromeContent({
   space,
   headline,
   children,
@@ -322,11 +345,12 @@ export function ActivitySpaceChrome({
         ? t('dentalLabType')
         : t('dentalClinicType')
     : ACTIVITY_TYPE_LABELS_AR[space.activityType];
-  const displayName = locale === 'en' && space.slug === 'hala-clinic'
-    ? t('halaClinicName')
-    : displayPublicClinicName(space.name, space.activityType);
-  const locationBits = [space.city, space.area].filter(Boolean) as string[];
-  const hasAddress = Boolean(space.address);
+  const welcomeClinicName = space.slug === 'hala-clinic'
+    ? extractClinicNameFromWelcomeTicker(t('welcomeTicker'), locale)
+    : null;
+  const displayName = welcomeClinicName
+    ?? displayPublicClinicName(space.name, space.activityType, activityTypeLabel);
+  const locationParts = uniqueLocationParts(space.city, space.area, space.address);
   const displayHeadline = displayPublicClinicName(headline, space.activityType);
   /** Section visibility toggle (default: visible when unset) — owner-controlled. */
   const on = (key: string) => space.sections?.[key] !== false;
@@ -484,7 +508,7 @@ export function ActivitySpaceChrome({
                 src={publicGalleryImageSrc(space.coverUrl.replace(/[^a-zA-Z0-9:/._~?-]/g, ''), 1200)}
                 srcSet={publicGalleryImageSrcSet(space.coverUrl.replace(/[^a-zA-Z0-9:/._~?-]/g, ''))}
                 sizes="100vw"
-                alt={t('coverAlt', { name: space.name })}
+                alt={t('coverAlt', { name: displayName })}
                 loading="eager"
                 onError={(event) => {
                   event.currentTarget.removeAttribute('srcset');
@@ -506,28 +530,29 @@ export function ActivitySpaceChrome({
         </section>
 
         {/* Hero copy — dedicated section below the cover */}
-        <section className="border-b border-slate-200/70 bg-white" style={{ order: sectionPosition('hero') }}>
-          <div className="mx-auto max-w-5xl px-4 py-12 text-center sm:py-16">
+        <section className="bg-white" style={{ order: sectionPosition('hero') }}>
+          <div className="mx-auto max-w-5xl px-4 pt-12 text-center sm:pt-16">
             <StaggerReveal>
               <div className="mb-6 flex items-center justify-center gap-4">
-                <BrandLogo space={space} />
+                <BrandLogo space={space} displayName={displayName} />
                 {shouldShowLanguageToggle(space.slug) && <LanguageToggle slug={space.slug} />}
               </div>
             </StaggerReveal>
             <StaggerReveal delay={80}>
-              <p className="mx-auto mb-3 inline-block rounded-full border border-brand-cyan/30 bg-brand-cyan/10 px-4 py-1 text-xs font-semibold uppercase tracking-widest text-brand-cyan">
-                {activityTypeLabel}
-              </p>
+              <h1 className={`${headingCls} bg-gradient-to-l from-cyan-700 via-teal-700 to-emerald-700 bg-clip-text text-transparent`}>{displayName}</h1>
             </StaggerReveal>
             <StaggerReveal delay={140}>
-              <h1 className={`${headingCls} bg-gradient-to-l from-cyan-700 via-teal-700 to-emerald-700 bg-clip-text text-transparent`}>{displayName}</h1>
+              {space.activityType !== 'clinic' && (
+                <p className="mx-auto mb-3 inline-block rounded-full border border-brand-cyan/30 bg-brand-cyan/10 px-4 py-1 text-xs font-semibold uppercase tracking-widest text-brand-cyan">
+                  {activityTypeLabel}
+                </p>
+              )}
               {space.tagline && <p className="mt-3 text-lg font-medium text-brand-cyan/90">{space.tagline}</p>}
             </StaggerReveal>
             <StaggerReveal delay={200}>
-              {locationBits.length > 0 && (
+              {locationParts.length > 0 && (
                 <p className="mt-3 text-sm font-medium text-slate-500">
-                  📍 {locationBits.join(' — ')}
-                  {hasAddress && <span className="text-slate-400"> · {space.address}</span>}
+                  📍 {locationParts.join(' — ')}
                 </p>
               )}
             </StaggerReveal>
@@ -593,11 +618,24 @@ export function ActivitySpaceChrome({
                 {t('directAssistant')} {displayName} — {t('availableAroundClock')}
               </p>
             </StaggerReveal>
-            <StaggerReveal delay={440}>
-              <SocialShareBar />
-            </StaggerReveal>
           </div>
         </section>
+
+        {space.socialShare.order.some((item) => space.socialShare.enabled[item]) && (
+          <section
+            className="border-b border-slate-200/70 bg-white pb-12 pt-5 text-center sm:pb-16"
+            style={{ order: sectionPosition('socialShare') }}
+          >
+            <StaggerReveal delay={440}>
+              <SocialShareBar
+                clinicSlug={space.slug}
+                clinicName={displayName}
+                settings={{ ...space.socialShare, instagramUrl: space.socialLinks.instagram }}
+                className="!mt-0"
+              />
+            </StaggerReveal>
+          </section>
+        )}
 
         {/* PHASE C — Gallery/visual showcase is a PRIMARY element (position 4) */}
         {on('gallery') && (
@@ -757,7 +795,7 @@ export function ActivitySpaceChrome({
         )}
 
         <footer className="mt-6 border-t border-slate-200 py-10 text-center text-xs text-slate-500" style={{ order: space.sectionOrder.length + 1 }}>
-          © AI-Receptions · {t('publicSpace')} {activityTypeLabel} ·{' '}
+          © AI-Receptions · {displayName} ·{' '}
           <a href="/" className="text-brand-cyan/80 hover:text-brand-cyan hover:underline">
             {t('platformName')}
           </a>
@@ -782,9 +820,6 @@ export function WorkingHoursBlock({ space }: { space: ActivityPublicSpace }) {
   }
   return (
     <div className="rounded-[28px] border border-white/70 bg-white/65 p-5 shadow-[0_18px_50px_rgba(15,23,42,0.07)] backdrop-blur-xl sm:p-6">
-      <div className="flex justify-center">
-        <HoursStatusBadge slug={space.slug} />
-      </div>
       <ul className="mt-5 grid gap-2 sm:grid-cols-2">
         {space.workingHours.map((hour) => (
           <li
@@ -803,12 +838,26 @@ export function WorkingHoursBlock({ space }: { space: ActivityPublicSpace }) {
 }
 
 export function ContactBlock({ space }: { space: ActivityPublicSpace }) {
+  const locale = useLocale();
   const t = useTranslations('publicPage');
+  const activityTypeLabel = locale === 'en'
+    ? space.activityType === 'imaging_center'
+      ? t('imagingCenterType')
+      : space.activityType === 'dental_lab'
+        ? t('dentalLabType')
+        : t('dentalClinicType')
+    : ACTIVITY_TYPE_LABELS_AR[space.activityType];
+  const welcomeClinicName = space.slug === 'hala-clinic'
+    ? extractClinicNameFromWelcomeTicker(t('welcomeTicker'), locale)
+    : null;
+  const displayName = welcomeClinicName
+    ?? displayPublicClinicName(space.name, space.activityType, activityTypeLabel);
   const whatsappHref = buildPublicWhatsAppHref(space.socialLinks?.whatsapp);
+  const locationParts = uniqueLocationParts(space.city, space.area, space.address);
   const mapsUrl = clinicMapsUrl({
-    name: space.name,
+    name: displayName,
     city: space.city,
-    address: [space.area, space.address].filter(Boolean).join('، '),
+    address: uniqueLocationParts(space.area, space.address).join('، '),
     latitude: space.latitude,
     longitude: space.longitude,
     google_maps_url: space.google_maps_url,
@@ -819,12 +868,12 @@ export function ContactBlock({ space }: { space: ActivityPublicSpace }) {
       <div className="flex items-center gap-3">
         <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-cyan-500/15 to-emerald-400/20 text-2xl">📍</span>
         <div>
-          <p className="font-bold text-slate-800">{space.name}</p>
-      {[space.city, space.area, space.address].filter(Boolean).length > 0 && (
-        <p className="mt-1 text-sm text-slate-500">
-          {[space.city, space.area, space.address].filter(Boolean).join(' — ')}
-        </p>
-      )}
+          <p className="font-bold text-slate-800">{displayName}</p>
+          {locationParts.length > 0 && (
+            <p className="mt-1 text-sm text-slate-500">
+              {locationParts.join(' — ')}
+            </p>
+          )}
         </div>
       </div>
       {space.phone && (

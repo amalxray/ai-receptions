@@ -39,7 +39,22 @@ describe('GET /api/booking/clinic', () => {
       slug: VALID_SLUG,
       name: 'My Dental Clinic',
     });
-    expect(mockClinics.resolvePublicClinic).toHaveBeenCalledWith({ id: VALID_CLINIC, slug: undefined });
+    expect(mockClinics.resolvePublicClinic).toHaveBeenCalledWith({ id: VALID_CLINIC });
+  });
+
+  it('prefers clinic_id when both clinic_id and slug are provided', async () => {
+    mockClinics.resolvePublicClinic.mockResolvedValue({
+      id: VALID_CLINIC,
+      slug: VALID_SLUG,
+      name: 'My Dental Clinic',
+    });
+
+    const res = await clinicGET(makeRequest(
+      `http://localhost/api/booking/clinic?clinic_id=${VALID_CLINIC}&slug=another-clinic`,
+    ));
+
+    expect(res.status).toBe(200);
+    expect(mockClinics.resolvePublicClinic).toHaveBeenCalledWith({ id: VALID_CLINIC });
   });
 
   it('resolves a valid clinic by slug', async () => {

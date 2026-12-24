@@ -210,7 +210,15 @@ describe('GET /api/patients/{patientId}', () => {
   it('returns exactly the shared patient shape the list route returns', async () => {
     state.row = DB_ROW;
     const body = await (await GET(request(PID))).json();
-    expect(Object.keys(body).sort()).toEqual(Object.keys(toPatientShape({ id: PID, clinic_id: CID })).sort());
+    expect(Object.keys(body).sort()).toEqual(Object.keys(toPatientShape(DB_ROW)).sort());
+  });
+
+  it('uses phone_number when the legacy phone column is an empty string', () => {
+    expect(toPatientShape({ ...DB_ROW, phone: '', phone_number: '0598119587' }).phone).toBe('0598119587');
+  });
+
+  it('keeps phone_number available for later fallback when phone is unusable', () => {
+    expect(toPatientShape({ ...DB_ROW, phone: 'invalid' }).phone_number).toBe('0599123456');
   });
 });
 

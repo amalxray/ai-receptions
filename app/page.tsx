@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import LandingPage from '@/components/landing/LandingPage';
 import { LandingContentProvider } from '@/components/landing/LandingContent';
 import { getLandingPageContent, getLandingPageOrder } from '@/lib/services/landingContent';
+import { getLandingPageMedia } from '@/lib/services/landingPageMedia';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { localStorageImageUrl } from '@/lib/media/localStorageImages';
+import { logEvent } from '@/lib/server/logging';
 
 /** ISR — CMS edits from /admin/landing-page go live within 30 seconds. */
 export const revalidate = 30;
@@ -30,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
-  const [copy, { data: galleryRows }, sectionOrder] = await Promise.all([
+  const [copy, { data: galleryRows }, sectionOrder, imagingMedia] = await Promise.all([
     getLandingPageContent(),
     supabaseAdmin
       .from('platform_gallery')
@@ -40,6 +42,13 @@ export default async function Home() {
       .order('sort_order', { ascending: true })
       .limit(12),
     getLandingPageOrder(),
+    getLandingPageMedia()
+      .catch((error) => {
+        logEvent('landing_imaging_analysis_media_unavailable', {
+          error: error instanceof Error ? error.message : String(error),
+        }, 'warn');
+        return null;
+      }),
   ]);
 
   const galleryImages = (galleryRows ?? [])
@@ -49,7 +58,13 @@ export default async function Home() {
 
   return (
     <LandingContentProvider copy={copy}>
-      <LandingPage galleryImages={galleryImages} galleryVideos={galleryVideos} sectionOrder={sectionOrder} />
+      <LandingPage
+        galleryImages={galleryImages}
+        galleryVideos={galleryVideos}
+        sectionOrder={sectionOrder}
+        imagingAnalysisMedia={imagingMedia?.imaging_ai_analysis ?? null}
+        imagingFallbackMedia={imagingMedia?.imaging_panorama_preview ?? null}
+      />
     </LandingContentProvider>
   );
 }

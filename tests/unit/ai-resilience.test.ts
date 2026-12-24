@@ -9,11 +9,15 @@ import {
   openStreamWithFailover,
 } from '@/lib/ai/resilience';
 import { registerProvider, clearProviders } from '@/lib/ai/provider';
+import { getActivityProviderRoute } from '@/lib/ai/providers/registry';
+import { buildPrompt } from '@/lib/ai/promptManager';
+import { logEvent } from '@/lib/server/logging';
 
 const originalEnv = process.env.AI_PROVIDER;
 
 beforeEach(() => {
   clearProviders();
+  vi.clearAllMocks();
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -67,6 +71,181 @@ describe('failoverCandidates — ordering & Ollama policy', () => {
 
     const ids = failoverCandidates('gemini', ['gemini', 'groq']).map((c) => c.id);
     expect(ids).toEqual(['gemini', 'groq']);
+  });
+
+  it('routes each activity exclusively through its own Groq provider', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    registerProvider({ id: 'openai', generate: async () => ({ text: '' }) });
+    const activities = [
+      { activity: 'clinic', gemini: 'gemini-dental', groq: 'groq-dental', key: 'GROQ_API_KEY_DENTAL' },
+      { activity: 'imaging_center', gemini: 'gemini-imaging', groq: 'groq-imaging', key: 'GROQ_API_KEY_IMAGING' },
+      { activity: 'dental_lab', gemini: 'gemini-lab', groq: 'groq-lab', key: 'GROQ_API_KEY_LAB' },
+    ] as const;
+    const providerCalls: Record<string, number> = {};
+
+    for (const { activity, gemini, groq } of activities) {
+      for (const id of [gemini, groq]) {
+        providerCalls[id] = 0;
+        registerProvider({
+          id,
+          activityType: activity,
+          generate: async () => {
+            providerCalls[id]++;
+            return { text: id };
+          },
+        });
+      }
+    }
+
+    for (const { activity, groq, key } of activities) {
+      const route = getActivityProviderRoute(activity);
+      expect(route).toEqual({
+        primaryProviderId: groq,
+        allowedProviderIds: [groq],
+        keyEnvNames: [key],
+      });
+      expect(failoverCandidates(
+        route.primaryProviderId,
+        route.allowedProviderIds,
+        activity,
+      ).map((candidate) => candidate.id)).toEqual([groq]);
+
+      const result = await generateWithFailover({
+        prompt: 'activity prompt',
+        preferredProviderId: route.primaryProviderId,
+        allowedProviderIds: route.allowedProviderIds,
+        activityType: activity,
+      });
+      expect(result.providerId).toBe(groq);
+    }
+
+    expect(providerCalls).toEqual({
+      'gemini-dental': 0,
+      'groq-dental': 1,
+      'gemini-imaging': 0,
+      'groq-imaging': 1,
+      'gemini-lab': 0,
+      'groq-lab': 1,
+    });
+  });
+
+  it('passes the unchanged imaging prompt to Groq', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    const imagingPrompt = buildPrompt(null, 'أريد بانوراما وCT', [], [], undefined, {
+      activityType: 'imaging_center',
+    });
+    let receivedPrompt = '';
+    let dentalFallbackCalls = 0;
+    let geminiCalls = 0;
+    registerProvider({
+      id: 'gemini-imaging',
+      activityType: 'imaging_center',
+      generate: async () => {
+        geminiCalls++;
+        return { text: 'unexpected Gemini reply' };
+      },
+    });
+    registerProvider({
+      id: 'groq-imaging',
+      activityType: 'imaging_center',
+      generate: async ({ prompt }) => {
+        receivedPrompt = prompt;
+        return { text: 'imaging reply' };
+      },
+    });
+    registerProvider({
+      id: 'groq-dental',
+      activityType: 'clinic',
+      generate: async () => {
+        dentalFallbackCalls++;
+        return { text: 'wrong activity' };
+      },
+    });
+
+    const route = getActivityProviderRoute('imaging_center');
+    const result = await generateWithFailover({
+      prompt: imagingPrompt,
+      preferredProviderId: route.primaryProviderId,
+      allowedProviderIds: route.allowedProviderIds,
+      activityType: 'imaging_center',
+    });
+
+    expect(result.providerId).toBe('groq-imaging');
+    expect(receivedPrompt).toContain('بانوراما');
+    expect(receivedPrompt).toContain('CT');
+    expect(receivedPrompt).not.toContain('تنظيف');
+    expect(dentalFallbackCalls).toBe(0);
+    expect(geminiCalls).toBe(0);
+  });
+
+  it('opens the dental Groq stream directly without trying Gemini or another activity', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    const dentalPrompt = buildPrompt(null, 'لدي ألم وأريد تنظيف الأسنان', [], [], undefined, {
+      activityType: 'clinic',
+    });
+    let receivedPrompt = '';
+    let geminiStreamCalls = 0;
+    let imagingStreamCalls = 0;
+    const route = getActivityProviderRoute('clinic');
+    const fallbackStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('Groq fallback'));
+        controller.close();
+      },
+    });
+
+    registerProvider({
+      id: 'gemini-dental',
+      activityType: 'clinic',
+      generate: async () => ({ text: '' }),
+      stream: async () => {
+        geminiStreamCalls++;
+        throw new Error('Gemini must not be used by activity chat');
+      },
+    });
+    registerProvider({
+      id: 'groq-dental',
+      activityType: 'clinic',
+      generate: async () => ({ text: '' }),
+      stream: async ({ prompt }) => {
+        receivedPrompt = prompt;
+        return fallbackStream;
+      },
+    });
+    registerProvider({
+      id: 'groq-imaging',
+      activityType: 'imaging_center',
+      generate: async () => ({ text: '' }),
+      stream: async () => {
+        imagingStreamCalls++;
+        return fallbackStream;
+      },
+    });
+
+    const result = await openStreamWithFailover({
+      prompt: dentalPrompt,
+      preferredProviderId: route.primaryProviderId,
+      allowedProviderIds: route.allowedProviderIds,
+      activityType: 'clinic',
+    });
+    const reader = result.stream.getReader();
+    const chunk = await reader.read();
+
+    expect(result.providerId).toBe('groq-dental');
+    expect(new TextDecoder().decode(chunk.value)).toBe('Groq fallback');
+    expect(receivedPrompt).toContain('تنظيف');
+    expect(receivedPrompt).toContain('ألم');
+    expect(imagingStreamCalls).toBe(0);
+    expect(geminiStreamCalls).toBe(0);
+    expect(logEvent).toHaveBeenCalledWith('ai_stream_open_attempt_started', {
+      provider: 'groq-dental',
+      activity: 'clinic',
+      stage: 'stream_open',
+    });
+    expect(logEvent).toHaveBeenCalledWith('ai_stream_provider_selected', {
+      provider: 'groq-dental',
+      activity: 'clinic',
+    });
   });
 });
 
@@ -130,6 +309,65 @@ describe('openStreamWithFailover — resilient stream OPEN (STEP 8)', () => {
 });
 
 describe('generateWithFailover — resilience paths', () => {
+  it('moves from an OpenAI quota error to Gemini immediately', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    let openaiCalls = 0;
+    let geminiCalls = 0;
+    registerProvider({
+      id: 'openai',
+      generate: async () => {
+        openaiCalls += 1;
+        throw new Error('Rate limited (429): insufficient_quota');
+      },
+    });
+    registerProvider({
+      id: 'gemini',
+      generate: async () => {
+        geminiCalls += 1;
+        return { text: 'gemini-ok' };
+      },
+    });
+
+    const result = await generateWithFailover({ prompt: 'p' });
+
+    expect(result.providerId).toBe('gemini');
+    expect(result.text).toBe('gemini-ok');
+    expect(openaiCalls).toBe(1);
+    expect(geminiCalls).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('logs provider, duration, and outcome for each generation attempt', async () => {
+    process.env.AI_PROVIDER = 'openai';
+    registerProvider({
+      id: 'gemini',
+      generate: async () => { throw new Error('Gemini unavailable'); },
+    });
+    registerProvider({
+      id: 'openai',
+      generate: async () => ({ text: 'secondary-ok' }),
+    });
+
+    const result = await generateWithFailover({
+      prompt: 'p',
+      preferredProviderId: 'gemini',
+    });
+
+    expect(result.providerId).toBe('openai');
+    expect(logEvent).toHaveBeenCalledWith('ai_generate_attempt_failed', expect.objectContaining({
+      provider: 'gemini',
+      attempt: 1,
+      duration_ms: expect.any(Number),
+      error: 'Gemini unavailable',
+    }), 'warn');
+    expect(logEvent).toHaveBeenCalledWith('ai_generate_attempt_succeeded', expect.objectContaining({
+      provider: 'openai',
+      attempt: 2,
+      duration_ms: expect.any(Number),
+      error: null,
+    }));
+  });
+
   it('fails over immediately after a transient failure without retrying that provider', async () => {
     process.env.AI_PROVIDER = 'primary';
     let calls = 0;

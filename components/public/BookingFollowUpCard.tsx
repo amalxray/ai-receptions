@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
 import ReviewPromptModal from '@/components/public/ReviewPromptModal';
+import EnablePushNotifications from '@/components/public/EnablePushNotifications';
 import { buildGoogleCalendarUrl } from '@/lib/booking/googleCalendarLink';
 
 type Props = {
@@ -56,6 +57,7 @@ export default function BookingFollowUpCard({
       <p className="text-sm leading-6 text-slate-600">
         سجّل الدخول عبر Google للاحتفاظ بتفاصيل حجزك ومتابعتها بسهولة.
       </p>
+      <EnablePushNotifications clinicId={clinicId} appointmentId={appointmentId} />
       <div className="grid gap-2 sm:grid-cols-2">
         {clinicSlug && (
           <button

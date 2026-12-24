@@ -5,6 +5,7 @@ vi.mock('@/lib/services/clinicAuthorization', () => mockAuth);
 
 const mockLogging = vi.hoisted(() => ({ logEvent: vi.fn() }));
 vi.mock('@/lib/server/logging', () => mockLogging);
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 // Shared chainable query builder mock. Dashboard APIs use the server-only
 // service client after authorization, so this mirrors that real dependency.
@@ -15,7 +16,9 @@ const mockSupabaseAdmin = vi.hoisted(() => {
     insert: vi.fn(),
     update: vi.fn(),
     eq: vi.fn(),
+    is: vi.fn(),
     order: vi.fn(),
+    maybeSingle: vi.fn(),
     single: vi.fn(),
   };
   return { supabaseAdmin: q };
@@ -46,7 +49,9 @@ function resetChain() {
   q.insert.mockReturnValue(q);
   q.update.mockReturnValue(q);
   q.eq.mockReturnValue(q);
+  q.is.mockReturnValue(q);
   q.order.mockResolvedValue({ data: [], error: null });
+  q.maybeSingle.mockResolvedValue({ data: { country: 'SA', activity_type: 'clinic' }, error: null });
   q.single.mockResolvedValue({ data: null, error: null });
 }
 
@@ -127,6 +132,7 @@ describe('Service management API', () => {
     const body = await res.json();
     expect(res.status).toBe(200);
     expect(body.data[0].name).toBe('Cleaning');
+    expect(body.currency).toBe('SAR');
   });
 
   it('returns 403 for services of another clinic (tenant isolation)', async () => {

@@ -1,9 +1,13 @@
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
+
 export type GenerateParams = {
   prompt: string;
+  model?: string;
   maxTokens?: number;
   temperature?: number;
   stream?: boolean;
   responseFormat?: 'json' | 'text';
+  activityType?: string | null;
 };
 
 export type GenerateResult = {
@@ -12,6 +16,7 @@ export type GenerateResult = {
   completionTokens?: number;
   totalTokens?: number;
   model?: string;
+  finishReason?: string;
   raw?: unknown;
 };
 
@@ -22,6 +27,7 @@ export type EmbedResult = {
 
 export interface AIProvider {
   id: string;
+  activityType?: string;
   generate(params: GenerateParams): Promise<GenerateResult>;
   embed?(input: string): Promise<EmbedResult>;
   stream?(params: GenerateParams): Promise<ReadableStream<Uint8Array>>;
@@ -45,6 +51,11 @@ export function getProvider(id?: string) {
 
   // Fall back to the first registered provider
   return providers.values().next().value;
+}
+
+/** Returns only the requested provider, without the legacy default fallback. */
+export function getRegisteredProvider(id: string): AIProvider | undefined {
+  return providers.get(id);
 }
 
 /** All registered providers in registration order — used for failover ordering. */
@@ -73,6 +84,9 @@ function getProviderKeyEnv(providerId: string): string | null {
     case 'anthropic': return 'ANTHROPIC_API_KEY';
     case 'gemini': return 'GEMINI_API_KEY';
     case 'groq': return 'GROQ_API_KEY';
+    case 'groq-dental': return 'GROQ_API_KEY_DENTAL';
+    case 'groq-imaging': return 'GROQ_API_KEY_IMAGING';
+    case 'groq-lab': return 'GROQ_API_KEY_LAB';
     case 'ollama': return 'OLLAMA_MODEL';
     default: return null;
   }

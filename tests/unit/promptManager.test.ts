@@ -265,6 +265,24 @@ describe('Prompt Manager — receptionist grounding (no-hallucination behavior)'
     expect(prompt).toContain('Only the explicit Confirm button creates it');
     expect(prompt).toContain('claim that the booking or Calendar event was saved');
   });
+
+  it('instructs the receptionist to remember names, state evening times accurately, answer prices, and clarify unclear text', () => {
+    const prompt = buildPrompt(settings, 'على الاكيز', [], [], undefined, {
+      receptionistState: {
+        state: 'BOOKING',
+        recommended_service_id: 'svc',
+        recommended_provider_id: 'p1',
+        patient_confirmed_booking: false,
+        pending_question: '',
+        booking: { service_id: 'svc', provider_id: 'p1', slot: '2026-09-04T19:30:00', patient_name: null, phone: null, email: null },
+      },
+    });
+
+    expect(prompt).toContain('NAME MEMORY');
+    expect(prompt).toContain('19:30 = 7:30 مساءً');
+    expect(prompt).toContain('CLARIFICATION');
+    expect(prompt).toContain('PRICE QUESTIONS');
+  });
 });
 
 describe('Prompt Manager — STEP 4 source separation & anti-hallucination', () => {

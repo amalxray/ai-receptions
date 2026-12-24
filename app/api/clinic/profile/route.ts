@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authorizeClinicRequest, ADMIN_ROLES, roleDenied } from '@/lib/services/clinicAuthorization';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
-import { validateIanaTimezone } from '@/lib/clinic/localization';
+import { currencyForCountry, validateIanaTimezone } from '@/lib/clinic/localization';
 
 const profileSchema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -28,10 +28,13 @@ function buildProfileEnvelope(data: any, settings: any = null) {
   const legacyTimezone = (data?.settings && typeof data.settings === 'object' && 'timezone' in data.settings)
     ? String((data.settings as Record<string, unknown>).timezone ?? '')
     : null;
+  const legacyCountry = (data?.settings && typeof data.settings === 'object' && 'country' in data.settings)
+    ? String((data.settings as Record<string, unknown>).country ?? '')
+    : null;
 
   return {
     ...data,
-    currency: settings?.currency ?? null,
+    currency: currencyForCountry(data?.country) ?? currencyForCountry(legacyCountry) ?? settings?.currency ?? null,
     timezone: settings?.timezone ?? legacyTimezone ?? null,
     locale: settings?.locale ?? null,
     date_format: settings?.date_format ?? null,
@@ -66,7 +69,7 @@ export async function GET(req: Request) {
     const { data: clinic, error: clinicError } = await queryMaybeSingle(
       supabaseAdmin
         .from('clinics')
-        .select('id, name, phone, address, address_detail, city, area, website, email, slug, settings, latitude, longitude, created_at, updated_at')
+        .select('id, name, phone, address, address_detail, city, area, website, email, slug, country, settings, latitude, longitude, created_at, updated_at')
         .eq('id', clinicId)
         .is('deleted_at', null)
     );
@@ -141,13 +144,15 @@ export async function PUT(req: Request) {
     if (parsed.data.number_format !== undefined) localizationPatch.number_format = parsed.data.number_format ?? null;
     if (parsed.data.fiscal_year !== undefined) localizationPatch.fiscal_year = parsed.data.fiscal_year ?? null;
 
-    const { data: existingClinic, error: clinicError } = await queryMaybeSingle(
+    const { data: existingClinic, error: clinicError } = await queryMaybeSingle<{
+      country?: string | null;
+    }>(
       supabaseAdmin
         .from('clinics')
         .update(Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)))
         .eq('id', clinicId)
         .is('deleted_at', null)
-        .select('id, name, phone, address, address_detail, city, area, website, email, slug, settings, latitude, longitude, created_at, updated_at')
+        .select('id, name, phone, address, address_detail, city, area, website, email, slug, country, settings, latitude, longitude, created_at, updated_at')
     );
 
     if (clinicError || !existingClinic) return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });
@@ -155,7 +160,7 @@ export async function PUT(req: Request) {
     if (Object.keys(localizationPatch).length > 0) {
       const row = {
         clinic_id: clinicId,
-        currency: localizationPatch.currency ?? 'ils',
+        currency: currencyForCountry(existingClinic.country) ?? localizationPatch.currency ?? 'ILS',
         timezone: localizationPatch.timezone ?? 'UTC',
         locale: localizationPatch.locale ?? 'ar',
         date_format: localizationPatch.date_format ?? 'YYYY-MM-DD',
@@ -165,7 +170,13 @@ export async function PUT(req: Request) {
       if (!validateIanaTimezone(row.timezone as string | null)) {
         return NextResponse.json({ error: 'INVALID_TIMEZONE' }, { status: 400 });
       }
-      await supabaseAdmin.from('clinic_settings').upsert(row, { onConflict: 'clinic_id' });
+      const { error: settingsError } = await supabaseAdmin
+        .from('clinic_settings')
+        .upsert(row, { onConflict: 'clinic_id' });
+      if (settingsError) {
+        logEvent('clinic_profile_localization_upsert_error', { clinic_id: clinicId, error: settingsError.message }, 'error');
+        throw new Error(settingsError.message);
+      }
     }
 
     const { data: settings } = await queryMaybeSingle(

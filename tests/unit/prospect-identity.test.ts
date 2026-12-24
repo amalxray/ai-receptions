@@ -109,4 +109,31 @@ describe('prospect identity matching', () => {
       metadata: expect.objectContaining({ stage: 'prospect_converted', clinic_id: 'c1' }),
     }));
   });
+
+  it('keeps Amal out of Dentairec commercial acquisition events', async () => {
+    const prospectLookup = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          clinic_name: 'مركز أمل لتصوير الأسنان والفكين',
+          website: 'https://amal-x-ray-center.dentairec.com',
+        },
+        error: null,
+      }),
+    };
+    mocks.from.mockReturnValue(prospectLookup);
+
+    const actual = await vi.importActual<typeof import('@/lib/analytics/growthAcquisitionEvents')>(
+      '@/lib/analytics/growthAcquisitionEvents',
+    );
+    await expect(actual.recordGrowthAcquisitionEvent({
+      type: 'commercial_visit',
+      sourceKey: 'prospect_created:p-amal',
+      prospectId: 'p-amal',
+    })).resolves.toBe(true);
+
+    expect(mocks.from).toHaveBeenCalledWith('prospects');
+    expect(mocks.from).not.toHaveBeenCalledWith('growth_acquisition_events');
+  });
 });

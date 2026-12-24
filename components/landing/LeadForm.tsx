@@ -22,32 +22,23 @@ export default function LeadForm() {
     e.preventDefault();
     setStatus('submitting');
     try {
-      const attribution = captureCurrentMarketingAttribution();
       const requestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildPublicLeadPayload({
-          name,
-          phone,
-          email,
-          country,
-          city,
-          need,
-          attribution,
-          requestId,
-        })),
+        body: JSON.stringify({
+          name: name.trim(),
+          phone: phone.trim(),
+          ...(email.trim() ? { email: email.trim() } : {}),
+          source: 'landing_page_founding_offer',
+          request_id: requestId,
+        }),
       });
       if (res.ok) {
-        trackMarketingEvent('contact_request_submitted', {
-          country,
-          need,
-          lead_source: attribution.source ?? 'landing_page',
-        });
         setStatus('success');
-        setMessage('تم استلام طلب التواصل.');
+        setMessage('تم استلام مكانك! رح نتواصل معك قريباً.');
       } else {
         setStatus('error');
         setMessage('حدث خطأ، حاول مرة أخرى.');

@@ -4,6 +4,9 @@ import path from 'node:path';
 import { createElement } from 'react';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import ar from '@/messages/ar.json';
+import dashboardAr from '@/messages/dashboard/ar.json';
 import { GET as getPatients } from '@/app/api/patients/route';
 import PatientsPage from '@/app/(dashboard)/dashboard/[clinicSlug]/patients/page';
 import PatientPanel from '@/components/dashboard/patients/PatientPanel';
@@ -416,7 +419,7 @@ describe('N28 — wiring guards', () => {
     expect(page).not.toContain('السابق');
     expect(page).toContain('searchPatients');
     expect(page).toContain('SEARCH_RESULT_LIMIT');
-    expect(page).toContain('عرض الكل');
+    expect(page).toContain("t('patientsPage.showAllResults'");
     expect(page).toContain("searchParams.get('filter') === 'new_this_week' ? 'week' : 'today'");
     expect(page).toContain('id="patient-date-filter"');
     expect(page).toContain("limit: hasSearchTerm ? String(SEARCH_FETCH_LIMIT) : '500'");
@@ -425,7 +428,7 @@ describe('N28 — wiring guards', () => {
     expect(page).toContain("qs.set('date_filter', dateFilter)");
     expect(page).toContain("if (query.trim()) return true");
     expect(page).toContain('disabled={hasQuery}');
-    expect(page).toContain('عدد المرضى ضمن الفترة:');
+    expect(page).toContain("t('patientsPage.patientCount')");
   });
 
   it('the page still unwraps the { data } envelope for appointments (B48 regression)', () => {
@@ -562,9 +565,19 @@ const SSR_PATIENT = {
   metadata: { age: '44', sessions: [{ id: 's1', date: '2026-09-10', service: 'حشوة', tooth: '36', status: 'done' }] },
 };
 
+function renderWithIntl(element: React.ReactNode): string {
+  return renderToStaticMarkup(
+    createElement(
+      NextIntlClientProvider,
+      { locale: 'ar', timeZone: 'Asia/Jerusalem', messages: { ...ar, dashboard: { ...ar.dashboard, ...dashboardAr } } },
+      element
+    )
+  );
+}
+
 describe('N28 — SSR scenarios', () => {
   it('(أ) the page opens EMPTY: greeting + date + search + day summary, no list', () => {
-    const html = renderToStaticMarkup(createElement(PatientsPage));
+    const html = renderWithIntl(createElement(PatientsPage));
     // greeting (morning or evening depending on the build clock) + a date line
     expect(/صباح الخير|مساء الخير/.test(html)).toBe(true);
     // the single entry point
@@ -584,7 +597,7 @@ describe('N28 — SSR scenarios', () => {
   });
 
   it('(ب) SEARCH: the bar shows the debounced draft + count, the row highlights the hit', () => {
-    const barHtml = renderToStaticMarkup(
+    const barHtml = renderWithIntl(
       createElement(PatientSearchBar, { value: 'أبو خليل', onChange: () => {}, loading: true, hint: '3 نتائج' })
     );
     expect(barHtml).toContain('role="search"');
@@ -593,7 +606,7 @@ describe('N28 — SSR scenarios', () => {
     // the draft the bar was seeded with (React renders `value` as an attribute)
     expect(barHtml).toContain('value="أبو خليل"');
 
-    const rowHtml = renderToStaticMarkup(
+    const rowHtml = renderWithIntl(
       createElement(PatientSearchResult, { patient: SSR_PATIENT, query: 'أبو خليل', active: true, onSelect: () => {} })
     );
     // the ORIGINAL spelling is what gets painted inside <mark>
@@ -602,7 +615,7 @@ describe('N28 — SSR scenarios', () => {
     expect(rowHtml).toContain('dir="ltr"');
     expect(rowHtml).toContain('قيد المتابعة');
     expect(rowHtml).toContain('🟡');
-    const linkedRowHtml = renderToStaticMarkup(
+    const linkedRowHtml = renderWithIntl(
       createElement(PatientSearchResult, {
         patient: SSR_PATIENT,
         query: '',
@@ -616,7 +629,7 @@ describe('N28 — SSR scenarios', () => {
   });
 
   it('(ج) SELECTION: the panel renders under the results with the patient header', () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithIntl(
       createElement(PatientPanel, {
         patient: SSR_PATIENT,
         clinicId: 'clinic-1',
@@ -645,7 +658,7 @@ describe('N28 — SSR scenarios', () => {
   });
 
   it('(د) the THREE buttons are in the markup: 📋 معلومات · 💊 العلاج · 📁 ملفات', () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithIntl(
       createElement(PatientPanel, {
         patient: SSR_PATIENT,
         clinicId: 'clinic-1',

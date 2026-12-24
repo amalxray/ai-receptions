@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 // server ships it.
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   UploadCloud,
   FileText,
@@ -206,6 +207,8 @@ export default function PatientMedicalFilesTab({
   variant = 'dental',
   requestsById,
 }: PatientMedicalFilesTabProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   /** N30 — imaging-center reading of the same tab (summaries + request chips). */
   const imagingVariant = variant === 'imaging';
   const [files, setFiles] = useState<MedicalFileRow[]>([]);
@@ -271,7 +274,7 @@ export default function PatientMedicalFilesTab({
         { headers }
       );
       const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error || 'تعذر تحميل ملفات المريض');
+      if (!res.ok) throw new Error(t('patientFiles.loadFailed'));
       const data: MedicalFileRow[] = Array.isArray(json?.data) ? json.data : [];
       const nextFiles = append ? [...filesRef.current, ...data] : data;
       filesRef.current = nextFiles;
@@ -280,7 +283,7 @@ export default function PatientMedicalFilesTab({
       setHasMoreFiles(json?.has_more === true);
       onCountChangeRef.current?.(nextFiles.length);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'فشل في تحميل الملفات');
+      setErr(e instanceof Error ? e.message : t('patientFiles.loadFailed'));
     } finally {
       if (append) setLoadingMore(false);
       else setLoading(false);
@@ -309,7 +312,7 @@ export default function PatientMedicalFilesTab({
     setUploadStatusText(null);
     setUploadFileName(null);
     setUploadFileSize(null);
-    setInfoMsg('تم إلغاء عملية الرفع.');
+    setInfoMsg(t('expensesPage.cancel'));
   };
 
   const handleSmartUpload = async (file: File, overrideCategory?: MedicalCategory) => {
@@ -330,7 +333,7 @@ export default function PatientMedicalFilesTab({
     setUploadFileName(fileToUpload.name);
     setUploadFileSize(fileToUpload.size);
     setUploadProgress(1);
-    setUploadStatusText('جارٍ طلب تصريح رفع مباشر...');
+    setUploadStatusText(t('patientFiles.requestingUpload'));
 
     try {
       const headers = await authHeaders();
@@ -356,19 +359,19 @@ export default function PatientMedicalFilesTab({
 
       const startJson = await startRes.json().catch(() => null);
       if (!startRes.ok || !startJson?.data?.storage_path) {
-        throw new Error(startJson?.error || 'تعذر تجهيز جلسة الرفع');
+        throw new Error(t('patientFiles.prepareUpload'));
       }
 
       const { storage_path, file_type } = startJson.data;
       if (startJson.data.already_confirmed) {
         setUploadProgress(100);
-        setInfoMsg('تم حفظ الملف مسبقًا؛ تم تحديث قائمة الملفات.');
+        setInfoMsg(t('patientFiles.alreadySaved'));
         await loadFiles();
         return;
       }
 
       if (startJson.data.upload_required !== false) {
-        setUploadStatusText('جارٍ رفع الملف بأجزاء قابلة للاستئناف...');
+        setUploadStatusText(t('patientFiles.uploading'));
         const tusUpload = startMedicalTusUpload({
           file: fileToUpload,
           endpoint: String(startJson.data.resumable_endpoint ?? ''),
@@ -383,7 +386,7 @@ export default function PatientMedicalFilesTab({
       }
 
       setUploadProgress(98);
-      setUploadStatusText('جارٍ توثيق الملف والتحقق من سلامته...');
+      setUploadStatusText(t('patientFiles.verifying'));
 
       const confirmRes = await fetch('/api/clinic/medical-files/confirm', {
         method: 'POST',
@@ -404,19 +407,19 @@ export default function PatientMedicalFilesTab({
 
       const confirmJson = await confirmRes.json().catch(() => null);
       if (!confirmRes.ok || !confirmJson?.data) {
-        throw new Error(confirmJson?.error || 'فشل توثيق وحفظ الملف');
+        throw new Error(t('patientFiles.loadFailed'));
       }
 
       setUploadProgress(100);
-      setUploadStatusText('اكتمل الرفع بنجاح!');
-      setInfoMsg(`تم إرفاق "${fileToUpload.name}" بنجاح في ملف المريض.`);
+      setUploadStatusText(t('patientFiles.uploadComplete'));
+      setInfoMsg(t('patientFiles.fileAttached', { file: fileToUpload.name }));
 
       await loadFiles();
     } catch (e: unknown) {
       if (e instanceof Error && e.message === 'CANCELLED') {
         return;
       }
-      setErr(e instanceof Error ? e.message : 'حدث خطأ أثناء الرفع');
+      setErr(e instanceof Error ? e.message : t('patientFiles.uploadFailed'));
     } finally {
       cancelTusUploadRef.current = null;
       setTimeout(() => {
@@ -442,11 +445,11 @@ export default function PatientMedicalFilesTab({
       );
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.data?.signed_url) {
-        throw new Error(json?.error || 'تعذر إنشاء رابط تنزيل صالح');
+        throw new Error(t('patientFiles.downloadLinkFailed'));
       }
       window.open(json.data.signed_url, '_blank', 'noopener');
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'تعذر تحميل الملف');
+      setErr(e instanceof Error ? e.message : t('patientFiles.downloadFailed'));
     } finally {
       setBusyActionId(null);
     }
@@ -467,14 +470,14 @@ export default function PatientMedicalFilesTab({
         }
       );
       const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error || 'فشل حذف الملف');
+      if (!res.ok) throw new Error(t('patientFiles.deleteFailed'));
 
-      setInfoMsg(`تم حذف الملف "${fileToDelete.original_filename || 'الملف'}" بنجاح.`);
+      setInfoMsg(t('patientFiles.fileDeleted', { file: fileToDelete.original_filename || t('patientFiles.medicalFileNoName') }));
       setFiles((prev) => prev.filter((f) => f.id !== fileId));
       onCountChangeRef.current?.(files.length - 1);
       setFileToDelete(null);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'تعذر إتمام عملية الحذف');
+      setErr(e instanceof Error ? e.message : t('patientFiles.deleteOperationFailed'));
     } finally {
       setBusyActionId(null);
     }
@@ -507,15 +510,15 @@ export default function PatientMedicalFilesTab({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-              <span>{imagingVariant ? '🩻 الدراسات الشعاعية' : '🖼️ ملفات الأشعة والتحاليل الطبية'}</span>
+              <span>{imagingVariant ? `🩻 ${t('patientFiles.studiesTitle')}` : `🖼️ ${t('patientFiles.medicalFilesTitle')}`}</span>
               <span className="rounded-full bg-cyan-500/20 px-2.5 py-0.5 text-xs font-semibold text-cyan-300 border border-cyan-500/30">
-                {files.length} {imagingVariant ? 'دراسة' : 'ملف'}
+                {imagingVariant ? t('patientFiles.studyCount', { count: files.length }) : t('patientFiles.fileCount', { count: files.length })}
               </span>
             </h3>
             <p className="mt-1 text-xs text-slate-400">
               {imagingVariant
-                ? 'دراسات البانوراما وCBCT والـ DICOM وتقارير الأطباء لهذا المريض — رفع مباشر حتى 2 GiB عبر قنوات مشفرة.'
-                : 'ارفع صور البانوراما، دراسات CBCT ثلاثية الأبعاد، ملفات الـ DICOM، والتقارير الطبية حتى 2 GiB عبر قنوات مشفرة.'}
+                ? t('patientFiles.imagingDescription')
+                : t('patientFiles.dentalDescription')}
             </p>
           </div>
 
@@ -525,10 +528,10 @@ export default function PatientMedicalFilesTab({
               onClick={() => void loadFiles()}
               disabled={loading}
               className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-700 hover:text-white transition disabled:opacity-50"
-              title="تحديث القائمة"
+              title={t('patientFiles.refreshList')}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>تحديث</span>
+              <span>{t('patientFiles.refresh')}</span>
             </button>
 
             <button
@@ -538,7 +541,7 @@ export default function PatientMedicalFilesTab({
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-500 hover:to-blue-500 transition disabled:opacity-50"
             >
               <UploadCloud className="h-4 w-4" />
-              <span>إرفاق ملف جديد</span>
+              <span>{t('patientFiles.attachNewFile')}</span>
             </button>
             <input
               ref={fileInputRef}
@@ -602,7 +605,7 @@ export default function PatientMedicalFilesTab({
                   onClick={cancelUpload}
                   className="text-xs font-semibold text-rose-400 hover:text-rose-300 underline"
                 >
-                  إلغاء الرفع
+                  {t('patientFiles.cancelUpload')}
                 </button>
               </div>
             </div>
@@ -612,10 +615,10 @@ export default function PatientMedicalFilesTab({
                 <UploadCloud className="h-6 w-6" />
               </div>
               <p className="text-sm font-semibold text-slate-200">
-                اسحب وأفلت صور الأشعة أو ملفات DICOM هنا، أو انقر للاختيار من جهازك
+                {t('patientFiles.dragDrop')}
               </p>
               <p className="text-xs text-slate-500">
-                يدعم: بانوراما، CBCT، DCM، صور JPG/PNG، مستندات وPDF (رفع مباشر حتى 2 GiB)
+                {t('patientFiles.supportedFiles')}
               </p>
             </div>
           )}
@@ -665,8 +668,8 @@ export default function PatientMedicalFilesTab({
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-slate-200">تأكيد نوع الملف</p>
-                  <p className="mt-1 text-xs text-slate-400">تم اكتشاف الملف تلقائيًا كـ "{CATEGORY_METAS[detectFileCategory(pendingUpload.type || inferMimeFromFilename(pendingUpload.name), pendingUpload.name, pendingUpload.type || inferMimeFromFilename(pendingUpload.name))].label}" — يمكنك تعديله قبل الرفع.</p>
+                  <p className="text-sm font-semibold text-slate-200">{t('patientFiles.confirmFileType')}</p>
+                  <p className="mt-1 text-xs text-slate-400">{t('patientFiles.detectedFileType', { type: t(`patientFiles.${detectFileCategory(pendingUpload.type || inferMimeFromFilename(pendingUpload.name), pendingUpload.name, pendingUpload.type || inferMimeFromFilename(pendingUpload.name))}`) })}</p>
                 </div>
                 <button type="button" onClick={() => setShowUploadTypeModal(false)} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800">
                   <X className="h-4 w-4" />
@@ -688,7 +691,7 @@ export default function PatientMedicalFilesTab({
                           : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-600 hover:bg-slate-800'
                       }`}
                     >
-                      <div className="font-semibold">{meta.label}</div>
+                      <div className="font-semibold">{t(`patientFiles.${key}`)}</div>
                     </button>
                   );
                 })}
@@ -696,7 +699,7 @@ export default function PatientMedicalFilesTab({
 
               <div className="mt-5 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
                 <div>
-                  <span className="text-slate-400">اسم الملف:</span> {pendingUpload.name}
+                  <span className="text-slate-400">{t('patientFiles.fileName')}</span> {pendingUpload.name}
                 </div>
                 <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200">
                   {resolveUploadFileType(uploadCategory, pendingUpload.name, pendingUpload.type || inferMimeFromFilename(pendingUpload.name))}
@@ -705,10 +708,10 @@ export default function PatientMedicalFilesTab({
 
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setShowUploadTypeModal(false)} className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700">
-                  إلغاء
+                  {t('patientFiles.cancel')}
                 </button>
                 <button type="button" onClick={confirmPendingUpload} className="rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-cyan-500/20 hover:from-cyan-500 hover:to-blue-500">
-                  رفع الملف
+                  {t('patientFiles.uploadFile')}
                 </button>
               </div>
             </motion.div>
@@ -739,7 +742,7 @@ export default function PatientMedicalFilesTab({
                   active ? 'ring-1 ring-cyan-500/40' : ''
                 }`}
               >
-                <span className={`text-[11px] font-bold ${meta.textBadge}`}>{meta.label}</span>
+                <span className={`text-[11px] font-bold ${meta.textBadge}`}>{t(`patientFiles.${cat}`)}</span>
                 <p className={`mt-1 text-2xl font-bold ${meta.textBadge}`}>{count}</p>
               </button>
             );
@@ -769,7 +772,7 @@ export default function PatientMedicalFilesTab({
                   : 'bg-slate-900/60 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-800'
               }`}
             >
-              <span>{meta.label}</span>
+              <span>{t(`patientFiles.${cat}`)}</span>
               <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${active ? 'bg-cyan-500/40 text-cyan-100' : 'bg-slate-800 text-slate-400'}`}>
                 {count}
               </span>
@@ -792,14 +795,14 @@ export default function PatientMedicalFilesTab({
           <h4 className="mt-4 text-base font-bold text-slate-200">
             {filter === 'all'
               ? imagingVariant
-                ? '🩻 لا توجد دراسات لهذا المريض بعد'
-                : 'لا توجد ملفات أشعة بعد'
-              : 'لا توجد ملفات في هذا التصنيف'}
+                ? `🩻 ${t('patientFiles.noStudies')}`
+                : t('patientFiles.noMedicalFiles')
+              : t('patientFiles.noFilesInCategory')}
           </h4>
           <p className="mt-1 text-xs text-slate-400 max-w-sm mx-auto">
             {imagingVariant
-              ? 'ارفع الدراسة (بانوراما / CBCT / DICOM) أو التقرير المرافق عبر زر «إرفاق ملف جديد» أعلاه.'
-              : 'يمكنك إرفاق صور بانوراما أو دراسات DICOM أو تقارير طبية عبر زر الإرفاق أعلاه.'}
+              ? t('patientFiles.imagingEmptyHint')
+              : t('patientFiles.dentalEmptyHint')}
           </p>
         </div>
       ) : (
@@ -847,7 +850,7 @@ export default function PatientMedicalFilesTab({
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${meta.bgBadge} ${meta.textBadge}`}>
-                        {meta.label}
+                        {t(`patientFiles.${cat}`)}
                       </span>
                       <span className="font-mono text-[11px] text-slate-400">
                         {formatFileSize(file.size_bytes)}
@@ -867,16 +870,16 @@ export default function PatientMedicalFilesTab({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-bold text-slate-100" title={file.original_filename ?? 'بدون اسم'}>
-                          {file.original_filename ?? 'ملف طبي بدون اسم'}
+                        <p className="truncate text-xs font-bold text-slate-100" title={file.original_filename ?? t('patientFiles.noFilename')}>
+                          {file.original_filename ?? t('patientFiles.medicalFileNoName')}
                         </p>
                         <p className="mt-1 text-[11px] text-slate-400">
-                          {file.created_at ? new Date(file.created_at).toLocaleDateString('ar', { day: 'numeric', month: 'short', year: 'numeric' }) : 'تاريخ غير محدد'}
+                          {file.created_at ? new Date(file.created_at).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : t('patientFiles.dateUnknown')}
                         </p>
                         {linked && (
                           <span className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
                             <span>🩹</span>
-                            <span className="truncate">مرتبط بطلب: {linked.label}</span>
+                            <span className="truncate">{t('patientFiles.linkedToRequest')} {linked.label}</span>
                           </span>
                         )}
                       </div>
@@ -886,7 +889,7 @@ export default function PatientMedicalFilesTab({
                         clinicId={clinicId}
                         patientId={patientId}
                         medicalFileId={file.id}
-                        filename={file.original_filename ?? 'صورة بانوراما'}
+                        filename={file.original_filename ?? t('patientFiles.panoramaImage')}
                         authHeaders={authHeaders}
                       />
                     )}
@@ -898,7 +901,7 @@ export default function PatientMedicalFilesTab({
                         <SignedImagePreviewButton
                           fileId={file.id}
                           clinicId={clinicId}
-                          filename={file.original_filename ?? 'صورة'}
+                          filename={file.original_filename ?? t('patientFiles.image')}
                           authHeaders={authHeaders}
                         />
                       )}
@@ -907,7 +910,7 @@ export default function PatientMedicalFilesTab({
                         <PatientPdfPreviewButton
                           fileId={file.id}
                           clinicId={clinicId}
-                          filename={file.original_filename ?? 'ملف PDF'}
+                          filename={file.original_filename ?? t('patientFiles.pdfFile')}
                           authHeaders={authHeaders}
                         />
                       )}
@@ -917,10 +920,10 @@ export default function PatientMedicalFilesTab({
                         onClick={() => void handleDownload(file)}
                         disabled={isBusy}
                         className="flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-700 hover:text-white transition disabled:opacity-50"
-                        title="تنزيل الملف"
+                        title={t('patientFiles.downloadFile')}
                       >
                         <Download className="h-3 w-3" />
-                        <span>تحميل</span>
+                        <span>{t('patientFiles.download')}</span>
                       </button>
                     </div>
 
@@ -929,7 +932,7 @@ export default function PatientMedicalFilesTab({
                       onClick={() => setFileToDelete(file)}
                       disabled={isBusy}
                       className="rounded-full p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400 transition disabled:opacity-50"
-                      title="حذف الملف"
+                      title={t('patientFiles.deleteFile')}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -949,7 +952,7 @@ export default function PatientMedicalFilesTab({
             disabled={loadingMore}
             className="rounded-xl border border-slate-700 bg-slate-900 px-5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 disabled:opacity-50"
           >
-            {loadingMore ? 'جارٍ تحميل المزيد...' : 'تحميل المزيد من الملفات'}
+            {loadingMore ? t('patientFiles.loadingMore') : t('patientFiles.loadMoreFiles')}
           </button>
         </div>
       )}
@@ -965,13 +968,11 @@ export default function PatientMedicalFilesTab({
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/10">
                 <Trash2 className="h-5 w-5" />
               </div>
-              <h4 className="text-base font-bold text-slate-100">تأكيد حذف الملف</h4>
+              <h4 className="text-base font-bold text-slate-100">{t('patientFiles.confirmDelete')}</h4>
             </div>
 
             <p className="mt-3 text-xs text-slate-300 leading-relaxed">
-              هل أنت متأكد من رغبتك في حذف{' '}
-              <span className="font-bold text-white">"{fileToDelete.original_filename}"</span>؟
-              سيتم نقل الملف لسلة المحذوفات ولن يظهر بعد ذلك في ملف المريض.
+              {t('patientFiles.deleteConfirmDetails', { file: fileToDelete.original_filename || t('patientFiles.medicalFileNoName') })}
             </p>
 
             <div className="mt-6 flex items-center justify-end gap-2">
@@ -980,7 +981,7 @@ export default function PatientMedicalFilesTab({
                 onClick={() => setFileToDelete(null)}
                 className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700 hover:text-white transition"
               >
-                إلغاء
+                {t('patientFiles.cancel')}
               </button>
               <button
                 type="button"
@@ -993,7 +994,7 @@ export default function PatientMedicalFilesTab({
                 ) : (
                   <Trash2 className="h-3.5 w-3.5" />
                 )}
-                <span>حذف نهائي</span>
+                <span>{t('patientFiles.deletePermanently')}</span>
               </button>
             </div>
           </motion.div>

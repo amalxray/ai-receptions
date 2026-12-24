@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GroqProvider, isGroqConfigured } from '@/lib/ai/providers/groq';
+import {
+  GroqDentalProvider,
+  GroqImagingProvider,
+  GroqLabProvider,
+  GroqProvider,
+  isGroqConfigured,
+} from '@/lib/ai/providers/groq';
 import { getProviderHealth, registerProvider, clearProviders } from '@/lib/ai/provider';
 
 const mockLogging = vi.hoisted(() => ({ logEvent: vi.fn() }));
@@ -10,7 +16,21 @@ function okResponse(text: string, usage = { prompt_tokens: 10, completion_tokens
     JSON.stringify({
       choices: [{ message: { content: text }, finish_reason: 'stop' }],
       usage,
-      model: 'openai/gpt-oss-120b',
+      model: 'openai/gpt-oss-20b',
+    }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+}
+
+function emptyResponse(
+  finishReason = 'stop',
+  usage = { prompt_tokens: 10, completion_tokens: 0, total_tokens: 10 },
+) {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content: '' }, finish_reason: finishReason }],
+      usage,
+      model: 'openai/gpt-oss-20b',
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },
   );
@@ -26,7 +46,11 @@ describe('Groq Provider', () => {
   afterEach(() => {
     delete process.env.GROQ_API_KEY;
     delete process.env.GROQ_MODEL;
+    delete process.env.GROQ_API_KEY_DENTAL;
+    delete process.env.GROQ_API_KEY_IMAGING;
+    delete process.env.GROQ_API_KEY_LAB;
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   describe('isGroqConfigured', () => {
@@ -38,6 +62,30 @@ describe('Groq Provider', () => {
   });
 
   describe('generate()', () => {
+    it('uses the dedicated API key for each activity provider', async () => {
+      process.env.GROQ_API_KEY_DENTAL = 'gsk-dental-test-key';
+      process.env.GROQ_API_KEY_IMAGING = 'gsk-imaging-test-key';
+      process.env.GROQ_API_KEY_LAB = 'gsk-lab-test-key';
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(okResponse('ok'))
+        .mockResolvedValueOnce(okResponse('ok'))
+        .mockResolvedValueOnce(okResponse('ok'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await GroqDentalProvider.generate({ prompt: 'dental' });
+      await GroqImagingProvider.generate({ prompt: 'imaging' });
+      await GroqLabProvider.generate({ prompt: 'lab' });
+
+      expect(fetchMock.mock.calls.map(([, init]) => init.headers.Authorization)).toEqual([
+        'Bearer gsk-dental-test-key',
+        'Bearer gsk-imaging-test-key',
+        'Bearer gsk-lab-test-key',
+      ]);
+      expect(GroqDentalProvider.activityType).toBe('clinic');
+      expect(GroqImagingProvider.activityType).toBe('imaging_center');
+      expect(GroqLabProvider.activityType).toBe('dental_lab');
+    });
+
     it('succeeds with a valid provider response and maps tokens', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse('مرحباً! كيف أساعدك؟')));
 
@@ -47,7 +95,63 @@ describe('Groq Provider', () => {
       expect(result.promptTokens).toBe(10);
       expect(result.completionTokens).toBe(5);
       expect(result.totalTokens).toBe(15);
-      expect(result.model).toBe('openai/gpt-oss-120b');
+      expect(result.model).toBe('openai/gpt-oss-20b');
+      expect(mockLogging.logEvent).toHaveBeenCalledWith(
+        'groq_generate_response',
+        expect.objectContaining({
+          finish_reason: 'stop',
+          completion_tokens: 5,
+        }),
+        'info',
+      );
+    });
+
+    it('retries an empty response and returns content from a later attempt', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(emptyResponse())
+        .mockResolvedValueOnce(okResponse('تم إنشاء المحتوى'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const resultPromise = GroqProvider.generate({ prompt: 'اكتب مقالاً' });
+      await vi.advanceTimersByTimeAsync(2000);
+      const result = await resultPromise;
+
+      expect(result.text).toBe('تم إنشاء المحتوى');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(mockLogging.logEvent).toHaveBeenCalledWith(
+        'groq_generate_response',
+        expect.objectContaining({
+          finish_reason: 'stop',
+          completion_tokens: 0,
+          attempt: 1,
+        }),
+        'warn',
+      );
+    });
+
+    it('fails after two empty responses and logs the final usage details', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(emptyResponse('length')));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const resultPromise = GroqProvider.generate({ prompt: 'اكتب مقالاً' });
+      const rejection = expect(resultPromise).rejects.toThrow(
+        /Groq returned empty response after 2 attempts \(finish_reason: length, completion_tokens: 0\)/,
+      );
+      await vi.advanceTimersByTimeAsync(2000);
+
+      await rejection;
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(mockLogging.logEvent).toHaveBeenCalledWith(
+        'groq_generate_response',
+        expect.objectContaining({
+          finish_reason: 'length',
+          completion_tokens: 0,
+          attempt: 2,
+        }),
+        'warn',
+      );
     });
 
     it('posts to the OpenAI-compatible chat endpoint with the bearer key', async () => {
@@ -60,10 +164,25 @@ describe('Groq Provider', () => {
       expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
       expect(init.headers.Authorization).toBe('Bearer gsk-test-key-not-real');
       const body = JSON.parse(init.body);
-      expect(body.model).toBe('openai/gpt-oss-120b');
+      expect(body.model).toBe('openai/gpt-oss-20b');
       expect(body.max_tokens).toBe(64);
       expect(body.temperature).toBe(0.5);
       expect(body.messages[0]).toEqual({ role: 'user', content: 'hi' });
+    });
+
+    it('uses an explicitly requested model and token budget', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(okResponse('ok'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await GroqProvider.generate({
+        prompt: 'long article',
+        model: 'openai/gpt-oss-20b',
+        maxTokens: 6000,
+      });
+
+      const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(body.model).toBe('openai/gpt-oss-20b');
+      expect(body.max_tokens).toBe(6000);
     });
 
     it('sends JSON object mode when responseFormat is json', async () => {
@@ -74,6 +193,35 @@ describe('Groq Provider', () => {
 
       const body = JSON.parse(fetchMock.mock.calls[0][1].body);
       expect(body.response_format).toEqual({ type: 'json_object' });
+    });
+
+    it('retries Groq JSON token-limit failures once with a larger capped budget', async () => {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({
+          error: {
+            code: 'json_validate_failed',
+            message: 'max completion tokens reached before generating a valid document',
+          },
+        }), { status: 400 }))
+        .mockResolvedValueOnce(okResponse('{"subject":"عنوان","body":"نص"}'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const result = await GroqProvider.generate({
+        prompt: 'Return a JSON email',
+        responseFormat: 'json',
+        maxTokens: 2000,
+      });
+
+      expect(result.text).toBe('{"subject":"عنوان","body":"نص"}');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).max_tokens))
+        .toEqual([2000, 4000]);
+      expect(mockLogging.logEvent).toHaveBeenCalledWith('groq_generate_retry', {
+        provider: 'groq',
+        reason: 'json_token_limit',
+        attempt: 1,
+        max_tokens: 4000,
+      }, 'warn');
     });
 
     it('does not send a response format when responseFormat is omitted', async () => {

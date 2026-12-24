@@ -1,6 +1,6 @@
 import {
   buildProspectSalesEmail,
-  generateSalesEmail,
+  generateProspectOutreachEmail,
 } from '@/lib/services/marketing/marketing-agent';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getEmailProvider } from '@/lib/communications/email/provider';
@@ -8,12 +8,16 @@ import { getAppBaseUrl } from '@/lib/communications/links';
 import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 export const DAILY_EMAIL_LIMIT = 50;
+export const NEEDS_ENRICHMENT_CODE = 'NEEDS_ENRICHMENT';
+export const NEEDS_ENRICHMENT_MESSAGE = 'هذه العيادة بحاجة إلى إثراء بياناتها قبل التواصل. أضف وسيلة تواصل أولاً.';
+const STALE_QUEUED_EMAIL_MS = 60 * 60 * 1000;
 export type ProspectEmailType = 'initial' | 'follow_up_1' | 'follow_up_2' | 'manual';
 
 type ProspectRecord = {
   id: string;
   clinic_name: string;
   doctor_name: string | null;
+  notes: string | null;
   email: string | null;
   city: string;
   status: string;
@@ -33,11 +37,13 @@ type EligibleProspect = Pick<ProspectRecord, 'email' | 'unsubscribed_at'>;
 
 export class ProspectEmailError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = 'ProspectEmailError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -97,6 +103,23 @@ export async function claimEmailSlot(
   type: ProspectEmailType,
   content: { subject: string; body: string } = { subject: '(pending)', body: '' },
 ): Promise<string | null> {
+  const staleBefore = new Date(Date.now() - STALE_QUEUED_EMAIL_MS).toISOString();
+  const { error: staleReservationError } = await supabaseAdmin
+    .from('prospect_emails')
+    .update({
+      status: 'failed',
+      error: 'حُرّر الحجز تلقائياً بعد بقائه في قائمة الانتظار لأكثر من ساعة.',
+    })
+    .eq('prospect_id', prospectId)
+    .eq('type', type)
+    .eq('status', 'queued')
+    .lt('created_at', staleBefore)
+    .select('id')
+    .maybeSingle();
+  if (staleReservationError) {
+    throw new ProspectEmailError(500, `تعذّر تحرير حجز البريد العالق: ${staleReservationError.message}`);
+  }
+
   const { data, error } = await supabaseAdmin
     .from('prospect_emails')
     .insert({
@@ -115,16 +138,27 @@ export async function claimEmailSlot(
   return data.id;
 }
 
-async function loadProspect(id: string): Promise<ProspectRecord> {
+type BatchSendableStatus = 'new' | 'contacted';
+
+async function loadProspect(
+  id: string,
+  allowedStatuses?: readonly BatchSendableStatus[],
+): Promise<ProspectRecord> {
   const { data, error } = await supabaseAdmin
     .from('prospects')
-    .select('id, clinic_name, doctor_name, email, city, status, metadata, unsubscribe_token, unsubscribed_at')
+    .select('id, clinic_name, doctor_name, notes, email, city, status, metadata, unsubscribe_token, unsubscribed_at')
     .eq('id', id)
     .maybeSingle();
   if (error) throw new ProspectEmailError(500, `تعذر تحميل العيادة: ${error.message}`);
   if (!data) throw new ProspectEmailError(404, 'العيادة المحتملة غير موجودة.');
 
   const prospect = data as ProspectRecord;
+  if (prospect.status === 'needs_enrichment') {
+    throw new ProspectEmailError(409, NEEDS_ENRICHMENT_MESSAGE, NEEDS_ENRICHMENT_CODE);
+  }
+  if (allowedStatuses && !allowedStatuses.some((status) => status === prospect.status)) {
+    throw new ProspectEmailError(409, 'تم تخطي السجل لأن حالته الحالية لا تسمح بالإرسال الأولي.');
+  }
   if (!prospect.email?.trim()) throw new ProspectEmailError(400, 'لا يوجد بريد إلكتروني لهذه العيادة.');
   if (!(await canSendEmail(prospect))) {
     throw new ProspectEmailError(409, 'تم إلغاء الاشتراك لهذا البريد الإلكتروني، ولن يتم إرسال رسائل إليه.');
@@ -138,23 +172,34 @@ async function loadProspect(id: string): Promise<ProspectRecord> {
 export async function sendProspectEmail(
   id: string,
   input: ProspectEmailInput,
-  options: { useDefaultBody?: boolean; type?: ProspectEmailType } = {},
+  options: {
+    useDefaultBody?: boolean;
+    type?: ProspectEmailType;
+    allowedStatuses?: readonly BatchSendableStatus[];
+  } = {},
 ) {
-  const prospect = await loadProspect(id);
+  const prospect = await loadProspect(id, options.allowedStatuses);
   const subject = input.subject?.trim() || defaultSubject(prospect.clinic_name);
   let body = input.body?.trim() || '';
 
   if (!body && input.generateDraft) {
-    body = await generateSalesEmail(
+    body = generateProspectOutreachEmail(
       prospect.clinic_name,
-      prospect.doctor_name?.trim() || 'فريق العيادة',
-      `العيادة تقع في مدينة ${prospect.city}. اكتب مسودة افتتاحية مخصصة للتواصل الأول.`,
+      prospect.doctor_name?.trim() || '',
+      prospect.notes?.trim() || `عيادتكم في مدينة ${prospect.city}`,
     );
   }
   if (!body && options.useDefaultBody) body = defaultBody(prospect);
   if (!body) throw new ProspectEmailError(400, 'أدخل نص الرسالة أو فعّل توليد المسودة بالذكاء الاصطناعي.');
 
-  if (input.preview) return { id: prospect.id, email: prospect.email, subject, body, preview: true };
+  const unsubscribeUrl = new URL(
+    `/unsubscribe/${encodeURIComponent(prospect.unsubscribe_token)}`,
+    getAppBaseUrl(),
+  ).toString();
+  const unsubscribeLine = `لإلغاء الاشتراك: ${unsubscribeUrl}`;
+  const finalBody = body.includes(unsubscribeUrl) ? body : `${body.trim()}\n\n${unsubscribeLine}`;
+
+  if (input.preview) return { id: prospect.id, email: prospect.email, subject, body: finalBody, preview: true };
 
   const provider = getEmailProvider();
   if (provider.name !== 'resend') {
@@ -166,12 +211,6 @@ export async function sendProspectEmail(
     throw new ProspectEmailError(429, `تم الوصول إلى الحد اليومي للإرسال (${DAILY_EMAIL_LIMIT}).`);
   }
 
-  const unsubscribeUrl = new URL(
-    `/unsubscribe/${encodeURIComponent(prospect.unsubscribe_token)}`,
-    getAppBaseUrl(),
-  ).toString();
-  const unsubscribeLine = `لإلغاء الاشتراك: ${unsubscribeUrl}`;
-  const finalBody = body.includes(unsubscribeUrl) ? body : `${body.trim()}\n\n${unsubscribeLine}`;
   const emailType = options.type ?? 'manual';
   const emailId = await claimEmailSlot(prospect.id, emailType, { subject, body: finalBody });
   if (!emailId) {

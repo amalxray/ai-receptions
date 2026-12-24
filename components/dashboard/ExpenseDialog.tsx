@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 /**
  * G — "+ مصروف" dialog (financial intelligence page).
@@ -12,13 +13,6 @@ import { useEffect, useState } from 'react';
 
 type ExpenseCategory = { id: string; name: string; is_active?: boolean; active?: boolean };
 
-const EXPENSE_METHODS: Array<{ value: string; label: string }> = [
-  { value: 'cash', label: 'نقداً' },
-  { value: 'card', label: 'بطاقة' },
-  { value: 'bank_transfer', label: 'حوالة بنكية' },
-  { value: 'other', label: 'أخرى' },
-];
-
 type Props = {
   clinicId: string;
   authHeaders: () => Promise<Record<string, string>>;
@@ -28,6 +22,7 @@ type Props = {
 };
 
 export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, onSaved }: Props) {
+  const t = useTranslations('dashboard');
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [categoryId, setCategoryId] = useState('');
   const [newCategory, setNewCategory] = useState('');
@@ -55,7 +50,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
         const payload = await response.json();
         if (isMounted) {
           if (!response.ok) {
-            setCategoriesError('تعذر تحميل الفئات. حاول التحديث.');
+            setCategoriesError(t('expensesPage.categoryLoadFailed'));
             setCategories([]);
             return;
           }
@@ -66,7 +61,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
         }
       } catch {
         if (isMounted) {
-          setCategoriesError('تعذر تحميل الفئات. حاول التحديث.');
+          setCategoriesError(t('expensesPage.categoryLoadFailed'));
           setCategories([]);
         }
       }
@@ -74,7 +69,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
     return () => {
       isMounted = false;
     };
-  }, [open, clinicId, authHeaders]);
+  }, [open, clinicId, authHeaders, t]);
 
   if (!open) return null;
 
@@ -85,36 +80,37 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4" role="dialog" aria-modal="true">
       <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-white">تسجيل مصروف</h3>
-          <button type="button" onClick={onClose} className="text-slate-400 transition hover:text-white" aria-label="إغلاق">
+          <h3 className="text-base font-semibold text-white">{t('expensesPage.recordExpense')}</h3>
+          <button type="button" onClick={onClose} className="text-slate-400 transition hover:text-white" aria-label={t('expensesPage.close')}>
             ✕
           </button>
         </div>
 
         <label className="block space-y-1">
-          <span className="text-xs text-slate-400">المبلغ *</span>
+          <span className="text-xs text-slate-400">{t('expensesPage.amountRequired')}</span>
           <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} placeholder="0.00" />
         </label>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block space-y-1">
-            <span className="text-xs text-slate-400">طريقة الدفع</span>
+            <span className="text-xs text-slate-400">{t('expensesPage.paymentMethod')}</span>
             <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
-              {EXPENSE_METHODS.map((m) => (
-                <option key={m.value} value={m.value}>{m.label}</option>
-              ))}
+              <option value="cash">{t('expensesPage.cash')}</option>
+              <option value="card">{t('expensesPage.card')}</option>
+              <option value="bank_transfer">{t('expensesPage.bankTransfer')}</option>
+              <option value="other">{t('expensesPage.otherMethod')}</option>
             </select>
           </label>
           <label className="block space-y-1">
-            <span className="text-xs text-slate-400">التاريخ</span>
+            <span className="text-xs text-slate-400">{t('expensesPage.date')}</span>
             <input type="date" value={spentAt} onChange={(e) => setSpentAt(e.target.value)} className={inputClass} />
           </label>
         </div>
         <div className="space-y-2">
           <label className="block space-y-1">
-            <span className="text-xs text-slate-400">الفئة</span>
+            <span className="text-xs text-slate-400">{t('expensesPage.category')}</span>
             <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
-              <option value="">غير مصنّف</option>
+              <option value="">{t('expensesPage.categoryUncategorized')}</option>
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>{category.name}</option>
               ))}
@@ -123,7 +119,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
           {categoriesError ? <p className="text-xs text-rose-300">{categoriesError}</p> : null}
           {!showNewCategoryInput ? (
             <button type="button" onClick={() => setShowNewCategoryInput(true)} className="text-xs font-medium text-cyan-300 transition hover:text-cyan-200">
-              ➕ إضافة فئة جديدة
+              ➕ {t('expensesPage.newCategory')}
             </button>
           ) : (
             <div className="flex gap-2">
@@ -132,7 +128,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
                 value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value)}
                 className={`${inputClass} flex-1`} 
-                placeholder="اسم الفئة"
+                placeholder={t('expensesPage.categoryName')}
                 maxLength={80}
               />
               <button
@@ -141,24 +137,24 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
                 disabled={savingCategory || !newCategory.trim()}
                 className="rounded-lg bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {savingCategory ? 'جارٍ...' : 'حفظ'}
+                {savingCategory ? '...' : t('expensesPage.save')}
               </button>
             </div>
           )}
         </div>
 
         <label className="block space-y-1">
-          <span className="text-xs text-slate-400">المورّد / الجهة</span>
-          <input type="text" value={vendor} onChange={(e) => setVendor(e.target.value)} className={inputClass} placeholder="مثال: مخبر التركيبات" maxLength={120} />
+          <span className="text-xs text-slate-400">{t('expensesPage.vendor')}</span>
+          <input type="text" value={vendor} onChange={(e) => setVendor(e.target.value)} className={inputClass} placeholder={t('expensesPage.vendorExample')} maxLength={120} />
         </label>
 
         <label className="block space-y-1">
-          <span className="text-xs text-slate-400">ملاحظات</span>
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={inputClass} placeholder="اختياري" maxLength={500} />
+          <span className="text-xs text-slate-400">{t('expensesPage.notes')}</span>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={inputClass} placeholder={t('expensesPage.optional')} maxLength={500} />
         </label>
 
         <label className="block space-y-1">
-          <span className="text-xs text-slate-400">إرفاق فاتورة (اختياري)</span>
+          <span className="text-xs text-slate-400">{t('expensesPage.attachInvoice')}</span>
           <input
             type="file"
             accept=".pdf,image/jpeg,image/png"
@@ -169,12 +165,12 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
         </label>
 
         {message ? (
-          <p className={`rounded-lg px-3 py-2 text-xs ${message.startsWith('تم') ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>{message}</p>
+          <p className={`rounded-lg px-3 py-2 text-xs ${message === t('expensesPage.saveSuccess') || message === t('expensesPage.saveSuccessUploadFailed') ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>{message}</p>
         ) : null}
 
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="rounded-full border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500">
-            إلغاء
+            {t('expensesPage.cancel')}
           </button>
           <button
             type="button"
@@ -182,7 +178,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
             disabled={saving || !amount.trim() || Number(amount) <= 0}
             className="rounded-full bg-cyan-500 px-5 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {saving ? 'جارٍ الحفظ...' : 'حفظ المصروف'}
+            {saving ? t('expensesPage.saving') : t('expensesPage.saveExpense')}
           </button>
         </div>
       </div>
@@ -202,8 +198,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok) {
-        const apiMessage = (payload as { error?: string } | null)?.error;
-        setCategoriesError(apiMessage ? `تعذر حفظ الفئة: ${apiMessage}` : 'تعذر حفظ الفئة. حاول مرة أخرى.');
+        setCategoriesError(t('expensesPage.categorySaveFailed'));
         return;
       }
 
@@ -219,7 +214,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
       setShowNewCategoryInput(false);
       setCategoriesError(null);
     } catch {
-      setCategoriesError('تعذر حفظ الفئة. حاول مرة أخرى.');
+      setCategoriesError(t('expensesPage.categorySaveFailed'));
     } finally {
       setSavingCategory(false);
     }
@@ -229,7 +224,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
     if (!clinicId || saving) return;
     const parsedAmount = Number(amount);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      setMessage('أدخل مبلغاً صحيحاً أكبر من صفر');
+      setMessage(t('expensesPage.amountInvalid'));
       return;
     }
     setSaving(true);
@@ -256,8 +251,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
         // Non-JSON body (edge error page) — handled by the !response.ok branch.
       }
       if (!response.ok) {
-        const apiMessage = (payload as { error?: string } | null)?.error;
-        setMessage(apiMessage ? `تعذر الحفظ: ${apiMessage}` : `تعذر حفظ المصروف (${response.status})`);
+        setMessage(t('expensesPage.expenseSaveFailed'));
         return;
       }
 
@@ -273,10 +267,8 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
           headers: await authHeaders(),
           body: formData,
         });
-        const uploadPayload = await uploadResponse.json().catch(() => null);
         if (!uploadResponse.ok) {
-          const uploadError = (uploadPayload as { error?: string } | null)?.error;
-          setMessage(`تم حفظ المصروف بنجاح، لكن تعذر رفع الفاتورة${uploadError ? `: ${uploadError}` : ''}. يمكنك إرفاقها لاحقاً من تعديل المصروف.`);
+          setMessage(t('expensesPage.saveSuccessUploadFailed'));
           setAmount('');
           setVendor('');
           setNotes('');
@@ -286,7 +278,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
         }
       }
 
-      setMessage('تم حفظ المصروف بنجاح');
+      setMessage(t('expensesPage.saveSuccess'));
       setAmount('');
       setVendor('');
       setNotes('');
@@ -294,7 +286,7 @@ export default function ExpenseDialog({ clinicId, authHeaders, open, onClose, on
       onSaved();
       onClose();
     } catch {
-      setMessage('تعذر الاتصال بالخدمة — تحقق من الشبكة');
+      setMessage(t('expensesPage.serviceUnavailable'));
     } finally {
       setSaving(false);
     }

@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { useLocale, useTranslations } from 'next-intl';
 import { ChevronLeft, Phone } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -9,7 +10,7 @@ import {
   patientStatusTone,
   type PatientSearchRecord,
 } from '@/lib/services/patientSearch';
-import { formatManualAgeAr, readManualAge } from '@/components/dashboard/patients/smartProfile';
+import { formatManualAgeAr, parseManualAge, readManualAge } from '@/components/dashboard/patients/smartProfile';
 import { usePressRipple } from '@/components/dashboard/patients/PatientSearchBar';
 
 /**
@@ -37,10 +38,19 @@ export default function PatientSearchResult({
   active = false,
   onSelect,
 }: PatientSearchResultProps) {
+  const locale = useLocale();
+  const t = useTranslations('dashboard');
   const tone = patientStatusTone(patient.status);
   const { spawn, layer } = usePressRipple();
   const segments = highlightSegments(patient.name, query);
-  const ageLabel = formatManualAgeAr(readManualAge(patient.metadata));
+  const ageYears = parseManualAge(readManualAge(patient.metadata));
+  const ageLabel = locale === 'en'
+    ? ageYears === null
+      ? t('patientsPage.notSpecified')
+      : ageYears === 0
+        ? t('patientsPage.ageUnderOne')
+        : `${new Intl.NumberFormat(locale).format(ageYears)} ${t('patientsPage.years')}`
+    : formatManualAgeAr(readManualAge(patient.metadata));
   const href = `/dashboard/${encodeURIComponent(clinicSlug || 'clinic')}/patients/${encodeURIComponent(patient.id)}`;
   const glowClasses = [
     'hover:shadow-[0_0_15px_rgba(59,130,246,0.8)]',
@@ -114,9 +124,9 @@ export default function PatientSearchResult({
                   </span>
                 </span>
               ) : (
-                <span className="text-slate-500">بدون هاتف</span>
+                <span className="text-slate-500">{t('patientsPage.withoutPhone')}</span>
               )}
-              {ageLabel !== 'غير محدد' ? <span>• 🎂 {ageLabel}</span> : null}
+              {ageLabel !== t('patientsPage.notSpecified') ? <span>• 🎂 {ageLabel}</span> : null}
               {patient.source ? <span>• {patient.source}</span> : null}
             </div>
           </div>

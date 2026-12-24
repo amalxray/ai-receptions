@@ -12,6 +12,7 @@
  * clinics.settings.print_config. Both are JSONB and require no schema change.
  */
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
   authorizeClinicRequest,
@@ -23,6 +24,7 @@ import { logEvent } from '@/lib/server/logging';
 import { writeAuditLog } from '@/lib/services/auditService';
 import {
   getPublicPageConfig,
+  resolveClinicPublicPageSlug,
   updateClinicPrintConfig,
   updatePublicPageConfig,
 } from '@/lib/services/clinicPublicConfig';
@@ -31,9 +33,10 @@ import {
   PRINT_LOGO_ALIGNMENTS,
   PRINT_LOGO_SIZES,
 } from '@/lib/services/clinicPrintConfig';
+import { SOCIAL_SHARE_ITEMS } from '@/lib/services/socialShareSettings';
 
 const SECTION_ORDER_KEYS = [
-  'hero', 'about', 'services', 'clinic_services', 'providers', 'hours', 'offers', 'gallery',
+  'hero', 'socialShare', 'about', 'services', 'clinic_services', 'providers', 'hours', 'offers', 'gallery',
   'beforeAfter', 'badges', 'contact', 'bookingCta', 'aiCta', 'qrShare',
   'achievements', 'testimonials', 'articles', 'news',
 ] as const;
@@ -71,6 +74,13 @@ const patchSchema = z.object({
       website: z.string().max(600).nullable().optional(),
       email: z.string().max(255).nullable().optional(),
     })
+    .optional(),
+  social_share: z
+    .object({
+      order: z.array(z.enum(SOCIAL_SHARE_ITEMS)).max(SOCIAL_SHARE_ITEMS.length).optional(),
+      enabled: z.record(z.enum(SOCIAL_SHARE_ITEMS), z.boolean()).optional(),
+    })
+    .strict()
     .optional(),
   sections: z.record(z.boolean()).optional(),
   sections_order: z.array(z.enum(SECTION_ORDER_KEYS)).max(SECTION_ORDER_KEYS.length).optional(),
@@ -173,6 +183,7 @@ export async function PATCH(req: Request) {
       );
     }
 
+    const clinicSlug = await resolveClinicPublicPageSlug(clinicId);
     const publicPagePatch = { ...parsed.data };
     delete publicPagePatch.print_config;
     if (Object.keys(publicPagePatch).length > 0) {
@@ -188,6 +199,9 @@ export async function PATCH(req: Request) {
       const result = await updateClinicPrintConfig(clinicId, parsed.data.print_config);
       if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
     }
+
+    revalidatePath(`/${encodeURIComponent(clinicSlug)}`, 'page');
+    revalidatePath(`/dashboard/${encodeURIComponent(clinicSlug)}/public-page`, 'page');
 
     await writeAuditLog({
       clinicId,

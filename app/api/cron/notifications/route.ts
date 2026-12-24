@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { processNotificationQueueWithDispatcher } from '@/lib/communications/dispatcher';
 import { logEvent } from '@/lib/server/logging';
+import { processWebPushReminders } from '@/lib/services/webPushCron';
+
+export const dynamic = 'force-dynamic';
 
 /**
  * Cron route handler that periodically processes the notification queue.
@@ -18,21 +21,19 @@ import { logEvent } from '@/lib/server/logging';
  * Communication failures never change appointment state.
  */
 export async function GET(req: Request) {
-  try {
-    // Optional: verify a cron secret if configured
-    const cronSecret = process.env.CRON_SECRET;
-    if (cronSecret) {
-      const auth = req.headers.get('authorization') || '';
-      const token = auth.replace(/^Bearer\s+/i, '');
-      if (token !== cronSecret) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-      }
-    }
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) return NextResponse.json({ error: 'Cron authorization is not configured' }, { status: 503 });
+  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  if (token !== cronSecret) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  try {
     const results = await processNotificationQueueWithDispatcher({ limit: 50 });
+    const webPush = await processWebPushReminders({ limit: 50 });
 
     logEvent('notification_queue_processed', {
       processed: results.length,
+      web_push_appointments: webPush.appointments,
+      web_push_skipped: webPush.skipped,
     });
 
     return NextResponse.json({ data: { processed: results.length } });

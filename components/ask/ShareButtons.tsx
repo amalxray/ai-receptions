@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { PRODUCTION_BASE_URL } from '@/lib/communications/links';
 
 /** Share row: native share, WhatsApp, Facebook, X — with clipboard fallback. */
 export default function ShareButtons({ url, title, compact = false }: { url: string; title: string; compact?: boolean }) {
+  const t = useTranslations('publicPage');
   const [copied, setCopied] = useState(false);
   // Canonical domain for SSR/first paint, then the origin the visitor is
   // actually on. Never a stale build-time NEXT_PUBLIC_APP_URL value.
@@ -29,7 +31,7 @@ export default function ShareButtons({ url, title, compact = false }: { url: str
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" onClick={() => void share()} className={compact ? btn : 'rounded-full bg-cyan-500/20 px-4 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/30'}>
-        {copied ? '✓ نُسخ الرابط' : '📤 مشاركة'}
+        {copied ? '✓ نُسخ الرابط' : `📤 ${t('share')}`}
       </button>
       <a href={`https://wa.me/?text=${encodeURIComponent(title + ' — ' + full)}`} target="_blank" rel="noopener noreferrer" className={btn}>💬 واتساب</a>
       <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(full)}`} target="_blank" rel="noopener noreferrer" className={btn}>📘 فيسبوك</a>

@@ -30,11 +30,6 @@ export default function PortalBalancePage() {
   return (
     <main dir="rtl" style={{ maxWidth: 640, margin: '40px auto', padding: 24 }}>
       <h1 style={{ fontSize: 20 }}>رصيدي وكشف الحساب</h1>
-      <nav style={{ margin: '12px 0', fontSize: 14, display: 'grid', gap: 4 }}>
-        <a href="/portal">مواعيدي</a>
-        <a href="/portal/invoices">فواتيري</a>
-        <a href="/portal/payments">مدفوعاتي</a>
-      </nav>
       <div style={{ display: 'grid', gap: 8, margin: '16px 0' }}>
         <div style={{ background: statement.outstanding > 0 ? '#fdf2e9' : '#e7f5ee', padding: 12, borderRadius: 8 }}>
           الرصيد المستحق: <strong>{statement.outstanding}</strong>

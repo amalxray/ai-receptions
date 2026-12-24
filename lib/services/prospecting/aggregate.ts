@@ -1,8 +1,12 @@
 import { searchClinics } from './openstreetmap';
-import { searchFoursquareClinics } from './foursquare';
+import { FOURSQUARE_DENTAL_CATEGORY_ID, searchFoursquareClinicsGrid } from './foursquare';
 import { searchGeoapifyClinics } from './geoapify';
 import { getCountries, getCountryCallingCode, isSupportedCountry } from 'libphonenumber-js';
-import type { ProspectClinic } from './types';
+import type {
+  AcceptedProspectClinic,
+  DiscoveryProspectStatus,
+  ProspectClinic,
+} from './types';
 
 export type SourceReport = { name: string; count: number; error?: string; filtered?: number };
 
@@ -33,37 +37,48 @@ const EXCLUDED_NAME_PATTERNS = [
   /testing/i,
 ];
 
-const GENERIC_NAMES = new Set([
-  'clinic',
-  'dentist',
-  'medical center',
-  'health clinic',
-  'medical clinic',
-  'doctor',
-  'عيادة',
-  'مركز',
-]);
+const DENTAL_NAME_PATTERN = /dentist|dental|dentaire|orthodont|endodont|periodont|أسنان|اسنان/i;
+const NON_DENTAL_NAME_PATTERN = /ophthalm|\beye\b|عين|عيون|dermatolog|جلدية|gyne|نساء|neurolog|أعصاب|urolog|مسالك|\bENT\b|أنف|أذن|fertility|إخصاب|physio|علاج\s+طبيعي|pharm|صيدلية/i;
 
-const DENTAL_NAME_PATTERN = /أسنان|بانوراما|أشعة أسنان|تصوير أسنان|\bdent\b|tooth|panorama|dental x[- ]ray|dental imaging/i;
+function hasDentalEvidence(clinic: ProspectClinic): boolean {
+  const name = clinic.clinic_name.trim();
+  const tags = clinic.metadata.tags ?? {};
+  const sourceCategory = clinic.source === 'openstreetmap'
+    && (
+      tags.amenity === 'dentist'
+      || tags.healthcare === 'dentist'
+      || tags['healthcare:speciality'] === 'dentistry'
+      || tags['nominatim:type'] === 'dentist'
+      || tags.medical_specialty === 'dentistry'
+    );
+  const foursquareCategories = (tags['foursquare:categories'] ?? '').split(',').map((category) => category.trim());
+  const foursquareDentist = clinic.source === 'foursquare'
+    && (foursquareCategories.includes(FOURSQUARE_DENTAL_CATEGORY_ID)
+      || /dentist|dental|dentaire|orthodont|endodont|periodont/i.test(tags['foursquare:category_names'] ?? ''));
+  const geoapifyDentist = clinic.source === 'geoapify'
+    && clinic.metadata.categories?.includes('healthcare.dentist') === true;
+
+  return sourceCategory || foursquareDentist || geoapifyDentist || DENTAL_NAME_PATTERN.test(name);
+}
+
+function hasContactMethod(clinic: ProspectClinic): boolean {
+  return Boolean(clinic.phone?.trim() || clinic.email?.trim() || clinic.website?.trim());
+}
+
+export function getProspectStatus(clinic: ProspectClinic): DiscoveryProspectStatus {
+  if (!countryMatchesPhone(clinic.country, clinic.phone ?? null) || !isDentalRelevant(clinic)) {
+    return 'rejected';
+  }
+  return hasContactMethod(clinic) ? 'new' : 'needs_enrichment';
+}
 
 export function isDentalRelevant(clinic: ProspectClinic): boolean {
   const name = clinic.clinic_name.trim();
   if (!name || /[\u0590-\u05FF]/.test(name)) return false;
   if (EXCLUDED_NAME_PATTERNS.some((pattern) => pattern.test(`${name} ${clinic.address ?? ''}`))) return false;
-  if (!clinic.phone && !clinic.email && !clinic.website) return false;
-  if (GENERIC_NAMES.has(name.toLocaleLowerCase('ar')) && !clinic.phone && !clinic.email && !clinic.website) return false;
+  if (NON_DENTAL_NAME_PATTERN.test(name)) return false;
 
-  const tags = clinic.metadata.tags ?? {};
-  const categories = Object.values(tags).join(' ').toLocaleLowerCase('en');
-  const sourceCategory = clinic.source === 'openstreetmap'
-    && ['dentist', 'healthcare:dentist'].some((value) => Object.values(tags).some((tag) => tag.toLowerCase() === value));
-  const foursquareDentist = clinic.source === 'foursquare'
-    && (/(^|,)(15014|15015)(,|$)/.test(tags['foursquare:categories'] ?? '')
-      || /dentist|dental hygienist/i.test(tags['foursquare:category_names'] ?? ''));
-  const geoapifyDentist = clinic.source === 'geoapify' && categories.includes('healthcare.dentist');
-
-  return sourceCategory || foursquareDentist || geoapifyDentist || DENTAL_NAME_PATTERN.test(name)
-    || clinic.source === 'geoapify';
+  return hasDentalEvidence(clinic);
 }
 
 function normalizePhone(value: string | undefined) {
@@ -86,9 +101,40 @@ function normalizeName(value: string) {
 }
 
 function dedupeKey(clinic: ProspectClinic) {
+  const normalizedName = normalizeName(clinic.clinic_name);
+  const normalizedCity = normalizeName(clinic.city);
   return normalizePhone(clinic.phone)
-    ?? websiteDomain(clinic.website)
-    ?? `${normalizeName(clinic.clinic_name)}:${normalizeName(clinic.city)}`;
+    || websiteDomain(clinic.website)
+    || (normalizedName && normalizedCity ? `${normalizedName}:${normalizedCity}` : clinic.source_id);
+}
+
+function dedupeRejectionReason(clinic: ProspectClinic) {
+  if (normalizePhone(clinic.phone)) return 'مكرر حسب الهاتف (القيمة مخفية)';
+  if (websiteDomain(clinic.website)) return 'مكرر حسب نطاق الموقع';
+  if (normalizeName(clinic.clinic_name) && normalizeName(clinic.city)) return 'مكرر حسب الاسم والمدينة';
+  return 'مكرر حسب source_id';
+}
+
+function qualityRejectionReason(clinic: ProspectClinic) {
+  const name = clinic.clinic_name.trim();
+  if (!name) return 'اسم فارغ';
+  if (/[\u0590-\u05FF]/.test(name)) return 'الاسم يحتوي أحرفاً عبرية';
+  if (EXCLUDED_NAME_PATTERNS.some((pattern) => pattern.test(`${name} ${clinic.address ?? ''}`))) {
+    return 'الاسم أو العنوان يطابق قائمة الاستبعاد العامة';
+  }
+  if (NON_DENTAL_NAME_PATTERN.test(name)) return 'التخصص ضمن قائمة الاستبعاد';
+
+  return hasDentalEvidence(clinic)
+    ? 'رفض غير متوقع من فلتر الجودة'
+    : 'لا يوجد دليل أسنان في الاسم أو فئة المصدر';
+}
+
+function ensureProvenance(clinic: ProspectClinic): ProspectClinic {
+  return {
+    ...clinic,
+    source: clinic.source,
+    source_id: clinic.source_id || `${clinic.source}:${normalizeName(clinic.clinic_name)}:${normalizeName(clinic.city)}`,
+  };
 }
 
 function richnessScore(clinic: ProspectClinic) {
@@ -115,6 +161,14 @@ export function countryMatchesPhone(country: string, phone: string | null): bool
     : trimmedPhone.startsWith('00')
       ? phoneDigits.slice(2)
       : phoneDigits;
+
+  // Palestinian mobile numbers are commonly published with +972/972 even
+  // though libphonenumber-js identifies Palestine's canonical calling code as
+  // +970. Preserve these numbers instead of treating the shared prefix as a
+  // country mismatch.
+  if (internationalDigits.startsWith('972') || (!isInternational && phoneDigits.startsWith('972'))) {
+    return true;
+  }
 
   if (ARAB_COUNTRIES.has(countryCode)
     && ((isInternational && internationalDigits.startsWith('1'))
@@ -146,17 +200,30 @@ export function countryMatchesPhone(country: string, phone: string | null): bool
 }
 
 export async function fetchAllClinics(city: string, country: string): Promise<{
-  clinics: ProspectClinic[];
+  clinics: AcceptedProspectClinic[];
   sources: SourceReport[];
 }> {
   const jobs = [
     { name: 'Nominatim', run: () => searchClinics(city, country) as Promise<ProspectClinic[]> },
-    { name: 'Foursquare', run: () => searchFoursquareClinics(city, country) },
+    { name: 'Foursquare', run: () => searchFoursquareClinicsGrid(city, country) },
     { name: 'Geoapify', run: () => searchGeoapifyClinics(city, country) },
   ];
   const settled = await Promise.allSettled(jobs.map((job) => job.run()));
+  const rawSourceCounts = settled.map((result, index) => ({
+    name: jobs[index].name,
+    count: result.status === 'fulfilled' ? result.value.length : 0,
+  }));
+  const rawClinicCount = rawSourceCounts.reduce((total, source) => total + source.count, 0);
+  const diagnosticsEnabled = process.env.NODE_ENV !== 'production';
+  if (diagnosticsEnabled) {
+    console.log(
+      `[ProspectDiagnostics] النتائج الخام قبل فلاتر التجميع: ${rawSourceCounts.map((source) => `${source.name}=${source.count}`).join(' | ')} | الإجمالي=${rawClinicCount}`,
+    );
+  }
+
   const byKey = new Map<string, ProspectClinic>();
   const sources: SourceReport[] = [];
+  const rejected: Array<{ clinic: ProspectClinic; reason: string }> | null = diagnosticsEnabled ? [] : null;
 
   settled.forEach((result, index) => {
     const source = jobs[index];
@@ -165,14 +232,29 @@ export async function fetchAllClinics(city: string, country: string): Promise<{
       return;
     }
     sources.push({ name: source.name, count: result.value.length });
-    for (const clinic of result.value) {
+    for (const rawClinic of result.value) {
+      const clinic = ensureProvenance(rawClinic);
       const key = dedupeKey(clinic);
       const existing = byKey.get(key);
-      if (!existing || richnessScore(clinic) > richnessScore(existing)) byKey.set(key, clinic);
+      if (!existing) {
+        byKey.set(key, clinic);
+      } else if (richnessScore(clinic) > richnessScore(existing)) {
+        rejected?.push({ clinic: existing, reason: dedupeRejectionReason(existing) });
+        byKey.set(key, clinic);
+      } else {
+        rejected?.push({ clinic, reason: dedupeRejectionReason(clinic) });
+      }
     }
   });
 
   const deduplicatedClinics = Array.from(byKey.values());
+  const phoneRejectedClinics = deduplicatedClinics.filter(
+    (clinic) => !countryMatchesPhone(clinic.country, clinic.phone ?? null),
+  );
+  rejected?.push(...phoneRejectedClinics.map((clinic) => ({
+    clinic,
+    reason: 'رقم الهاتف لا يطابق بلد العيادة',
+  })));
   const phoneFilteredClinics = deduplicatedClinics.filter(
     (clinic) => countryMatchesPhone(clinic.country, clinic.phone ?? null),
   );
@@ -182,12 +264,36 @@ export async function fetchAllClinics(city: string, country: string): Promise<{
     filtered: deduplicatedClinics.length - phoneFilteredClinics.length,
   });
 
-  const relevantClinics = phoneFilteredClinics.filter(isDentalRelevant);
+  const classifiedClinics = phoneFilteredClinics.map((clinic) => ({
+    ...clinic,
+    status: getProspectStatus(clinic),
+  }));
+  const qualityRejectedClinics = classifiedClinics.filter((clinic) => clinic.status === 'rejected');
+  rejected?.push(...qualityRejectedClinics.map((clinic) => ({
+    clinic,
+    reason: qualityRejectionReason(clinic),
+  })));
+  const relevantClinics = classifiedClinics.filter(
+    (clinic): clinic is AcceptedProspectClinic => clinic.status !== 'rejected',
+  );
   sources.push({
     name: 'QualityFilter',
     count: 0,
-    filtered: phoneFilteredClinics.length - relevantClinics.length,
+    filtered: qualityRejectedClinics.length,
   });
+
+  if (rejected) {
+    const rejectionCounts = new Map<string, number>();
+    for (const { clinic, reason } of rejected) {
+      console.log(`[ProspectDiagnostics] ${clinic.clinic_name} | ${clinic.source} | ${reason}`);
+      rejectionCounts.set(reason, (rejectionCounts.get(reason) ?? 0) + 1);
+    }
+    const rejectionSummary = Array.from(rejectionCounts, ([reason, count]) => `${reason}=${count}`).join(' | ');
+    const needsEnrichment = relevantClinics.filter((clinic) => clinic.status === 'needs_enrichment').length;
+    console.log(
+      `[ProspectDiagnostics] الملخص: مقبول=${relevantClinics.length} | بحاجة إلى إثراء=${needsEnrichment} | مرفوض=${rejected.length} | ${rejectionSummary || 'لا توجد حالات رفض'}`,
+    );
+  }
 
   return { clinics: relevantClinics, sources };
 }

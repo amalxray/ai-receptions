@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 
 type ConfirmDialogProps = {
   open: boolean;
@@ -23,14 +24,15 @@ export default function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = 'تأكيد',
-  cancelLabel = 'رجوع',
+  confirmLabel,
+  cancelLabel,
   tone = 'primary',
   pending = false,
   error = null,
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
+  const t = useTranslations('dashboard');
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -80,7 +82,7 @@ export default function ConfirmDialog({
             disabled={pending}
             className={confirmClasses}
           >
-            {pending ? 'جارٍ التنفيذ...' : confirmLabel}
+            {pending ? t('appointmentsPage.confirmRunning') : confirmLabel ?? t('appointmentsPage.confirm')}
           </button>
           <button
             type="button"
@@ -88,7 +90,7 @@ export default function ConfirmDialog({
             disabled={pending}
             className="rounded-full border border-slate-700 px-5 py-2 text-sm font-semibold text-slate-300 transition hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {cancelLabel}
+            {cancelLabel ?? t('appointmentsPage.back')}
           </button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useClinicContext } from '@/lib/useClinicContext';
 
 /**
@@ -19,6 +20,7 @@ type WaitlistRow = {
 };
 
 export default function WaitlistManager() {
+  const t = useTranslations('dashboard');
   const { clinicId, authHeaders } = useClinicContext();
   const [entries, setEntries] = useState<WaitlistRow[]>([]);
   const [busy, setBusy] = useState(false);
@@ -35,7 +37,7 @@ export default function WaitlistManager() {
       if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`);
       setEntries((body?.data ?? []) as WaitlistRow[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذر تحميل قائمة الانتظار');
+      setError(e instanceof Error ? e.message : t('appointmentsPage.waitlistLoadError'));
     } finally {
       setBusy(false);
     }
@@ -47,7 +49,7 @@ export default function WaitlistManager() {
   }, [clinicId]);
 
   async function cancelEntry(id: string) {
-    if (!clinicId || !confirm('إلغاء هذا البند من قائمة الانتظار؟')) return;
+    if (!clinicId || !confirm(t('appointmentsPage.waitlistCancelConfirm'))) return;
     setBusy(true);
     setError(null);
     try {
@@ -61,7 +63,7 @@ export default function WaitlistManager() {
       if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذر الإلغاء');
+      setError(e instanceof Error ? e.message : t('appointmentsPage.waitlistCancelError'));
     } finally {
       setBusy(false);
     }
@@ -69,13 +71,13 @@ export default function WaitlistManager() {
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-      <h3 className="text-lg font-semibold text-white">قائمة الانتظار</h3>
-      <p className="mt-1 text-sm text-slate-400">المرضى بانتظار موعد شاغر (تُحدَّث عند الإلغاء).</p>
+      <h3 className="text-lg font-semibold text-white">{t('appointmentsPage.waitlist')}</h3>
+      <p className="mt-1 text-sm text-slate-400">{t('appointmentsPage.waitlistDescription')}</p>
 
       {error && <p className="mt-3 rounded-lg border border-red-900 bg-red-950 p-2 text-sm text-red-300">{error}</p>}
 
       {entries.length === 0 ? (
-        <p className="mt-3 rounded-xl border border-dashed border-slate-700 p-4 text-sm text-slate-500">لا توجد بنود بقائمة الانتظار.</p>
+        <p className="mt-3 rounded-xl border border-dashed border-slate-700 p-4 text-sm text-slate-500">{t('appointmentsPage.waitlistEmpty')}</p>
       ) : (
         <ul className="mt-3 space-y-2">
           {entries.map((e) => (
@@ -90,7 +92,7 @@ export default function WaitlistManager() {
               </div>
               <div className="flex items-center gap-2">
                 <span className={`rounded px-2 py-0.5 text-xs ${e.status === 'notified' ? 'bg-teal-500/20 text-teal-300' : 'bg-slate-800 text-slate-300'}`}>
-                  {e.status}
+                  {e.status === 'notified' ? t('appointmentsPage.notified') : t('appointmentsPage.waiting')}
                 </span>
                 <button
                   type="button"
@@ -98,7 +100,7 @@ export default function WaitlistManager() {
                   disabled={busy}
                   className="rounded border border-rose-800 px-2 py-1 text-xs text-rose-300 disabled:opacity-50"
                 >
-                  إلغاء
+                  {t('appointmentsPage.cancel')}
                 </button>
               </div>
             </li>

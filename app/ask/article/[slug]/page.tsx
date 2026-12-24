@@ -18,8 +18,8 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const article = (await getPublishedArticle(params.slug)) as Record<string, unknown> | null;
   if (!article) return { title: 'المقال غير موجود', robots: { index: false, follow: false } };
   const img = String(article.featured_image_url ?? '') || ((article.featured_image as { image_url?: string } | null)?.image_url ?? null);
-  const title = String(article.title);
-  const description = String(article.excerpt ?? '').slice(0, 160) || undefined;
+  const title = String(article.seo_title ?? article.title);
+  const description = String(article.seo_description ?? article.excerpt ?? '').slice(0, 160) || undefined;
   return {
     title: `${title} | سنّي`,
     description,
@@ -52,7 +52,7 @@ export default async function AskArticlePage({ params }: { params: { slug: strin
             '@context': 'https://schema.org',
             '@type': 'Article',
             headline: String(article.title),
-            description: article.excerpt ?? undefined,
+            description: article.seo_description ?? article.excerpt ?? undefined,
             image: img ?? undefined,
             author: { '@type': 'Organization', name: 'Dentairec', url: BASE },
             publisher: { '@type': 'Organization', name: 'Dentairec', url: BASE, logo: { '@type': 'ImageObject', url: `${BASE}/icons/icon-192.png` } },

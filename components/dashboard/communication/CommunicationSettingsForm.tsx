@@ -25,6 +25,8 @@ const DEFAULT_SETTINGS: ClinicCommunicationSettings = {
   smsEnabled: false,
   whatsappEnabled: false,
   telegramEnabled: false,
+  webPushEnabled: false,
+  webPushReminderHoursBefore: 24,
   reminderChannels: ['email'],
   confirmationChannels: ['email'],
   cancellationChannels: ['email'],
@@ -249,6 +251,32 @@ export default function CommunicationSettingsForm() {
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Web Push opt-in (separate from existing delivery channels). */}
+      <div className="rounded-[1.5rem] border border-cyan-500/20 bg-cyan-950/20 p-5">
+        <p className="text-sm font-semibold text-white">Web Push reminders</p>
+        <p className="mt-1 text-xs text-slate-400">Optional reminders for patients who enabled notifications in the installed PWA.</p>
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <button
+            type="button"
+            onClick={() => setSettings((prev) => ({ ...prev, webPushEnabled: !prev.webPushEnabled }))}
+            className={`rounded-full border px-4 py-2 text-sm font-semibold ${settings.webPushEnabled ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 text-slate-400'}`}
+          >
+            {settings.webPushEnabled ? 'Enabled' : 'Disabled'}
+          </button>
+          <label className="flex items-center gap-2 text-sm text-slate-300">
+            Hours before appointment
+            <input
+              type="number"
+              min={1}
+              max={168}
+              value={settings.webPushReminderHoursBefore}
+              onChange={(event) => setSettings((prev) => ({ ...prev, webPushReminderHoursBefore: Number(event.target.value) || 24 }))}
+              className="w-24 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+            />
+          </label>
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import { getClinicHours, toClinicWorkingHoursData } from '@/lib/services/clinicHours';
+import { currencyForCountry } from '@/lib/clinic/localization';
 
 /**
  * Clinic Operating Data — the SINGLE source of truth for the AI receptionist
@@ -177,7 +178,7 @@ async function fetchOperatingData(clinicId: string): Promise<ClinicOperatingData
         .maybeSingle(),
       supabaseAdmin
         .from('clinics')
-        .select('settings')
+        .select('country, settings')
         .eq('id', clinicId)
         .is('deleted_at', null)
         .maybeSingle(),
@@ -196,12 +197,19 @@ async function fetchOperatingData(clinicId: string): Promise<ClinicOperatingData
     const legacyCurrency = legacySettings && typeof legacySettings === 'object' && !Array.isArray(legacySettings)
       ? (legacySettings as Record<string, unknown>).currency
       : null;
+    const legacyCountry = legacySettings && typeof legacySettings === 'object' && !Array.isArray(legacySettings)
+      ? (legacySettings as Record<string, unknown>).country
+      : null;
 
     return {
       services,
       providers,
       providerServiceIds,
-      currency: settingsRes.data?.currency || (typeof legacyCurrency === 'string' ? legacyCurrency : null) || 'ils',
+      currency: currencyForCountry(clinicRes.data?.country)
+        ?? currencyForCountry(typeof legacyCountry === 'string' ? legacyCountry : null)
+        ?? settingsRes.data?.currency
+        ?? (typeof legacyCurrency === 'string' ? legacyCurrency : null)
+        ?? 'ILS',
       hasServices: services.length > 0,
       hasProviders: providers.length > 0,
       usable: services.length > 0 || providers.length > 0,
@@ -370,11 +378,26 @@ export async function persistReceptionistSlot(
         : {};
       meta.reception_context = { ...receptionContext, booking_intent: false };
     }
-    await supabaseAdmin
-      .from('conversations')
-      .update({ metadata: { ...meta, booking } })
-      .eq('id', conversationId)
-      .eq('clinic_id', clinicId);
+    const conversationUpdateStartedAt = Date.now();
+    let conversationUpdateOutcome: 'ok' | 'error' = 'ok';
+    try {
+      await supabaseAdmin
+        .from('conversations')
+        .update({ metadata: { ...meta, booking } })
+        .eq('id', conversationId)
+        .eq('clinic_id', clinicId);
+    } catch (error) {
+      conversationUpdateOutcome = 'error';
+      throw error;
+    } finally {
+      logEvent('[TIMING]', {
+        stage: 'conversation_update.persist_receptionist_slot',
+        clinic_id: clinicId,
+        conversation_id: conversationId,
+        elapsed_ms: Date.now() - conversationUpdateStartedAt,
+        outcome: conversationUpdateOutcome,
+      });
+    }
   } catch {
     // non-fatal — the in-memory slot still drives the current turn
   }

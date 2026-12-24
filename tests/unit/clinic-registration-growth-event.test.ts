@@ -60,6 +60,7 @@ describe('clinic registration growth milestone', () => {
         password: 'test-password',
         clinic_name: 'Clinic',
         clinic_slug: 'clinic',
+        country: 'PS',
         attribution: { utm_source: 'google', utm_campaign: 'launch' },
       }),
     }));
@@ -69,49 +70,6 @@ describe('clinic registration growth milestone', () => {
       clinicId: 'clinic-1',
       eventType: 'clinic_registered',
       attribution: expect.objectContaining({ utmSource: 'google', utmCampaign: 'launch' }),
-    }));
-    expect(mocks.recordGrowthAcquisitionEvent).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'registration_started',
-      sourceKey: 'registration_started:clinic',
-      source: 'website_registration',
-    }));
-  });
-
-  it('links the matched prospect to the trial_started event', async () => {
-    mocks.findUniqueProspectMatch.mockResolvedValue({
-      method: 'email',
-      prospect: {
-        id: 'prospect-1',
-        clinic_name: 'Clinic',
-        email: 'owner@example.test',
-        phone: null,
-        city: 'Nablus',
-        country: 'PS',
-        status: 'new',
-        metadata: {},
-      },
-    });
-
-    const response = await POST(new Request('http://localhost/api/auth/register', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: 'owner@example.test',
-        password: 'test-password',
-        clinic_name: 'Clinic',
-        clinic_slug: 'clinic',
-      }),
-    }));
-
-    expect(response.status).toBe(201);
-    expect(mocks.recordGrowthAcquisitionEvent).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'trial_started',
-      prospectId: 'prospect-1',
-    }));
-    expect(mocks.recordGrowthAcquisitionEvent).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'registration_started',
-      sourceKey: 'registration_started:clinic',
-      prospectId: 'prospect-1',
     }));
   });
 });

@@ -1,4 +1,5 @@
 import type { DoctorPublicProfile } from '@/lib/services/doctorPublicProfile';
+import { countryToCode, currencyForCountry } from '@/lib/clinic/localization';
 
 /**
  * PP-8C — schema.org JSON-LD baseline (spec §10.1): Physician inside a
@@ -8,6 +9,31 @@ import type { DoctorPublicProfile } from '@/lib/services/doctorPublicProfile';
  *
  * Standalone module: Next.js page files may not export arbitrary helpers.
  */
+
+/**
+ * Supported markets for local SEO / Schema.org.
+ * Maps a clinic's `country` (or `settings.public_profile.country`) to the
+ * Schema.org addressCountry code and the priceCurrency used in Offer nodes.
+ */
+const COUNTRY_MAP: Record<string, { name: string; nameAr: string }> = {
+  PS: { name: 'Palestine', nameAr: 'فلسطين' },
+  JO: { name: 'Jordan', nameAr: 'الأردن' },
+  SA: { name: 'Saudi Arabia', nameAr: 'السعودية' },
+  AE: { name: 'United Arab Emirates', nameAr: 'الإمارات' },
+  KW: { name: 'Kuwait', nameAr: 'الكويت' },
+};
+
+const DEFAULT_COUNTRY_CODE = 'PS';
+const DEFAULT_CURRENCY = 'ILS';
+
+function resolveCountry(inputCountry?: string | null): string {
+  const code = countryToCode(inputCountry);
+  return code && COUNTRY_MAP[code] ? code : DEFAULT_COUNTRY_CODE;
+}
+
+function resolveCurrency(inputCountry?: string | null): string {
+  return currencyForCountry(resolveCountry(inputCountry)) ?? DEFAULT_CURRENCY;
+}
 
 const JSON_LD_DAY_NAMES = [
   'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
@@ -125,6 +151,7 @@ export function buildClinicSchema(input: {
   city?: string | null;
   area?: string | null;
   address?: string | null;
+  country?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   socialLinks?: Record<string, string | undefined> | null;
@@ -135,7 +162,7 @@ export function buildClinicSchema(input: {
   const address = input.city || input.area || input.address
     ? {
         '@type': 'PostalAddress',
-        addressCountry: 'PS',
+        addressCountry: resolveCountry(input.country),
         ...(input.city ? { addressLocality: input.city } : {}),
         ...(input.area ? { addressRegion: input.area } : {}),
         ...(input.address ? { streetAddress: input.address } : {}),
@@ -194,14 +221,14 @@ export function buildClinicSchema(input: {
                 ? {
                     offers: {
                       '@type': 'Offer',
-                      priceCurrency: 'ILS',
+                      priceCurrency: resolveCurrency(input.country),
                       ...(service.price != null ? { price: String(service.price) } : {}),
                       ...(service.price_min != null || service.price_max != null
                         ? { priceSpecification: {
                             '@type': 'UnitPriceSpecification',
                             ...(service.price_min != null ? { minPrice: String(service.price_min) } : {}),
                             ...(service.price_max != null ? { maxPrice: String(service.price_max) } : {}),
-                            priceCurrency: 'ILS',
+                            priceCurrency: resolveCurrency(input.country),
                           } }
                         : {}),
                     },
@@ -221,7 +248,7 @@ export function buildClinicSchema(input: {
           },
         }
       : {}),
-    areaServed: { '@type': 'AdministrativeArea', name: 'فلسطين' },
+    areaServed: { '@type': 'AdministrativeArea', name: COUNTRY_MAP[resolveCountry(input.country)]?.nameAr ?? 'فلسطين' },
     knowsLanguage: ['ar', 'en'],
   };
 

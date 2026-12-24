@@ -7,8 +7,6 @@ import { logEvent } from '@/lib/server/logging';
 
 export const dynamic = 'force-dynamic';
 
-const AMAL_X_RAY_CENTER_CLINIC_ID = '14f6ad3a-f9bf-4108-a809-7e96ad3e2bf5';
-
 const opportunitySchema = z.object({
   country: z.string().trim().min(2).max(80),
   language: z.enum(['ar', 'en', 'mixed']),
@@ -60,95 +58,12 @@ export async function GET(req: Request) {
     }, 'warn');
   }
 
-  const [{ data: prospects }, { data: publicLeads }, { data: acquisitionEvents }] = await Promise.all([
-    supabaseAdmin
-      .from('prospects')
-      .select('id, status, metadata'),
-    supabaseAdmin
-      .from('leads')
-      .select('id, status, clinic_id, metadata'),
-    supabaseAdmin
-      .from('growth_acquisition_events')
-      .select('event_type, prospect_id, source, utm_source, utm_campaign, utm_content, metadata')
-      .limit(1000),
-  ]);
-
-  const prospectRows = prospects ?? [];
-  const linkedProspects = prospectRows.filter((prospect) =>
-    typeof prospect.metadata === 'object'
-    && prospect.metadata !== null
-    && typeof (prospect.metadata as Record<string, unknown>).clinic_id === 'string'
-    && (prospect.metadata as Record<string, unknown>).clinic_id !== AMAL_X_RAY_CENTER_CLINIC_ID,
-  ).length;
-  const acquisitionRows = acquisitionEvents ?? [];
-  const prospectStageEvents = acquisitionRows.filter((event) =>
-    event.event_type === 'registration_completed'
-    || event.event_type === 'trial_started'
-    || event.event_type === 'paid_subscription',
-  );
-  const linkedProspectStageEvents = prospectStageEvents.filter((event) =>
-    typeof event.prospect_id === 'string',
-  );
-  const prospectAcquisitionPath = {
-    registrations: prospectStageEvents.filter((event) =>
-      event.event_type === 'registration_completed' && typeof event.prospect_id === 'string',
-    ).length,
-    trials: prospectStageEvents.filter((event) =>
-      event.event_type === 'trial_started' && typeof event.prospect_id === 'string',
-    ).length,
-    paid_subscriptions: prospectStageEvents.filter((event) =>
-      event.event_type === 'paid_subscription' && typeof event.prospect_id === 'string',
-    ).length,
-    event_history_coverage: prospectStageEvents.length === 0
-      ? 'missing'
-      : linkedProspectStageEvents.length === prospectStageEvents.length
-        ? 'recorded'
-        : 'partial',
-  };
-  const prospectFunnel = {
-    total: prospectRows.length,
-    qualified: prospectRows.filter((prospect) =>
-      prospect.status === 'replied' || prospect.status === 'meeting',
-    ).length,
-    contacted: prospectRows.filter((prospect) =>
-      prospect.status === 'contacted' || prospect.status === 'replied' || prospect.status === 'meeting',
-    ).length,
-    linked_to_clinic: linkedProspects,
-    converted: prospectRows.filter((prospect) => {
-      if (prospect.status !== 'converted') return false;
-      const metadata = typeof prospect.metadata === 'object' && prospect.metadata !== null
-        ? prospect.metadata as Record<string, unknown>
-        : {};
-      return metadata.clinic_id !== AMAL_X_RAY_CENTER_CLINIC_ID;
-    }).length,
-    leads: (publicLeads ?? []).length,
-    lead_requests_with_prospect_match: (publicLeads ?? []).filter((lead) =>
-      typeof lead.metadata === 'object'
-      && lead.metadata !== null
-      && typeof (lead.metadata as Record<string, unknown>).prospect_id === 'string'
-      && !prospectRows.some((prospect) => {
-        if (prospect.id !== (lead.metadata as Record<string, unknown>).prospect_id) return false;
-        const metadata = typeof prospect.metadata === 'object' && prospect.metadata !== null
-          ? prospect.metadata as Record<string, unknown>
-          : {};
-        return metadata.clinic_id === AMAL_X_RAY_CENTER_CLINIC_ID;
-      }),
-    ).length,
-    lifecycle_events: acquisitionRows.filter((event) =>
-      typeof event.metadata === 'object'
-      && event.metadata !== null
-      && typeof (event.metadata as Record<string, unknown>).stage === 'string',
-    ).length,
-  };
-
   return NextResponse.json({
     data: {
       opportunities: data ?? [],
       visibility_checks: checks ?? [],
       acquisition_runs: runs ?? [],
       activation_retention: activationRetention,
-      prospect_funnel: prospectFunnel,
-      prospect_acquisition_path: prospectAcquisitionPath,
     },
   });
 }

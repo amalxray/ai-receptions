@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
 import { Eye, Loader2, X } from 'lucide-react';
@@ -37,6 +38,7 @@ export default function PatientPdfPreviewButton({
   clinicId,
   authHeaders,
 }: PatientPdfPreviewButtonProps) {
+  const t = useTranslations('dashboard');
   const [isOpen, setIsOpen] = useState(false);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -75,7 +77,7 @@ export default function PatientPdfPreviewButton({
     try {
       setSignedUrl(await getCachedMedicalFileUrl({ fileId, clinicId, variant: 'original', authHeaders }));
     } catch (previewError) {
-      setError(previewError instanceof Error ? previewError.message : 'تعذرت معاينة الملف');
+      setError(previewError instanceof Error ? previewError.message : t('patientRecord.pdfRenderFailed'));
     } finally {
       setLoading(false);
     }
@@ -95,11 +97,11 @@ export default function PatientPdfPreviewButton({
         type="button"
         onClick={() => void openPreview()}
         className="flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:border-cyan-400/50 hover:bg-cyan-500/20"
-        title="معاينة PDF"
-        aria-label={`معاينة PDF: ${filename}`}
+        title={t('patientRecord.previewPdf')}
+        aria-label={`${t('patientRecord.previewPdf')}: ${filename}`}
       >
         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>معاينة</span>
+        <span>{t('patientRecord.preview')}</span>
       </button>
 
       {isOpen && createPortal(
@@ -121,14 +123,14 @@ export default function PatientPdfPreviewButton({
                 className="min-w-0 truncate text-sm font-semibold text-white"
                 title={filename}
               >
-                معاينة PDF — {filename}
+                {t('patientRecord.previewPdf')} — {filename}
               </h2>
               <button
                 ref={closeButtonRef}
                 type="button"
                 onClick={closePreview}
                 className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-slate-300 transition hover:bg-slate-800 hover:text-white"
-                aria-label="إغلاق المعاينة"
+                aria-label={t('patientRecord.closePreview')}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -138,7 +140,7 @@ export default function PatientPdfPreviewButton({
               {loading ? (
                 <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-300" role="status">
                   <Loader2 className="h-5 w-5 animate-spin" />
-                  <span>جارٍ تجهيز المعاينة...</span>
+                  <span>{t('patientRecord.preparingPreview')}</span>
                 </div>
               ) : error ? (
                 <div className="flex h-full items-center justify-center p-6 text-center text-sm text-rose-300" role="alert">

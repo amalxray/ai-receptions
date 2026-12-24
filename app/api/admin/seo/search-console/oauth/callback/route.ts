@@ -19,13 +19,13 @@ export async function GET(req: Request) {
   }
   const providerError = url.searchParams.get('error');
   if (providerError) {
-    return NextResponse.json({ error: 'GOOGLE_OAUTH_DENIED' }, { status: 400 });
+    return NextResponse.redirect(new URL('/admin/seo?search_console=denied', url.origin));
   }
   const code = url.searchParams.get('code');
   if (!code) return NextResponse.json({ error: 'GOOGLE_OAUTH_CODE_MISSING' }, { status: 400 });
   try {
-    const result = await finishSearchConsoleAuthorization(code);
-    return NextResponse.json({ connected: true, email: result.email });
+    await finishSearchConsoleAuthorization(code);
+    return NextResponse.redirect(new URL('/admin/seo?search_console=connected', url.origin));
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     return NextResponse.json({ error: 'SEARCH_CONSOLE_OAUTH_FAILED', message }, { status: 502 });

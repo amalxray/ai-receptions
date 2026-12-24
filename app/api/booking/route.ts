@@ -135,6 +135,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       data: {
         appointment_id: appointment.id,
+        patient_id: patientId,
         date,
         time,
         service,

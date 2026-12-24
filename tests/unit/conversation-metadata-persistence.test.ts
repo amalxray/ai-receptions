@@ -19,8 +19,8 @@ const mockSupabase = vi.hoisted(() => {
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mockSupabase.supabaseAdmin }));
 vi.mock('@/lib/server/logging', () => ({ logEvent: vi.fn() }));
 
-import { CONVERSATION_STATES, createInitialState, persistConversationState } from '@/lib/services/conversationStateMachine';
-import { EMPTY_PATIENT_CONTEXT } from '@/lib/services/patientContext';
+import { CONVERSATION_STATES, createInitialState, getConversationStateFromMetadata, persistConversationState } from '@/lib/services/conversationStateMachine';
+import { EMPTY_PATIENT_CONTEXT, getPatientContextFromMetadata } from '@/lib/services/patientContext';
 
 const clinicId = '11111111-1111-1111-1111-111111111111';
 const conversationId = '22222222-2222-2222-2222-222222222222';
@@ -48,6 +48,25 @@ describe('conversation metadata persistence', () => {
     vi.clearAllMocks();
     mockSupabase.setMetadata({});
     configureStore();
+  });
+
+  it('hydrates patient context and state machine from one metadata snapshot', () => {
+    const metadata = {
+      subject_analysis: { problem: 'ألم في ضرس', duration: 'من يومين' },
+      state: CONVERSATION_STATES.BOOKING,
+      booking: { service_id: 'service-a', slot: '2026-12-03T09:00:00.000Z' },
+    };
+    const fallback = createInitialState(EMPTY_PATIENT_CONTEXT);
+
+    expect(getPatientContextFromMetadata(metadata)).toMatchObject({
+      problem: 'ألم في ضرس',
+      duration: 'من يومين',
+    });
+    expect(getConversationStateFromMetadata(metadata, fallback)).toMatchObject({
+      state: CONVERSATION_STATES.BOOKING,
+      context: EMPTY_PATIENT_CONTEXT,
+      booking: metadata.booking,
+    });
   });
 
   it('keeps subject_analysis when state is persisted after PatientContext', async () => {

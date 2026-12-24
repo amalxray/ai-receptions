@@ -7,6 +7,7 @@ import { logEvent } from '@/lib/server/logging';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscription/plans';
 import { getPlanOrFallback } from '@/lib/subscription/planCatalog';
 import { getEntitlementState, buildUsageSummary } from '@/lib/subscription/entitlements';
+import { getClinicFeatureEntitlements } from '@/lib/subscription/featureGateServer';
 import { billingPeriodLabelAr } from '@/lib/dashboard/labels-ar';
 
 const planIdSchema = z.object({ plan_id: z.enum(SUBSCRIPTION_PLANS.map((p) => p.id) as [string, ...string[]]) });
@@ -31,7 +32,10 @@ export async function GET(req: Request) {
     if (error) throw new Error(error.message);
 
     // STEP 15C — server-side entitlement snapshot (effective plan / limits / current usage).
-    const entitlements = await getEntitlementState(clinicId);
+    const [entitlements, featureEntitlements] = await Promise.all([
+      getEntitlementState(clinicId),
+      getClinicFeatureEntitlements(clinicId),
+    ]);
     // STEP 15G-A — derived server-side usage list; null/unlimited resolved here (never client-side).
     const usage = buildUsageSummary(entitlements.resources);
 
@@ -74,6 +78,9 @@ export async function GET(req: Request) {
           degraded: entitlements.degraded,
           periodStart: entitlements.periodStart,
           resources: entitlements.resources,
+          features: Object.fromEntries(
+            Object.entries(featureEntitlements.features).map(([key, feature]) => [key, feature.enabled])
+          ),
         },
         usage,
         billingPeriodLabel,

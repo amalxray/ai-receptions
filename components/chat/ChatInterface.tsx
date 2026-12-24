@@ -6,6 +6,7 @@ import type { BookingConfirmationData, ChatInteractive } from '@/lib/ai/chatInte
 import { QuickReplyChips, OptionCards } from './InteractiveReplies';
 import { ChatPersonaAvatar, TypingDots } from './ChatPersona';
 import BookingConfirmationCard from '@/components/public/BookingConfirmationCard';
+import EnablePushNotifications from '@/components/public/EnablePushNotifications';
 import BookingFollowUpCard from '@/components/public/BookingFollowUpCard';
 import { isBookingConfirmedReply, recoverBookingConfirmation } from '@/lib/chat/bookingConfirmationRecovery';
 
@@ -40,6 +41,7 @@ type Props = {
   activityType?: string | null;
   initialPrompt?: string | null;
   clinicSlug?: string | null;
+  clinicDisplayName?: string | null;
   /**
    * Explicit API mode. NEVER inferred from the identifier shape (that caused
    * anonymous visitors to hit the session-protected route → 401 everywhere).
@@ -77,14 +79,14 @@ function suggestedQuestionsFor(activity?: string | null): string[] {
   return ACTIVITY_QUESTIONS[activity ?? 'clinic'] ?? ACTIVITY_QUESTIONS.clinic;
 }
 
-export default function ChatInterface({ clinicId = '', initialConversationId = null, embedded = false, activityType = null, initialPrompt = null, clinicSlug = null }: Props) {
+export default function ChatInterface({ clinicId = '', initialConversationId = null, embedded = false, activityType = null, initialPrompt = null, clinicSlug = null, clinicDisplayName = null }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
-  const [clinicName, setClinicName] = useState<string | null>(null);
+  const [clinicName, setClinicName] = useState<string | null>(clinicDisplayName);
   const [resolvedClinicSlug, setResolvedClinicSlug] = useState<string | null>(clinicSlug);
   const [assistantName, setAssistantName] = useState<string | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState<string | null>(null);
@@ -122,7 +124,7 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
         const res = await fetch(`/api/booking/clinic?${query}`);
         if (res.ok) {
           const payload = await res.json();
-          setClinicName(payload?.data?.name ?? null);
+          setClinicName(clinicDisplayName ?? payload?.data?.name ?? null);
           setResolvedClinicSlug(payload?.data?.slug ?? null);
         }
       } catch {
@@ -130,7 +132,7 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
       }
     }
     void loadClinicInfo();
-  }, [clinicId, isUuid]);
+  }, [clinicId, isUuid, clinicDisplayName]);
 
   useEffect(() => {
     if (clinicSlug) setResolvedClinicSlug(clinicSlug);
@@ -533,14 +535,20 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
                           serviceName={message.bookingConfirmation.service}
                           appointmentDate={message.bookingConfirmation.appointment_date}
                           patientName={message.bookingConfirmation.patient_name}
-                          clinicName={message.bookingConfirmation.clinic_name}
+                          clinicName={clinicDisplayName ?? message.bookingConfirmation.clinic_name}
                           clinicPhone={message.bookingConfirmation.clinic_phone}
                         />
+                        {clinicId && (
+                          <EnablePushNotifications
+                            clinicId={clinicId}
+                            appointmentId={message.bookingConfirmation.appointment_id}
+                          />
+                        )}
                         <BookingFollowUpCard
                           appointmentId={message.bookingConfirmation.appointment_id}
                           appointmentDate={message.bookingConfirmation.appointment_date}
                           clinicId={clinicId}
-                          clinicName={message.bookingConfirmation.clinic_name}
+                          clinicName={clinicDisplayName ?? message.bookingConfirmation.clinic_name}
                           clinicPhone={message.bookingConfirmation.clinic_phone}
                           clinicSlug={clinicSlug ?? resolvedClinicSlug ?? (!isUuid ? clinicId : null)}
                           showReviewerCategory={activityType === 'imaging_center'}
@@ -558,7 +566,7 @@ const clinicQueryField = isUuid ? 'clinic_id' : 'clinic_slug';
                             <section className="mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-4 text-right shadow-sm" aria-label="تأكيد تفاصيل الحجز">
                               <h3 className="mb-3 text-base font-bold text-teal-900">تأكيد تفاصيل الموعد</h3>
                               <div className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-                                <p><strong>العيادة:</strong> {booking.clinic}</p>
+                                <p><strong>العيادة:</strong> {clinicDisplayName ?? booking.clinic}</p>
                                 <label className="grid gap-1"><strong>الخدمة</strong>
                                   {editingBooking ? (
                                     <select className="rounded-lg border border-slate-300 bg-white px-2 py-2" value={draft.service_id} onChange={(event) => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 /**
  * Interactive OpenStreetMap (Leaflet via CDN — no npm dependency).
@@ -16,6 +17,7 @@ export default function LocationMap({
   lng: number;
   onPick: (c: { lat: number; lng: number }) => void;
 }) {
+  const t = useTranslations('dashboard');
   const [ready, setReady] = useState(false);
 
   // Load Leaflet CSS/JS once per page.
@@ -63,7 +65,7 @@ export default function LocationMap({
   return (
     <div>
       <div ref={initRef} style={{ height: 280, width: '100%' }} />
-      <p className="bg-slate-900 px-3 py-1.5 text-[10px] text-slate-500">اضغط على الخريطة أو اسحب العلامة لضبط الموقع بدقة.</p>
+      <p className="bg-slate-900 px-3 py-1.5 text-[10px] text-slate-500">{t('clinicSetupPage.mapHint')}</p>
     </div>
   );
 }

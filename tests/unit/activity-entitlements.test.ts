@@ -31,15 +31,26 @@ const mockDb = vi.hoisted(() => {
   subs.maybeSingle = vi.fn(() => state.subscription);
   const caps = listChain(() => ({ data: state.caps, error: state.capsError }));
   const usage = listChain(() => ({ data: state.usage, error: null }));
+  const overrides = listChain(() => ({ data: [], error: null }));
+  overrides.maybeSingle = vi.fn(() => ({ data: null, error: null }));
   return {
     from: vi.fn((table: string) =>
-      table === 'clinics' ? clinics : table === 'subscriptions' ? subs : table === 'plan_activity_caps' ? caps : usage
+      table === 'clinics'
+        ? clinics
+        : table === 'subscriptions'
+          ? subs
+          : table === 'plan_activity_caps'
+            ? caps
+            : table === 'clinic_entitlement_overrides'
+              ? overrides
+              : usage
     ),
     rpc: vi.fn(async (...args: any[]) => state.rpcResult),
     __clinics: clinics,
     __subs: subs,
     __caps: caps,
     __usage: usage,
+    __overrides: overrides,
   };
 });
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mockDb }));

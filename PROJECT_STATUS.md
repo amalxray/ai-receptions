@@ -1,5 +1,74 @@
 # Project Status
 
+## 2026-12-07 — prospects: needs_enrichment status
+
+- Added `needs_enrichment` as a new prospect status for dental clinics with no contact method.
+- OSM tags (`healthcare=dentist`, `nominatim:type=dentist`) now count as dental evidence.
+- Migration `20261207_add_needs_enrichment_status.sql` is not applied and requires a manual run.
+- Email, WhatsApp, and follow-up paths are blocked for `needs_enrichment` records with the shared `NEEDS_ENRICHMENT` error code.
+- UI: added a status filter and badge in `/admin/prospects`.
+- Diagnostic logs in prospect aggregation are restricted to non-production environments.
+- Supporting files beyond the initial list: `components/admin/ProspectEmailTable.tsx` adds the UI badge and email guard; `lib/services/prospecting/prospectEmail.ts` centralizes the email guard and error; `lib/services/prospecting/followUp.ts` guards follow-ups; `lib/services/prospecting/openstreetmap.ts` carries the new status through persistence typing.
+- Verification: 91/91 targeted tests pass and `npm run build` passes. Direct `npx tsc --noEmit` still reports unrelated pre-existing test-file type errors.
+- No live APIs were called and no database changes were applied.
+
+## 2026-12-07 — إصلاح سقف أوقات الحجز المسائية
+
+- أصبح الحد الأعلى لاقتراحات الأوقات محسوباً من مدد فترات الدوام ومدة الموعد والفاصل بين بدايات المواعيد، مع احتساب الفترات المتعددة.
+- رُفع الحد الافتراضي المتاح للمستدعين إلى 200، بينما يوقف مولّد الأوقات البحث عند الحد المحسوب فعلياً لليوم.
+- التحقق من الحالة الفعلية `amal-x-ray-center` بتاريخ 2026-12-07: أعاد API **131 موعداً** من 09:00 حتى 19:55؛ الموعد المؤكد عند 13:45 مستبعد، ولا توجد حجوزات مسائية تعيق الأوقات.
+- اختبارات الجدولة المستهدفة والبناء الإنتاجي ناجحان.
+
+## 2026-12-07 — منتقي وقت بعجلة في صفحة الحجز
+
+- استُبدلت شبكة أوقات `/book` بمنتقي عجلة باستخدام `react-mobile-picker@1.2.0`.
+- تُشتق الساعات والدقائق من المواعيد الفعلية التي يعيدها API؛ التبديل بين «صباحاً» و«مساءً» يعرض أوقات الفترة المختارة، ولا يُحفظ الموعد إلا بعد تأكيده.
+- تُمسح الأوقات والاختيار السابق عند تغيير الخدمة أو الطبيب أو التاريخ.
+- التحقق: مراجعة بصرية من المالك أكدت عمل العجلة والتبديل والتأكيد؛ API أعاد 43 موعداً ليوم الاختبار (09:00–19:45). `npm run build` ناجح واختبارات `TimeWheelPicker` ناجحة (5/5).
+- `npx tsc --noEmit` ما زال يفشل بسبب أخطاء سابقة في اختبارات أخرى، دون تشخيصات من ملفات هذه الميزة.
+
+## 2026-12-03 — Web Push MVP اكتمل بنجاح
+
+- تم تنفيذ نظام إشعارات Web Push متكامل يعمل عبر VAPID و Service Worker.
+- الربط: يظهر زر التفعيل في صفحة الحجز السريع (/book) وفي بطاقة ما بعد الحجز للشات المباشر (BookingFollowUpCard).
+- الإرسال اليدوي: زر «إرسال إشعار» في ملف المريض مع التحقق الخادمي (owner/admin).
+- السجلات: يتم تسجيل حالة الإرسال (sent/failed/gone/skipped) في جدول web_push_delivery_log.
+- أكواد الأخطاء: رسائل واضحة للمستخدم (مثلاً: لا يوجد اشتراك إشعارات لهذا المريض).
+- ترحيلات قاعدة البيانات المطبقة على الإنتاج:
+  - 20261203_push_subscriptions.sql
+  - 20261203_web_push_delivery_log.sql
+- إعدادات العيادة: web_push_enabled و web_push_reminder_hours_before (افتراضي 24).
+- الالتزامات المدمجة: #447، #449، #450، #451، #452، #453، #454.
+- تم الاختبار الناجح على الكمبيوتر (وصول الإشعار، سجل sent) وعلى الآيفون (بعد التثبيت PWA والسماح، iOS 16.4+).
+- ملاحظات هامة:
+  - يجب استبدال مفاتيح VAPID الحالية (مفاتيح اختبار) بمفاتيح إنتاج جديدة في Vercel.
+  - التذكيرات التلقائية (Cron) جاهزة البنية ولكن تحتاج ربطاً بمحرك التذكيرات.
+
+## 2026-12-03 — تسجيل الحالة النهائية
+
+- **شات حلا:** يعمل، يرد، يحجز (Groq-only بعد PR #438). اختبار حقيقي ناجح.
+- **شات أمل:** يعمل، يرد (Groq-only). لم يُختبر حجز كامل.
+- **اسم العيادة:** يظهر صحيحاً في الشات (عيادة حلا لجراحة وطب الاسنان).
+- **Google Calendar:** يعمل بعد إعادة ربط التقويم (مشكلة مفتاح تشفير).
+- **الحجز في حلا:** يعمل (رقم حجز ظهر في اختبارات).
+- **البطء:** لم يُحل. القياسات:
+  - create_booking = 11.05s
+  - analyzeAndPersistMessage = 1.61–5.02s
+  - إجمالي receive_patient_message = 11.4–19.0s
+  - الأولوية القادمة: تحسين create_booking.
+- **PRs المنجزة اليوم:** #438 (Groq-only)، #439 (اسم حلا)، #440 (اسم العيادة في الواجهة)، #441 (بطء+اسم)، #443 (تسجيل النجاح)، #444 (قياسات)، #445 (إزالة قراءات مكررة).
+- **ملاحظات:**
+  - `.worktrees` يشوّش الاختبارات — يُستبعد يدوياً.
+  - main المحلي متباعد عن origin/main — أي فرع جديد يجب أن يبنى من origin/main.
+
+## 2026-12-02 — نجاح شات وحجز حلا ومركز أمل
+
+- يعمل شات عيادة حلا ومركز أمل الآن عبر Groq بعد دمج PRs #438 و#439 و#440 و#441.
+- نجح اختبار حقيقي لحجز موعد في حلا؛ رقم الحجز: `1a812bd4-3045-4784-85eb-6b658084795b`.
+- يظهر اسم العيادة الصحيح في الشات: «عيادة حلا لجراحة وطب الاسنان».
+- كان تعذر تأكيد الحجز بسبب عدم تطابق مفتاح تشفير Google Calendar؛ حُلّت المشكلة بإعادة ربط التقويم.
+- المتبقي: بطء الاستجابة (10–33 ثانية)، وهو قيد المعالجة.
+
 ## 2026-11-25 — البحث المجمّع + الانتقال لكمبيوتر آخر
 
 ### ما تم:
@@ -18,10 +87,6 @@
 - اختبار حقيقي للبحث المجمّع على Production.
 - مراجعة يدوية للعيادات المختلطة (التقدير السابق نحو 31 سجل؛ العدد الحالي يحتاج إعادة تحقق).
 - المرحلة 3: WhatsApp والمتابعة لم تبدأ.
-
-### تنبيهات أمنية:
-
-- أفاد المالك باحتمال مشاركة مفاتيح Foursquare وGeoapify وFoursquare Client Secret في محادثة. أعد تدوير بيانات الاعتماد المتأثرة من لوحات المزودين؛ لا تُدرج القيم السرية في التوثيق أو Git.
 
 ## 2026-11-24 — Marketing Agent (First Digital Employee) — Completed
 

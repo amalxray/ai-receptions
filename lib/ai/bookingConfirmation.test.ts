@@ -39,13 +39,15 @@ const completeState: ReceptionistConversationState = {
   },
 };
 
+const clinic = { slug: 'hala-clinic', name: 'عيادة حلا لجراحة وطب الأسنان' };
+
 describe('buildBookingConfirmation', () => {
   it('creates a capsule only from complete clinic-scoped booking data', () => {
-    expect(buildBookingConfirmation({ slug: 'hala-clinic' }, completeState, operatingData)).toMatchObject({
+    expect(buildBookingConfirmation(clinic, completeState, operatingData)).toMatchObject({
       type: 'booking_confirmation',
       actions: ['confirm', 'edit'],
       data: {
-        clinic: 'hala-clinic',
+        clinic: 'عيادة حلا لجراحة وطب الأسنان',
         service: 'تنظيف الأسنان والفحص',
         provider: 'د. حلا',
         date: '2026-10-10',
@@ -57,15 +59,15 @@ describe('buildBookingConfirmation', () => {
   });
 
   it('does not expose incomplete, unassigned, handed-off, or already-booked requests', () => {
-    expect(buildBookingConfirmation({ slug: 'hala-clinic' }, {
+    expect(buildBookingConfirmation(clinic, {
       ...completeState,
       booking: { ...completeState.booking, phone: null },
     }, operatingData)).toBeNull();
-    expect(buildBookingConfirmation({ slug: 'hala-clinic' }, {
+    expect(buildBookingConfirmation(clinic, {
       ...completeState,
       booking: { ...completeState.booking, appointment_id: 'appointment-1' },
     }, operatingData)).toBeNull();
-    expect(buildBookingConfirmation({ slug: 'hala-clinic' }, {
+    expect(buildBookingConfirmation(clinic, {
       ...completeState,
       state: 'awaiting_staff',
     }, operatingData)).toBeNull();
@@ -80,7 +82,7 @@ describe('buildBookingConfirmation', () => {
         provider_id: null,
       },
     };
-    expect(buildBookingConfirmation({ slug: 'hala-clinic' }, state, operatingData)?.data).toMatchObject({
+    expect(buildBookingConfirmation(clinic, state, operatingData)?.data).toMatchObject({
       service_id: 'service-1',
       provider_id: 'provider-1',
     });

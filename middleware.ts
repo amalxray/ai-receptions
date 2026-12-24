@@ -12,7 +12,7 @@ import {
 } from '@/lib/vercel/domains';
 import { tenantSlugExists } from '@/lib/vercel/tenantLookup';
 import { isSubdomainIn, readVercelProjectDomainNames } from '@/lib/vercel/subdomainReadiness';
-import { DASHBOARD_MODULES } from '@/lib/services/dashboardPaths';
+import { isLegacyDashboardModulePath } from '@/lib/services/dashboardPaths';
 
 /**
  * SUPABASE SSR SESSION REFRESH + TENANT SUBDOMAIN ROUTING — middleware.
@@ -139,8 +139,15 @@ export async function middleware(request: NextRequest) {
   // --- Tenant subdomain routing (pure host math; no DB, no authorization) ---
   const tenantSlug = tenantSlugFromHostname(host);
   const rewrite = tenantSlug ? tenantRewrite(request, tenantSlug) : null;
+  const dashboardPathMatch = pathname.match(/^\/dashboard\/([^/]+)(?:\/|$)/);
+  const forwardedHeaders = new Headers(request.headers);
+  if (dashboardPathMatch) {
+    forwardedHeaders.set('x-dashboard-clinic-slug', dashboardPathMatch[1]);
+  }
   const buildResponse = () =>
-    rewrite ? NextResponse.rewrite(rewrite, { request }) : NextResponse.next({ request });
+    rewrite
+      ? NextResponse.rewrite(rewrite, { request: { headers: forwardedHeaders } })
+      : NextResponse.next({ request: { headers: forwardedHeaders } });
 
   let response = buildResponse();
 
@@ -186,23 +193,32 @@ export async function middleware(request: NextRequest) {
   }
   const authed = Boolean(userId);
 
+  const isPortalPath = pathname === '/portal' || pathname.startsWith('/portal/');
+  const isPortalAuthPath =
+    pathname === '/portal/login' || pathname.startsWith('/portal/auth/');
+  if (isPortalPath && !isPortalAuthPath && !authed) {
+    return preserveResponseCookies(
+      response,
+      NextResponse.redirect(new URL('/portal/login?error=session_expired', request.url))
+    );
+  }
+
   // Clinic dashboard routes carry their tenant in `/dashboard/{slug}/...`.
   // Keep the legacy flat-module redirects and tenant picker outside this check.
   const dashboardSegments = pathname.split('/').filter(Boolean);
   const dashboardToken = dashboardSegments[1];
   const isLegacyDashboardPath =
-    dashboardSegments.length === 2 &&
-    (dashboardToken === 'tenants' ||
-      DASHBOARD_MODULES.some((module) => module === dashboardToken));
+    (dashboardSegments.length === 2 && dashboardToken === 'tenants') ||
+    isLegacyDashboardModulePath(pathname);
   const isClinicDashboardPath =
     dashboardSegments[0] === 'dashboard' &&
     dashboardSegments.length >= 2 &&
     !isLegacyDashboardPath;
   const isDashboardEntryPath = pathname === '/dashboard';
 
-  // Guard the dashboard entry before its shared client shell can stream while
-  // the page's slower membership lookup is resolving its own redirect.
-  if ((isClinicDashboardPath || isDashboardEntryPath) && !userId) {
+  // Guard legacy paths too: their page-level compatibility redirects can race
+  // with the shared client auth guard after the dashboard shell starts streaming.
+  if ((isClinicDashboardPath || isDashboardEntryPath || isLegacyDashboardPath) && !userId) {
     const next = `${pathname}${request.nextUrl.search}`;
     return NextResponse.redirect(
       new URL(`/login?next=${encodeURIComponent(next)}`, request.url)

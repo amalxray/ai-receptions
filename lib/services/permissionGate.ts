@@ -22,6 +22,26 @@ import {
   ROLE_DEFAULTS,
   type PermissionKey,
 } from '@/lib/auth/permissions';
+import { featureGateForClinic } from '@/lib/subscription/featureGateServer';
+
+const PERMISSION_FEATURES: Partial<Record<PermissionKey, string>> = {
+  view_payroll: 'payroll',
+  manage_payroll: 'payroll',
+  view_own_payslips: 'payroll',
+};
+
+export async function featureDenied(clinicId: string, feature: string): Promise<NextResponse | null> {
+  const gate = await featureGateForClinic(clinicId, feature);
+  if (gate.allowed) return null;
+  return NextResponse.json(
+    {
+      error: gate.reason === 'unknown_feature' ? 'UNKNOWN_FEATURE' : 'FEATURE_LOCKED',
+      required_plan: gate.requiredPlan,
+      plan_name_ar: gate.planNameAr,
+    },
+    { status: gate.reason === 'override_unavailable' ? 503 : 402 }
+  );
+}
 
 export interface PermissionGateOptions {
   /**
@@ -47,11 +67,16 @@ export async function permissionDenied(
 
   const role = authorization.role ?? 'staff';
   const legacyAllowed = (options.allowedRoles ?? []).includes(role);
+  const requiredKeys = typeof required === 'string' ? [required] : required;
+  const feature = requiredKeys.map((key) => PERMISSION_FEATURES[key]).find(Boolean);
+  if (feature) {
+    const featureBlock = await featureDenied(clinicId, feature);
+    if (featureBlock) return featureBlock;
+  }
 
   let allowed: boolean;
   try {
     const state = await getUserPermissionState(authorization.user?.id ?? '', clinicId, role);
-    const requiredKeys = typeof required === 'string' ? [required] : required;
     const explicitlyDeniedAll = requiredKeys.every((key) => state.overrides.get(key) === false);
     if (explicitlyDeniedAll) {
       // An explicit revocation beats every other source when no alternative key
@@ -63,7 +88,6 @@ export async function permissionDenied(
     }
     allowed = legacyAllowed || requiredKeys.some((key) => hasPermission(state.permissions, key));
   } catch {
-    const requiredKeys = typeof required === 'string' ? [required] : required;
     allowed = legacyAllowed || requiredKeys.some((key) => (ROLE_DEFAULTS[role] ?? []).includes(key));
   }
 
