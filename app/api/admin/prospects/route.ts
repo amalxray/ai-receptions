@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requirePlatformAdmin } from '@/lib/services/platformAdmin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 
 const optionalText = z.preprocess(
   (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
@@ -67,6 +68,17 @@ export async function GET(req: Request) {
   const { data, error, count } = await query;
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  const firstProspect = data?.[0];
+  if (firstProspect?.id) {
+    await recordGrowthAcquisitionEvent({
+      type: 'commercial_visit',
+      sourceKey: `prospect_created:${firstProspect.id}`,
+      prospectId: firstProspect.id,
+      source: 'manual',
+      metadata: { stage: 'prospect_created' },
+    });
   }
 
   return NextResponse.json({

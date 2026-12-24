@@ -9,6 +9,11 @@ import ProspectEmailTable from '@/components/admin/ProspectEmailTable';
 import ProspectOsmFetch from '@/components/admin/ProspectOsmFetch';
 import { countDailyEmailSends, DAILY_EMAIL_LIMIT } from '@/lib/services/prospecting/prospectEmail';
 import { getPendingFollowUps } from '@/lib/services/prospecting/followUp';
+import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import {
+  evaluateProspectQuality,
+  findDuplicateProspectIds,
+} from '@/lib/services/prospecting/prospectQuality';
 
 const optionalText = z.preprocess(
   (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
@@ -42,6 +47,7 @@ type Prospect = {
   doctor_name: string | null;
   phone: string | null;
   email: string | null;
+  website: string | null;
   city: string;
   country: string;
   status: string;
@@ -98,14 +104,23 @@ async function createProspect(formData: FormData) {
   });
   if (!parsed.success) redirect('/admin/prospects?error=invalid');
 
-  const { error } = await supabaseAdmin.from('prospects').insert({
+  const { data: prospect, error } = await supabaseAdmin.from('prospects').insert({
     ...parsed.data,
     source: 'manual',
     source_id: null,
     status: 'new',
-  });
+  }).select('id').single();
   if (error) {
     redirect(`/admin/prospects?error=${encodeURIComponent(error.message)}`);
+  }
+  if (prospect?.id) {
+    await recordGrowthAcquisitionEvent({
+      type: 'commercial_visit',
+      sourceKey: `prospect_created:${prospect.id}`,
+      prospectId: prospect.id,
+      source: 'manual',
+      metadata: { stage: 'prospect_created' },
+    });
   }
 
   revalidatePath('/admin/prospects');
@@ -187,6 +202,7 @@ export default async function AdminProspectsPage({
     { count: activeCount, error: activeCountError },
     { count: archivedCount, error: archivedCountError },
     { data: newRows, error: newRowsError },
+    { data: duplicateIdentityRows, error: duplicateIdentityRowsError },
     dailyEmailCount,
     pendingFollowUps,
   ] = await Promise.all([
@@ -195,6 +211,7 @@ export default async function AdminProspectsPage({
     supabaseAdmin.from('prospects').select('id', { count: 'exact', head: true }).in('status', ACTIVE_STATUSES),
     supabaseAdmin.from('prospects').select('id', { count: 'exact', head: true }).eq('status', 'archived'),
     supabaseAdmin.from('prospects').select('id').eq('status', 'new').limit(50),
+    supabaseAdmin.from('prospects').select('id, clinic_name, phone, email, website, city, country, metadata').limit(1000),
     countDailyEmailSends(),
     getPendingFollowUps(),
   ]);
@@ -203,6 +220,7 @@ export default async function AdminProspectsPage({
   if (activeCountError) throw new Error(`تعذّر تحميل عدد العيادات النشطة: ${activeCountError.message}`);
   if (archivedCountError) throw new Error(`تعذّر تحميل عدد العيادات المؤرشفة: ${archivedCountError.message}`);
   if (newRowsError) throw new Error(`تعذّر تحميل العيادات الجديدة: ${newRowsError.message}`);
+  if (duplicateIdentityRowsError) throw new Error(`تعذّر تحميل بيانات التكرار: ${duplicateIdentityRowsError.message}`);
 
   const prospects = ((data ?? []) as Prospect[]).filter((prospect) =>
     !query || prospect.clinic_name.toLocaleLowerCase('ar').includes(query.toLocaleLowerCase('ar')),
@@ -218,6 +236,26 @@ export default async function AdminProspectsPage({
     ...prospect,
     created_at_label: DATE_FORMATTER.format(new Date(prospect.created_at)),
   }));
+  const duplicateProspectIds = findDuplicateProspectIds(
+    (duplicateIdentityRows ?? []) as Array<{
+      id: string;
+      clinic_name: string;
+      phone: string | null;
+      email: string | null;
+      website: string | null;
+      city: string;
+      country: string;
+      metadata: unknown;
+    }>,
+  );
+  const duplicateProspectIdSet = new Set(duplicateProspectIds);
+  const prioritizedProspects = tableProspects
+    .map((prospect) => ({
+      prospect,
+      priorityScore: evaluateProspectQuality(prospect, duplicateProspectIdSet).priorityScore,
+    }))
+    .sort((left, right) => right.priorityScore - left.priorityScore)
+    .map(({ prospect }) => prospect);
 
   return (
     <div dir="rtl" className="space-y-6">
@@ -449,9 +487,10 @@ export default async function AdminProspectsPage({
           </p>
         ) : (
           <ProspectEmailTable
-            prospects={tableProspects}
+            prospects={prioritizedProspects}
             newProspectIds={(newRows ?? []).map((row) => row.id)}
             statusLabels={STATUS_LABELS}
+            duplicateProspectIds={duplicateProspectIds}
             archiveProspect={archiveProspect}
             deleteProspectPermanently={deleteProspectPermanently}
           />

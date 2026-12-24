@@ -1,8 +1,14 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { buyerIntentHref } from '@/lib/marketing/buyerIntentSolutions';
 import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
+import {
+  isFreeAcquisitionSource,
+  withMarketingAttribution,
+} from '@/lib/analytics/marketingAttribution';
+import { captureCurrentMarketingAttribution } from '@/components/analytics/MarketingAnalytics';
 
 export default function BuyerIntentCta({
   solutionSlug,
@@ -15,9 +21,21 @@ export default function BuyerIntentCta({
   label: string;
   variant?: 'primary' | 'secondary';
 }) {
+  const [href, setHref] = useState(buyerIntentHref(solutionSlug, destination));
+  useEffect(() => {
+    const attribution = captureCurrentMarketingAttribution();
+    const source = isFreeAcquisitionSource(attribution.source)
+      ? attribution.source
+      : 'buyer_intent';
+    setHref(withMarketingAttribution(
+      buyerIntentHref(solutionSlug, destination, source),
+      window.location.search,
+      attribution,
+    ));
+  }, [solutionSlug, destination]);
   return (
     <Link
-      href={buyerIntentHref(solutionSlug, destination)}
+      href={href}
       onClick={() =>
         trackMarketingEvent('buyer_intent_cta_click', {
           solution: solutionSlug,

@@ -21,10 +21,50 @@ export type GrowthAcquisitionEventInput = {
   sessionId?: string;
   prospectId?: string;
   opportunityId?: string;
+  metadata?: Record<string, unknown>;
 };
+
+const AMAL_X_RAY_CENTER_PROSPECT_NAME = 'مركز أمل';
+const AMAL_X_RAY_CENTER_SLUG = 'amal-x-ray-center';
+
+async function isAmalProspect(prospectId?: string): Promise<boolean> {
+  if (!prospectId) return false;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('prospects')
+      .select('clinic_name, website')
+      .eq('id', prospectId)
+      .maybeSingle();
+    if (error) {
+      logEvent('growth_acquisition_prospect_filter_failed', {
+        prospect_id: prospectId,
+        error: error.message,
+      }, 'warn');
+      return false;
+    }
+    const clinicName = typeof data?.clinic_name === 'string' ? data.clinic_name : '';
+    const website = typeof data?.website === 'string' ? data.website : '';
+    return clinicName.includes(AMAL_X_RAY_CENTER_PROSPECT_NAME)
+      || website.toLocaleLowerCase('en').includes(AMAL_X_RAY_CENTER_SLUG);
+  } catch (error) {
+    logEvent('growth_acquisition_prospect_filter_failed', {
+      prospect_id: prospectId,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    }, 'warn');
+    return false;
+  }
+}
 
 export async function recordGrowthAcquisitionEvent(input: GrowthAcquisitionEventInput): Promise<boolean> {
   try {
+    if (await isAmalProspect(input.prospectId)) {
+      logEvent('growth_acquisition_event_excluded', {
+        event_type: input.type,
+        prospect_id: input.prospectId,
+        reason: 'amal_prospect',
+      });
+      return true;
+    }
     const { error } = await supabaseAdmin
       .from('growth_acquisition_events')
       .upsert({
@@ -38,6 +78,7 @@ export async function recordGrowthAcquisitionEvent(input: GrowthAcquisitionEvent
         utm_campaign: input.utmCampaign ?? null,
         utm_content: input.utmContent ?? null,
         session_id: input.sessionId ?? null,
+        metadata: input.metadata ?? {},
         event_at: new Date().toISOString(),
       }, { onConflict: 'source_key', ignoreDuplicates: true });
     if (error) {

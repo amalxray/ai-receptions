@@ -13,8 +13,25 @@ export const MARKETING_ATTRIBUTION_KEYS = [
 
 export type MarketingAttribution = Partial<Record<(typeof MARKETING_ATTRIBUTION_KEYS)[number], string>>;
 export type PublicPlanId = 'basic' | 'advanced' | 'center';
+export type FreeAcquisitionSource =
+  | 'google_seo'
+  | 'chatgpt'
+  | 'gemini'
+  | 'direct_outreach'
+  | 'professional_platform';
 
 const PUBLIC_PLAN_IDS = new Set<PublicPlanId>(['basic', 'advanced', 'center']);
+const FREE_ACQUISITION_SOURCES = new Set<FreeAcquisitionSource>([
+  'google_seo',
+  'chatgpt',
+  'gemini',
+  'direct_outreach',
+  'professional_platform',
+]);
+
+export function isFreeAcquisitionSource(value: string | null | undefined): value is FreeAcquisitionSource {
+  return Boolean(value && FREE_ACQUISITION_SOURCES.has(value as FreeAcquisitionSource));
+}
 
 export function isPublicPlanId(value: string | null | undefined): value is PublicPlanId {
   return Boolean(value && PUBLIC_PLAN_IDS.has(value as PublicPlanId));
@@ -30,7 +47,11 @@ export function sanitizeMarketingAttribution(value: unknown): MarketingAttributi
     if (typeof item !== 'string') continue;
     const clean = item.trim().slice(0, 100);
     if (clean) attribution[key] = clean;
-    if (key === 'source' && !['ask_article', 'landing_page', 'pricing_page', 'buyer_intent'].includes(clean)) {
+    if (
+      key === 'source'
+      && !['ask_article', 'landing_page', 'pricing_page', 'buyer_intent'].includes(clean)
+      && !FREE_ACQUISITION_SOURCES.has(clean as FreeAcquisitionSource)
+    ) {
       delete attribution.source;
     }
   }

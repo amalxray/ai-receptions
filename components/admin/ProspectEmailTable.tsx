@@ -10,6 +10,7 @@ import {
   normalizePhoneForWhatsApp,
   WHATSAPP_COUNTRY_CALLING_CODES,
 } from '@/lib/utils/whatsapp';
+import { evaluateProspectQuality } from '@/lib/services/prospecting/prospectQuality';
 
 type ProspectRow = {
   id: string;
@@ -17,9 +18,11 @@ type ProspectRow = {
   doctor_name: string | null;
   phone: string | null;
   email: string | null;
+  website: string | null;
   city: string;
   country: string;
   status: string;
+  source?: string;
   created_at: string;
   created_at_label: string;
   metadata: unknown;
@@ -29,6 +32,7 @@ type Props = {
   prospects: ProspectRow[];
   newProspectIds: string[];
   statusLabels: Record<string, string>;
+  duplicateProspectIds: string[];
   archiveProspect: (formData: FormData) => Promise<void>;
   deleteProspectPermanently: (formData: FormData) => Promise<void>;
 };
@@ -163,11 +167,13 @@ export default function ProspectEmailTable({
   prospects,
   newProspectIds,
   statusLabels,
+  duplicateProspectIds,
   archiveProspect,
   deleteProspectPermanently,
 }: Props) {
   const router = useRouter();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const duplicateProspectIdSet = new Set(duplicateProspectIds);
   const [target, setTarget] = useState<ProspectRow | null>(null);
   const [whatsappTarget, setWhatsappTarget] = useState<ProspectRow | null>(null);
   const [whatsappMessage, setWhatsappMessage] = useState('');
@@ -224,7 +230,7 @@ export default function ProspectEmailTable({
     setWhatsappError(null);
   }
 
-  async function updateWhatsAppAction(action: 'opened' | 'replied' | 'no_reply' | 'rejected') {
+  async function updateWhatsAppAction(action: 'opened' | 'replied' | 'meeting' | 'no_reply' | 'rejected') {
     if (!whatsappTarget || whatsappBusy) return;
     setWhatsappBusy(true);
     setWhatsappError(null);
@@ -518,6 +524,12 @@ export default function ProspectEmailTable({
             {prospects.map((prospect) => {
               const blocked = !prospect.email || prospect.status === 'converted' || prospect.status === 'rejected';
               const whatsappCount = whatsappSendCount(prospect.metadata);
+              const metadata = typeof prospect.metadata === 'object' && prospect.metadata !== null && !Array.isArray(prospect.metadata)
+                ? prospect.metadata as Record<string, unknown>
+                : {};
+              const quality = evaluateProspectQuality(prospect, duplicateProspectIdSet);
+              const linkedClinicId = typeof metadata.clinic_id === 'string' ? metadata.clinic_id : null;
+              const matchMethod = typeof metadata.match_method === 'string' ? metadata.match_method : null;
               const whatsappWarning = getWhatsAppPhoneWarning(prospect.phone, prospect.country);
               const whatsappPhone = normalizedProspectPhone(prospect);
               const whatsappDisabled = whatsappWarning !== null || !whatsappPhone;
@@ -535,6 +547,39 @@ export default function ProspectEmailTable({
                     <span className="block max-w-[200px] truncate" title={prospect.clinic_name}>
                       {prospect.clinic_name}
                     </span>
+                    <span className="mt-1 block text-[10px] text-slate-400">
+                      اكتمال: {quality.completenessScore}/100 · صحة:
+                      {' '}{quality.validityStatus === 'valid'
+                        ? 'صالح'
+                        : quality.validityStatus === 'partial'
+                          ? 'جزئي'
+                          : 'مراجعة'}
+                    </span>
+                    <span className="mt-1 block text-[10px] text-slate-300">
+                      أولوية: {quality.priorityStatus === 'high'
+                        ? 'عالية'
+                        : quality.priorityStatus === 'medium'
+                          ? 'متوسطة'
+                          : 'منخفضة'}
+                    </span>
+                    {quality.duplicateStatus === 'duplicate_suspect' && (
+                      <span className="mt-1 block text-[10px] font-semibold text-amber-300">
+                        مكرر محتمل — مراجعة
+                      </span>
+                    )}
+                    {linkedClinicId && (
+                      <span className="mt-1 block max-w-[200px] truncate text-[10px] text-emerald-300" title={linkedClinicId}>
+                        مرتبط بعيادة مسجلة{matchMethod ? ` · ${matchMethod}` : ''}
+                      </span>
+                    )}
+                    {prospect.source && (
+                      <span className="mt-1 block text-[10px] text-slate-500">المصدر: {prospect.source}</span>
+                    )}
+                    {typeof metadata.first_touch_source === 'string' && (
+                      <span className="mt-1 block text-[10px] text-cyan-300">
+                        أول مصدر: {metadata.first_touch_source}
+                      </span>
+                    )}
                   </td>
                   <td className="max-w-[120px] truncate px-2 py-3" title={prospect.country}>{prospect.city}</td>
                   <td className="px-2 py-3" dir="ltr">
@@ -700,6 +745,7 @@ export default function ProspectEmailTable({
                   <button type="button" onClick={closeWhatsApp} disabled={whatsappBusy} className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50">إغلاق</button>
                   <button type="button" onClick={() => void updateWhatsAppAction('no_reply')} disabled={whatsappBusy} className="rounded-xl border border-amber-400/40 px-4 py-2.5 text-sm text-amber-200 hover:bg-amber-400/10 disabled:opacity-50">لم يرد</button>
                   <button type="button" onClick={() => void updateWhatsAppAction('replied')} disabled={whatsappBusy} className="rounded-xl border border-emerald-400/40 px-4 py-2.5 text-sm text-emerald-200 hover:bg-emerald-400/10 disabled:opacity-50">تم الرد</button>
+                  <button type="button" onClick={() => void updateWhatsAppAction('meeting')} disabled={whatsappBusy} className="rounded-xl border border-cyan-400/40 px-4 py-2.5 text-sm text-cyan-200 hover:bg-cyan-400/10 disabled:opacity-50">اجتماع مؤهل</button>
                   <button type="button" onClick={() => void updateWhatsAppAction('rejected')} disabled={whatsappBusy} className="rounded-xl bg-red-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-400 disabled:opacity-50">غير مهتم</button>
                 </div>
               </>

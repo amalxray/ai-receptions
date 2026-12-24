@@ -8,6 +8,7 @@ export type PublicLeadFormValues = {
   city: string;
   need: string;
   attribution: MarketingAttribution;
+  requestId?: string;
 };
 
 export function buildPublicLeadPayload(values: PublicLeadFormValues) {
@@ -17,6 +18,7 @@ export function buildPublicLeadPayload(values: PublicLeadFormValues) {
     phone: values.phone.trim(),
     ...(email ? { email } : {}),
     source: 'landing_page_contact' as const,
+    ...(values.requestId ? { request_id: values.requestId } : {}),
     metadata: {
       market_country: values.country,
       market_city: values.city.trim(),

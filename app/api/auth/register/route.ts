@@ -9,6 +9,7 @@ import { persistClinicProvisioning } from '@/lib/services/clinicProvisioning';
 import { sanitizeMarketingAttribution } from '@/lib/analytics/marketingAttribution';
 import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
+import { findUniqueProspectMatch, linkProspectToClinic } from '@/lib/services/prospectIdentity';
 
 const registerSchema = z.object({
   email: z.string().email('A valid email is required'),
@@ -19,6 +20,7 @@ const registerSchema = z.object({
     .min(1)
     .max(100)
     .regex(/^[a-z0-9-]+$/, 'slug must be lowercase letters, numbers, and dashes'),
+  phone: z.string().trim().max(30).optional(),
   activity_type: z.enum(['clinic', 'imaging_center', 'dental_lab']).default('clinic'),
   selected_plan_id: z.enum(['basic', 'advanced', 'center']).optional(),
   attribution: z.record(z.string(), z.string().max(100)).optional(),
@@ -58,7 +60,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, password, clinic_name, clinic_slug, activity_type, selected_plan_id, attribution: rawAttribution } = parsed.data;
+    const { email, password, clinic_name, clinic_slug, activity_type, selected_plan_id, phone, attribution: rawAttribution } = parsed.data;
     const attribution = sanitizeMarketingAttribution(rawAttribution);
     const growthAttribution = {
       ...attribution,
@@ -84,6 +86,26 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
+
+    let prospectMatch: Awaited<ReturnType<typeof findUniqueProspectMatch>> = null;
+    try {
+      prospectMatch = await findUniqueProspectMatch({ email, phone });
+    } catch (identityError) {
+      logEvent('prospect_identity_lookup_failed', {
+        clinic_slug,
+        error: identityError instanceof Error ? identityError.message : 'Unknown error',
+      }, 'warn');
+    }
+    await recordGrowthAcquisitionEvent({
+      type: 'registration_started',
+      sourceKey: `registration_started:${clinic_slug}`,
+      prospectId: prospectMatch?.prospect.id,
+      source: growthAttribution.source,
+      utmSource: growthAttribution.utm_source,
+      utmCampaign: growthAttribution.utm_campaign,
+      utmContent: growthAttribution.utm_content,
+      metadata: { stage: 'registration_started' },
+    });
 
     // Create the auth user — confirmed so login works immediately,
     // regardless of the remote project's email-confirmation setting.
@@ -146,6 +168,7 @@ export async function POST(req: Request) {
           name: clinic_name,
           slug: clinic_slug,
           activity_type,
+          ...(phone ? { phone } : {}),
           settings: clinicSettings,
           is_founding_member: isFoundingMember,
           founding_price_locked_at: foundingPriceLockedAt,
@@ -160,6 +183,7 @@ export async function POST(req: Request) {
             name: clinic_name,
             slug: clinic_slug,
             activity_type,
+            ...(phone ? { phone } : {}),
             settings: clinicSettings,
           })
           .select('id, name, slug')
@@ -173,9 +197,35 @@ export async function POST(req: Request) {
 
       if (clinicError) throw new Error(clinicError.message);
       if (!clinic) throw new Error('Clinic creation returned no row');
+
+      let matchedProspectId: string | undefined;
+      // Best-effort identity resolution: only a unique email or phone match
+      // may connect a prospect to a newly registered clinic. Name/city remains
+      // a manual-review signal only.
+      try {
+        if (prospectMatch) {
+          matchedProspectId = prospectMatch.prospect.id;
+          await linkProspectToClinic({
+            prospect: prospectMatch.prospect,
+            method: prospectMatch.method,
+            clinicId: clinic.id,
+            source: growthAttribution.source,
+            utmSource: growthAttribution.utm_source,
+            utmCampaign: growthAttribution.utm_campaign,
+            utmContent: growthAttribution.utm_content,
+          });
+        }
+      } catch (identityError) {
+        logEvent('prospect_clinic_identity_link_failed', {
+          clinic_id: clinic.id,
+          error: identityError instanceof Error ? identityError.message : 'Unknown error',
+        }, 'warn');
+      }
+
       await recordGrowthAcquisitionEvent({
         type: 'registration_completed',
         sourceKey: `registration_completed:${clinic.id}`,
+        prospectId: matchedProspectId,
         source: growthAttribution.source,
         utmSource: growthAttribution.utm_source,
         utmCampaign: growthAttribution.utm_campaign,
@@ -205,6 +255,7 @@ export async function POST(req: Request) {
       await recordGrowthAcquisitionEvent({
         type: 'trial_started',
         sourceKey: `trial_started:${clinic.id}`,
+        prospectId: matchedProspectId,
         source: growthAttribution.source,
         utmSource: growthAttribution.utm_source,
         utmCampaign: growthAttribution.utm_campaign,

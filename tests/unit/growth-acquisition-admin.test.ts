@@ -25,6 +25,12 @@ beforeEach(() => {
   mocks.getActivationRetentionSummary.mockResolvedValue({ stages: [], retention: {}, acquisitionSources: [] });
 });
 
+const emptyQuery = () => ({
+  select: vi.fn().mockReturnThis(),
+  order: vi.fn().mockReturnThis(),
+  limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+});
+
 describe('admin growth acquisition API', () => {
   it('rejects non-platform-admin callers', async () => {
     mocks.requirePlatformAdmin.mockResolvedValue({ ok: false, status: 403 });
@@ -52,7 +58,10 @@ describe('admin growth acquisition API', () => {
     mocks.from
       .mockReturnValueOnce(opportunityQuery)
       .mockReturnValueOnce(checkQuery)
-      .mockReturnValueOnce(runQuery);
+      .mockReturnValueOnce(runQuery)
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(emptyQuery());
 
     const response = await GET(new Request('http://localhost/api/admin/growth-intelligence'));
     expect(response.status).toBe(200);
@@ -62,6 +71,22 @@ describe('admin growth acquisition API', () => {
         visibility_checks: [],
         acquisition_runs: [],
         activation_retention: { stages: [], retention: {}, acquisitionSources: [] },
+        prospect_funnel: {
+          total: 0,
+          qualified: 0,
+          contacted: 0,
+          linked_to_clinic: 0,
+          converted: 0,
+          leads: 0,
+          lead_requests_with_prospect_match: 0,
+          lifecycle_events: 0,
+        },
+        prospect_acquisition_path: {
+          registrations: 0,
+          trials: 0,
+          paid_subscriptions: 0,
+          event_history_coverage: 'missing',
+        },
       },
     });
   });
@@ -72,7 +97,11 @@ describe('admin growth acquisition API', () => {
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockResolvedValue({ data: [], error: null }),
     });
+
     mocks.from
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(emptyQuery())
       .mockReturnValueOnce(emptyQuery())
       .mockReturnValueOnce(emptyQuery())
       .mockReturnValueOnce(emptyQuery());
@@ -94,6 +123,44 @@ describe('admin growth acquisition API', () => {
 
     expect(response.status).toBe(200);
     expect(body.data.activation_retention).toEqual(eventBackedSummary);
+  });
+
+  it('reports only prospect-linked stage events and distinguishes missing history', async () => {
+    const emptyQuery = () => ({
+      select: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+    });
+    const eventQuery = {
+      select: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({
+        data: [
+          { event_type: 'registration_completed', prospect_id: 'p1', metadata: {} },
+          { event_type: 'trial_started', prospect_id: 'p1', metadata: {} },
+          { event_type: 'paid_subscription', prospect_id: 'p1', metadata: {} },
+          { event_type: 'paid_subscription', prospect_id: null, metadata: {} },
+        ],
+        error: null,
+      }),
+    };
+    mocks.from
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(emptyQuery())
+      .mockReturnValueOnce(eventQuery);
+
+    const response = await GET(new Request('http://localhost/api/admin/growth-intelligence'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.prospect_acquisition_path).toEqual({
+      registrations: 1,
+      trials: 1,
+      paid_subscriptions: 1,
+      event_history_coverage: 'partial',
+    });
   });
 
   it('validates the POST batch and rejects a missing query', async () => {

@@ -22,6 +22,10 @@ import {
   wasLahzaEventProcessed,
 } from '@/lib/payments/lahzaActivation';
 import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import {
+  getClinicProspectAcquisitionContext,
+  type ClinicProspectAcquisitionContext,
+} from '@/lib/services/prospectIdentity';
 
 export const runtime = 'nodejs';
 
@@ -169,10 +173,27 @@ async function recordLahzaPurchaseFromWebhook(reference: string, clinicId: strin
     currency: verified.currency,
     clientId,
   });
-  await recordGrowthAcquisitionEvent({
-    type: 'paid_subscription',
-    sourceKey: `paid_subscription:${reference}`,
-  });
+  let acquisitionContext: ClinicProspectAcquisitionContext | null = null;
+  try {
+    acquisitionContext = await getClinicProspectAcquisitionContext(clinicId);
+  } catch (error) {
+    logEvent('paid_subscription_attribution_lookup_failed', {
+      clinic_id: clinicId,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    }, 'warn');
+  }
+  if (clinicId !== '14f6ad3a-f9bf-4108-a809-7e96ad3e2bf5') {
+    await recordGrowthAcquisitionEvent({
+      type: 'paid_subscription',
+      sourceKey: `paid_subscription:${reference}`,
+      prospectId: acquisitionContext?.prospectId ?? undefined,
+      source: acquisitionContext?.source ?? undefined,
+      utmSource: acquisitionContext?.utmSource ?? undefined,
+      utmCampaign: acquisitionContext?.utmCampaign ?? undefined,
+      utmContent: acquisitionContext?.utmContent ?? undefined,
+      metadata: { stage: 'paid_subscription', clinic_id: clinicId, verified: true },
+    });
+  }
   await deleteGa4PurchaseContext('lahza', reference);
   await dispatchVerifiedPurchase('lahza', reference);
 }

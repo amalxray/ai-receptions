@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: { from: mocks.from } }));
 
-import { buildActivationRetentionSummary, buildGrowthMilestoneFunnel, getActivationRetentionSummary } from '@/lib/services/activationRetention';
+import {
+  AMAL_X_RAY_CENTER_CLINIC_ID,
+  buildActivationRetentionSummary,
+  buildGrowthMilestoneFunnel,
+  buildInstitutionSegmentSummary,
+  getActivationRetentionSummary,
+} from '@/lib/services/activationRetention';
 
 describe('activation and retention summary', () => {
   it('reports distinct clinic stages, leakage, return, inactivity, and attribution without clinic identifiers', () => {
@@ -68,6 +74,139 @@ describe('activation and retention summary', () => {
   });
 });
 
+describe('institution commercial segmentation', () => {
+  it('uses the database ID for the operational institution and never counts trial/unpaid/unverified rows as paid', () => {
+    const trialId = 'trial-clinic';
+    const unpaidId = 'unpaid-clinic';
+    const unverifiedActiveId = 'unverified-active-clinic';
+    const convertedId = 'converted-clinic';
+    const summary = buildInstitutionSegmentSummary([
+      AMAL_X_RAY_CENTER_CLINIC_ID,
+      trialId,
+      unpaidId,
+      unverifiedActiveId,
+      convertedId,
+    ], [
+      {
+        clinicId: AMAL_X_RAY_CENTER_CLINIC_ID,
+        planId: 'center_yearly',
+        status: 'active',
+        billingStatus: 'yearly',
+        trialEnd: null,
+        stripeSubscriptionId: 'stripe-sub-1',
+        stripeCheckoutSessionId: 'checkout-1',
+        hasVerifiedPaidEvent: false,
+        hasTrialStartedEvent: false,
+      },
+      {
+        clinicId: trialId,
+        planId: 'free_trial',
+        status: 'active',
+        billingStatus: 'trial',
+        trialEnd: '2027-01-15T00:00:00Z',
+        stripeSubscriptionId: null,
+        stripeCheckoutSessionId: null,
+        hasVerifiedPaidEvent: false,
+        hasTrialStartedEvent: false,
+      },
+      {
+        clinicId: unpaidId,
+        planId: 'basic',
+        status: 'unpaid',
+        billingStatus: 'monthly',
+        trialEnd: null,
+        stripeSubscriptionId: null,
+        stripeCheckoutSessionId: 'checkout-pending',
+        hasVerifiedPaidEvent: false,
+        hasTrialStartedEvent: false,
+      },
+      {
+        clinicId: unverifiedActiveId,
+        planId: 'founding',
+        status: 'active',
+        billingStatus: 'yearly',
+        trialEnd: null,
+        stripeSubscriptionId: 'stripe-sub-unverified',
+        stripeCheckoutSessionId: null,
+        hasVerifiedPaidEvent: false,
+        hasTrialStartedEvent: false,
+      },
+      {
+        clinicId: convertedId,
+        planId: 'advanced',
+        status: 'active',
+        billingStatus: 'monthly',
+        trialEnd: '2026-12-01T00:00:00Z',
+        stripeSubscriptionId: 'stripe-sub-2',
+        stripeCheckoutSessionId: 'checkout-paid',
+        hasVerifiedPaidEvent: true,
+        hasTrialStartedEvent: true,
+      },
+    ]);
+
+    expect(summary).toEqual({
+      totalInstitutions: 5,
+      operationalInstitutions: 1,
+      trialInstitutions: 1,
+      payingCustomers: 1,
+      awaitingPayment: 1,
+      paymentUnverified: 1,
+      trialToPaidConversions: 1,
+      trialToPaidCohortSize: 2,
+      trialToPaidConversionRate: 50,
+      trialHistoryCoverage: 'partial',
+      payingCustomersWithoutRecordedTrialHistory: 0,
+    });
+  });
+
+  it('keeps unpaid and active-without-processor-evidence separate from the trial and paid counts', () => {
+    const summary = buildInstitutionSegmentSummary([
+      AMAL_X_RAY_CENTER_CLINIC_ID,
+      'trial-clinic',
+      'unpaid-clinic',
+      'manual-active-clinic',
+    ], [
+      {
+        clinicId: AMAL_X_RAY_CENTER_CLINIC_ID,
+        planId: 'center_yearly', status: 'active', billingStatus: 'yearly', trialEnd: null,
+        stripeSubscriptionId: 'stripe-sub', stripeCheckoutSessionId: 'checkout',
+        hasVerifiedPaidEvent: false, hasTrialStartedEvent: false,
+      },
+      {
+        clinicId: 'trial-clinic',
+        planId: 'free_trial', status: 'active', billingStatus: 'trial', trialEnd: '2027-01-01T00:00:00Z',
+        stripeSubscriptionId: null, stripeCheckoutSessionId: null,
+        hasVerifiedPaidEvent: false, hasTrialStartedEvent: false,
+      },
+      {
+        clinicId: 'unpaid-clinic',
+        planId: 'basic', status: 'unpaid', billingStatus: 'monthly', trialEnd: null,
+        stripeSubscriptionId: null, stripeCheckoutSessionId: 'pending',
+        hasVerifiedPaidEvent: false, hasTrialStartedEvent: false,
+      },
+      {
+        clinicId: 'manual-active-clinic',
+        planId: 'founding', status: 'active', billingStatus: 'yearly', trialEnd: null,
+        stripeSubscriptionId: null, stripeCheckoutSessionId: 'checkout-without-payment-proof',
+        hasVerifiedPaidEvent: false, hasTrialStartedEvent: false,
+      },
+    ], new Set([AMAL_X_RAY_CENTER_CLINIC_ID]));
+
+    expect(summary).toMatchObject({
+      totalInstitutions: 4,
+      operationalInstitutions: 1,
+      trialInstitutions: 1,
+      payingCustomers: 0,
+      awaitingPayment: 1,
+      paymentUnverified: 1,
+      trialToPaidConversions: 0,
+      trialToPaidCohortSize: 1,
+      trialToPaidConversionRate: 0,
+      trialHistoryCoverage: 'partial',
+    });
+  });
+});
+
 describe('ai_events growth milestone funnel', () => {
   it('deduplicates clinics and reports missing history without treating it as failed activation', () => {
     const funnel = buildGrowthMilestoneFunnel(['clinic-a', 'clinic-b', 'clinic-c', 'clinic-d'], 4, [
@@ -99,11 +238,22 @@ describe('ai_events growth milestone funnel', () => {
 
   it('loads persisted ai_events and deduplicates by clinic in the service summary', async () => {
     const tableRows: Record<string, unknown[]> = {
-      clinics: [{ id: 'clinic-a', created_at: '2026-12-01T00:00:00Z', name: 'Clinic', phone: null, address: null }],
+      clinics: [{ id: AMAL_X_RAY_CENTER_CLINIC_ID, created_at: '2026-12-01T00:00:00Z', name: 'Clinic', phone: null, address: null }],
+      subscriptions: [{
+        clinic_id: AMAL_X_RAY_CENTER_CLINIC_ID,
+        plan_id: 'center_yearly',
+        status: 'active',
+        billing_status: 'yearly',
+        trial_end: null,
+        stripe_subscription_id: 'stripe-sub-1',
+        stripe_checkout_session_id: 'checkout-1',
+        created_at: '2026-12-01T00:00:00Z',
+      }],
+      growth_acquisition_events: [{ source_key: 'paid_subscription:checkout-1', event_type: 'paid_subscription' }],
       ai_events: [
-        { clinic_id: 'clinic-a', event_type: 'clinic_registered', created_at: '2026-12-01T00:00:00Z' },
-        { clinic_id: 'clinic-a', event_type: 'clinic_registered', created_at: '2026-12-01T00:00:00Z' },
-        { clinic_id: 'clinic-a', event_type: 'clinic_setup_completed', created_at: '2026-12-02T00:00:00Z' },
+        { clinic_id: AMAL_X_RAY_CENTER_CLINIC_ID, event_type: 'clinic_registered', created_at: '2026-12-01T00:00:00Z' },
+        { clinic_id: AMAL_X_RAY_CENTER_CLINIC_ID, event_type: 'clinic_registered', created_at: '2026-12-01T00:00:00Z' },
+        { clinic_id: AMAL_X_RAY_CENTER_CLINIC_ID, event_type: 'clinic_setup_completed', created_at: '2026-12-02T00:00:00Z' },
       ],
     };
     mocks.from.mockImplementation((table: string) => {
@@ -122,6 +272,51 @@ describe('ai_events growth milestone funnel', () => {
       totalClinicRecords: 1,
       registrationsWithEvent: 1,
       clinicsWithoutRegistrationEvent: 0,
+    });
+    expect(summary.institutionSegments).toMatchObject({
+      totalInstitutions: 1,
+      operationalInstitutions: 1,
+      trialInstitutions: 0,
+      payingCustomers: 0,
+    });
+  });
+
+  it('uses paid_subscription metadata clinic_id as verified Lahza payment evidence', async () => {
+    const clinicId = 'paid-clinic';
+    const tableRows: Record<string, unknown[]> = {
+      clinics: [{ id: clinicId, created_at: '2026-12-01T00:00:00Z', name: 'Clinic', phone: null, address: null }],
+      subscriptions: [{
+        clinic_id: clinicId,
+        plan_id: 'advanced',
+        status: 'active',
+        billing_status: 'monthly',
+        trial_end: null,
+        stripe_subscription_id: null,
+        stripe_checkout_session_id: null,
+        created_at: '2026-12-01T00:00:00Z',
+      }],
+      growth_acquisition_events: [{
+        source_key: 'paid_subscription:lahza-ref',
+        event_type: 'paid_subscription',
+        metadata: { clinic_id: clinicId, verified: true },
+      }],
+    };
+    mocks.from.mockImplementation((table: string) => {
+      const query: Record<string, any> = {};
+      for (const method of ['select', 'eq', 'is', 'in', 'order']) query[method] = vi.fn(() => query);
+      query.range = vi.fn(async () => ({ data: tableRows[table] ?? [], error: null }));
+      return query;
+    });
+
+    const summary = await getActivationRetentionSummary(new Date('2026-12-24T00:00:00Z'));
+
+    expect(summary.institutionSegments).toMatchObject({
+      totalInstitutions: 1,
+      payingCustomers: 1,
+      paymentUnverified: 0,
+      trialToPaidConversions: 0,
+      trialToPaidCohortSize: 0,
+      trialToPaidConversionRate: null,
     });
   });
 });

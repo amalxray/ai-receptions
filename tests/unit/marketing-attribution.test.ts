@@ -59,6 +59,22 @@ describe('marketing attribution and plan handoff', () => {
       '/?source=buyer_intent&utm_content=after-hours-reception&utm_source=google&utm_campaign=palestine-clinics#founding',
     );
   });
+
+  it('accepts free-channel source values for SEO, AI, outreach, and professional platforms', () => {
+    expect(sanitizeMarketingAttribution({
+      source: 'google_seo',
+      utm_source: 'google',
+      utm_campaign: 'free-seo-clinic-acquisition',
+    })).toEqual({
+      source: 'google_seo',
+      utm_source: 'google',
+      utm_campaign: 'free-seo-clinic-acquisition',
+    });
+    expect(sanitizeMarketingAttribution({ source: 'chatgpt' }).source).toBe('chatgpt');
+    expect(sanitizeMarketingAttribution({ source: 'gemini' }).source).toBe('gemini');
+    expect(sanitizeMarketingAttribution({ source: 'direct_outreach' }).source).toBe('direct_outreach');
+    expect(sanitizeMarketingAttribution({ source: 'professional_platform' }).source).toBe('professional_platform');
+  });
 });
 
 describe('commercial article intent', () => {

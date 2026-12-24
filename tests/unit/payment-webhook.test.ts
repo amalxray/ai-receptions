@@ -9,9 +9,13 @@ const SECRET = 'whsec_test_00000000000000000000000000000000';
 const mockState = vi.hoisted(() => ({
   existing: null as Record<string, unknown> | null,
   outbox: [] as Record<string, unknown>[],
-  clinicSettings: { growth_attribution: { source: 'buyer_intent', utm_content: 'after-hours-reception' } },
+  clinicSettings: {
+    growth_attribution: { source: 'buyer_intent', utm_content: 'after-hours-reception' },
+    prospect_identity: { prospect_id: 'prospect-1' },
+  },
 }));
 const purchaseDispatch = vi.hoisted(() => ({ dispatch: vi.fn(async () => 'sent') }));
+const acquisition = vi.hoisted(() => ({ record: vi.fn(async () => true) }));
 vi.mock('@/lib/analytics/ga4MeasurementProtocol', () => ({
   dispatchVerifiedPurchase: purchaseDispatch.dispatch,
 }));
@@ -84,6 +88,9 @@ function buildEvent(paymentStatus = 'paid') {
       },
     },
   });
+  vi.mock('@/lib/analytics/growthAcquisitionEvents', () => ({
+    recordGrowthAcquisitionEvent: acquisition.record,
+  }));
 }
 
 describe('Stripe webhook endpoint', () => {
@@ -98,6 +105,8 @@ describe('Stripe webhook endpoint', () => {
     purchaseContext.get.mockResolvedValue('123456789.987654321');
     purchaseContext.delete.mockReset();
     purchaseContext.delete.mockResolvedValue(undefined);
+    acquisition.record.mockReset();
+    acquisition.record.mockResolvedValue(true);
     delete process.env.NEXT_PUBLIC_GA_ID;
     delete process.env.GA4_MEASUREMENT_PROTOCOL_API_SECRET;
   });
@@ -124,6 +133,14 @@ describe('Stripe webhook endpoint', () => {
       solution_slug: 'after-hours-reception',
     });
     expect(purchaseDispatch.dispatch).toHaveBeenCalledWith('stripe', 'cs_test_1');
+    expect(acquisition.record).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'paid_subscription',
+      sourceKey: 'paid_subscription:cs_test_1',
+      prospectId: 'prospect-1',
+      source: 'buyer_intent',
+      utmContent: 'after-hours-reception',
+      metadata: expect.objectContaining({ verified: true }),
+    }));
   });
 
   it('does not queue a purchase for an unpaid checkout session', async () => {

@@ -48,6 +48,33 @@ export type ActivationRetentionClinic = {
 export type ActivationRetentionSummary = Omit<ReturnType<typeof buildActivationRetentionSummary>, 'stages'> & {
   stages: GrowthMilestoneFunnelStage[];
   milestoneHistory: GrowthMilestoneHistory;
+  institutionSegments: InstitutionSegmentSummary;
+};
+
+export type InstitutionSubscriptionSnapshot = {
+  clinicId: string;
+  planId: string | null;
+  status: string | null;
+  billingStatus: string | null;
+  trialEnd: string | null;
+  stripeSubscriptionId: string | null;
+  stripeCheckoutSessionId: string | null;
+  hasVerifiedPaidEvent: boolean;
+  hasTrialStartedEvent: boolean;
+};
+
+export type InstitutionSegmentSummary = {
+  totalInstitutions: number;
+  operationalInstitutions: number;
+  trialInstitutions: number;
+  payingCustomers: number;
+  awaitingPayment: number;
+  paymentUnverified: number;
+  trialToPaidConversions: number;
+  trialToPaidCohortSize: number;
+  trialToPaidConversionRate: number | null;
+  trialHistoryCoverage: 'recorded' | 'partial' | 'missing';
+  payingCustomersWithoutRecordedTrialHistory: number;
 };
 
 const INACTIVE_AFTER_DAYS = 30;
@@ -60,6 +87,96 @@ export const GROWTH_MILESTONE_EVENT_TYPES: ActivationStageKey[] = [
   'first_patient_conversation',
   'first_booking_created',
 ];
+
+// Verified by the current clinics table lookup; operational classification is
+// intentionally ID-based and independent from names, activity, and payment.
+export const AMAL_X_RAY_CENTER_CLINIC_ID = '14f6ad3a-f9bf-4108-a809-7e96ad3e2bf5';
+export const OPERATIONAL_CLINIC_IDS = new Set([AMAL_X_RAY_CENTER_CLINIC_ID]);
+const PAID_PLAN_IDS = new Set([
+  'basic', 'advanced', 'center',
+  'basic_yearly', 'advanced_yearly', 'center_yearly',
+  'growth', 'pro', 'founding',
+]);
+
+export function buildInstitutionSegmentSummary(
+  clinicIds: string[],
+  subscriptions: InstitutionSubscriptionSnapshot[],
+  operationalClinicIds: ReadonlySet<string> = OPERATIONAL_CLINIC_IDS,
+  now = new Date(),
+): InstitutionSegmentSummary {
+  const activeClinicIds = new Set(clinicIds);
+  const latestSubscription = new Map<string, InstitutionSubscriptionSnapshot>();
+  for (const subscription of subscriptions) {
+    if (activeClinicIds.has(subscription.clinicId)) latestSubscription.set(subscription.clinicId, subscription);
+  }
+
+  let trialInstitutions = 0;
+  let payingCustomers = 0;
+  let awaitingPayment = 0;
+  let paymentUnverified = 0;
+  let trialToPaidConversions = 0;
+  let trialToPaidCohortSize = 0;
+  let currentTrialWithoutStartEvent = 0;
+  let payingCustomersWithoutRecordedTrialHistory = 0;
+  for (const clinicId of Array.from(activeClinicIds)) {
+    if (clinicId === AMAL_X_RAY_CENTER_CLINIC_ID) continue;
+    const subscription = latestSubscription.get(clinicId);
+    if (!subscription) continue;
+    const status = (subscription.status ?? '').toLowerCase();
+    const billingStatus = (subscription.billingStatus ?? '').toLowerCase();
+    const planId = (subscription.planId ?? '').toLowerCase();
+    const isTrial = status === 'trialing' || status === 'free_trial' || planId === 'free_trial' || billingStatus === 'trial';
+    const paidPlan = PAID_PLAN_IDS.has(planId);
+    const paidBillingPeriod = billingStatus === 'monthly' || billingStatus === 'yearly';
+    const paidEvidence = subscription.hasVerifiedPaidEvent;
+    const isPaying = !isTrial && status === 'active' && paidPlan && paidBillingPeriod && paidEvidence;
+
+    if (isTrial) {
+      trialInstitutions += 1;
+      // A current trial subscription is a known trial-cohort institution even
+      // when no historical trial_started event was captured.
+      trialToPaidCohortSize += 1;
+      if (!subscription.hasTrialStartedEvent) currentTrialWithoutStartEvent += 1;
+    }
+    if (status === 'unpaid' && paidPlan) awaitingPayment += 1;
+    if (!isTrial && status === 'active' && paidPlan && paidBillingPeriod && !paidEvidence) paymentUnverified += 1;
+    if (isPaying) {
+      payingCustomers += 1;
+      const hasTrialHistory = Boolean(subscription.trialEnd || subscription.hasTrialStartedEvent);
+      if (hasTrialHistory) {
+        trialToPaidCohortSize += 1;
+        trialToPaidConversions += 1;
+      } else {
+        payingCustomersWithoutRecordedTrialHistory += 1;
+      }
+    } else if (subscription.hasTrialStartedEvent) {
+      const trialEndTime = subscription.trialEnd ? Date.parse(subscription.trialEnd) : NaN;
+      const trialCompleted = !isTrial || (Number.isFinite(trialEndTime) && trialEndTime <= now.getTime());
+      if (trialCompleted) trialToPaidCohortSize += 1;
+    }
+  }
+
+  const trialHistoryCoverage: InstitutionSegmentSummary['trialHistoryCoverage'] = trialToPaidCohortSize === 0
+    ? 'missing'
+    : currentTrialWithoutStartEvent > 0 || payingCustomersWithoutRecordedTrialHistory > 0
+      ? 'partial'
+      : 'recorded';
+  return {
+    totalInstitutions: activeClinicIds.size,
+    operationalInstitutions: Array.from(operationalClinicIds).filter((id) => activeClinicIds.has(id)).length,
+    trialInstitutions,
+    payingCustomers,
+    awaitingPayment,
+    paymentUnverified,
+    trialToPaidConversions,
+    trialToPaidCohortSize,
+    trialToPaidConversionRate: trialToPaidCohortSize
+      ? Math.round((trialToPaidConversions / trialToPaidCohortSize) * 1000) / 10
+      : null,
+    trialHistoryCoverage,
+    payingCustomersWithoutRecordedTrialHistory,
+  };
+}
 
 export function buildGrowthMilestoneFunnel(
   clinicIds: string[],
@@ -240,7 +357,7 @@ function stringValue(value: unknown): string | null {
 }
 
 export async function getActivationRetentionSummary(now = new Date()): Promise<ActivationRetentionSummary> {
-  const [clinicRows, providerRows, serviceRows, scheduleRows, assignmentRows, aiSettingsRows, conversationRows, appointmentRows, acquisitionRows, milestoneRows] = await Promise.all([
+  const [clinicRows, providerRows, serviceRows, scheduleRows, assignmentRows, aiSettingsRows, conversationRows, appointmentRows, subscriptionRows, acquisitionRows, milestoneRows] = await Promise.all([
     readAllRows('clinics', 'id, created_at, name, phone, address', (query) => query.is('deleted_at', null)),
     readAllRows('providers', 'id, clinic_id', (query) => query.is('deleted_at', null)),
     readAllRows('clinic_services', 'id, clinic_id, active', (query) => query.is('deleted_at', null).eq('active', true)),
@@ -249,7 +366,8 @@ export async function getActivationRetentionSummary(now = new Date()): Promise<A
     readAllRows('clinic_ai_settings', 'clinic_id', (query) => query.is('deleted_at', null)),
     readAllRows('conversations', 'clinic_id, session_id, created_at, updated_at', (query) => query.is('deleted_at', null)),
     readAllRows('appointments', 'clinic_id, created_at, updated_at', (query) => query.is('deleted_at', null)),
-    readAllRows('growth_acquisition_events', 'source_key, source, utm_source, utm_campaign, utm_content', (query) => query.eq('event_type', 'registration_completed')),
+    readAllRows('subscriptions', 'clinic_id, plan_id, status, billing_status, trial_end, stripe_subscription_id, stripe_checkout_session_id, created_at', (query) => query.is('deleted_at', null), ['clinic_id', 'created_at']),
+    readAllRows('growth_acquisition_events', 'source_key, event_type, source, utm_source, utm_campaign, utm_content, metadata', (query) => query.in('event_type', ['registration_completed', 'trial_started', 'paid_subscription'])).catch(() => []),
     readAllRows('ai_events', 'clinic_id, event_type, created_at', (query) => query.in('event_type', GROWTH_MILESTONE_EVENT_TYPES)),
   ]);
 
@@ -317,8 +435,25 @@ export async function getActivationRetentionSummary(now = new Date()): Promise<A
   }
 
   const acquisitionByClinic = new Map<string, ActivationRetentionClinic['acquisition']>();
+  const trialStartedClinicIds = new Set<string>();
+  const verifiedPaidCheckoutSessions = new Set<string>();
+  const verifiedPaidClinicIds = new Set<string>();
   for (const row of acquisitionRows) {
+    const eventType = stringValue(row.event_type);
     const key = stringValue(row.source_key);
+    if (eventType === 'trial_started' && key?.startsWith('trial_started:')) {
+      trialStartedClinicIds.add(key.slice('trial_started:'.length));
+      continue;
+    }
+    if (eventType === 'paid_subscription' && key?.startsWith('paid_subscription:')) {
+      verifiedPaidCheckoutSessions.add(key.slice('paid_subscription:'.length));
+      const metadata = row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+        ? row.metadata as Record<string, unknown>
+        : {};
+      if (typeof metadata.clinic_id === 'string') verifiedPaidClinicIds.add(metadata.clinic_id);
+      continue;
+    }
+    if (eventType !== 'registration_completed') continue;
     const clinicId = key?.startsWith('registration_completed:') ? key.slice('registration_completed:'.length) : null;
     if (!clinicId) continue;
     acquisitionByClinic.set(clinicId, {
@@ -364,9 +499,32 @@ export async function getActivationRetentionSummary(now = new Date()): Promise<A
   });
   const funnel = buildGrowthMilestoneFunnel(activeClinicIds, records.length, milestoneEventRows);
   const summary = buildActivationRetentionSummary(records, now);
+  const subscriptionByClinic = new Map<string, InstitutionSubscriptionSnapshot>();
+  for (const row of subscriptionRows) {
+    const clinicId = stringValue(row.clinic_id);
+    if (!clinicId || !activeClinicIds.includes(clinicId)) continue;
+    const checkoutSessionId = stringValue(row.stripe_checkout_session_id);
+    subscriptionByClinic.set(clinicId, {
+      clinicId,
+      planId: stringValue(row.plan_id),
+      status: stringValue(row.status),
+      billingStatus: stringValue(row.billing_status),
+      trialEnd: stringValue(row.trial_end),
+      stripeSubscriptionId: stringValue(row.stripe_subscription_id),
+      stripeCheckoutSessionId: checkoutSessionId,
+      hasVerifiedPaidEvent: verifiedPaidClinicIds.has(clinicId)
+        || Boolean(checkoutSessionId && verifiedPaidCheckoutSessions.has(checkoutSessionId)),
+      hasTrialStartedEvent: trialStartedClinicIds.has(clinicId),
+    });
+  }
+  const institutionSegments = buildInstitutionSegmentSummary(
+    activeClinicIds,
+    Array.from(subscriptionByClinic.values()),
+  );
   return {
     ...summary,
     stages: funnel.stages,
     milestoneHistory: funnel.history,
+    institutionSegments,
   };
 }

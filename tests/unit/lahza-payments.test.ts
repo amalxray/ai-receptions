@@ -28,6 +28,16 @@ const mockLogging = vi.hoisted(() => ({ logEvent: vi.fn() }));
 vi.mock('@/lib/server/logging', () => mockLogging);
 
 const purchaseDispatch = vi.hoisted(() => ({ dispatch: vi.fn(async () => 'sent') }));
+const acquisition = vi.hoisted(() => ({ record: vi.fn(async () => true) }));
+const acquisitionContext = vi.hoisted(() => ({
+  get: vi.fn(async () => ({
+    prospectId: 'prospect-1',
+    source: 'buyer_intent',
+    utmSource: null,
+    utmCampaign: 'clinic-growth',
+    utmContent: null,
+  })),
+}));
 vi.mock('@/lib/analytics/ga4MeasurementProtocol', () => ({
   dispatchVerifiedPurchase: purchaseDispatch.dispatch,
 }));
@@ -100,6 +110,12 @@ const mockDb = vi.hoisted(() => {
     },
   };
 });
+vi.mock('@/lib/analytics/growthAcquisitionEvents', () => ({
+  recordGrowthAcquisitionEvent: acquisition.record,
+}));
+vi.mock('@/lib/services/prospectIdentity', () => ({
+  getClinicProspectAcquisitionContext: acquisitionContext.get,
+}));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mockDb.client }));
 
 import { POST as lahzaCheckout } from '@/app/api/payments/lahza/checkout/route';
@@ -197,6 +213,16 @@ beforeEach(() => {
     role: 'owner',
   });
   mockAuth.roleDenied.mockReturnValue(null);
+  acquisition.record.mockReset();
+  acquisition.record.mockResolvedValue(true);
+  acquisitionContext.get.mockReset();
+  acquisitionContext.get.mockResolvedValue({
+    prospectId: 'prospect-1',
+    source: 'buyer_intent',
+    utmSource: null,
+    utmCampaign: 'clinic-growth',
+    utmContent: null,
+  });
 });
 
 afterEach(() => {
@@ -595,6 +621,14 @@ describe('POST /api/payments/lahza/webhook', () => {
       },
     ]);
     expect(purchaseDispatch.dispatch).toHaveBeenCalledWith('lahza', REFERENCE);
+    expect(acquisition.record).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'paid_subscription',
+      sourceKey: `paid_subscription:${REFERENCE}`,
+      prospectId: 'prospect-1',
+      source: 'buyer_intent',
+      utmCampaign: 'clinic-growth',
+      metadata: expect.objectContaining({ verified: true }),
+    }));
   });
 
   it('does not queue a purchase when Lahza verification does not confirm success', async () => {

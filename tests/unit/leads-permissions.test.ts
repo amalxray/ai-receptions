@@ -20,11 +20,29 @@ vi.mock('@/lib/demoState', () => ({
   demoFallbackAllowed: () => false,
 }));
 
+const mockProspectIdentity = vi.hoisted(() => ({ findUniqueProspectMatch: vi.fn() }));
+vi.mock('@/lib/services/prospectIdentity', () => mockProspectIdentity);
+
+const mockAcquisition = vi.hoisted(() => ({ recordGrowthAcquisitionEvent: vi.fn() }));
+vi.mock('@/lib/analytics/growthAcquisitionEvents', () => mockAcquisition);
+
+vi.mock('@/lib/supabase/admin', () => ({
+  supabaseAdmin: {
+    from: () => ({
+      select: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+      update: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockResolvedValue({ error: null }),
+    }),
+  },
+}));
+
 import { GET, POST } from '@/app/api/leads/route';
 
 describe('lead API permission gates', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockProspectIdentity.findUniqueProspectMatch.mockResolvedValue(null);
   });
 
   it('requires view_leads before listing clinic leads', async () => {
@@ -109,6 +127,7 @@ describe('lead API permission gates', () => {
         need: 'ai_reception',
         attribution: { utm_source: 'google', utm_campaign: 'clinic-growth' },
       },
+      marketing_attribution: { utm_source: 'google', utm_campaign: 'clinic-growth' },
     });
   });
 
@@ -143,6 +162,7 @@ describe('lead API permission gates', () => {
         market_city: '',
         attribution: {},
       },
+      marketing_attribution: {},
     });
   });
 });
