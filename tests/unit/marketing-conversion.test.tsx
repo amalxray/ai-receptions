@@ -181,6 +181,9 @@ describe('campaign attribution and analytics', () => {
 
   it('dispatches commercial events without personal details and mounts GA only once site-wide', async () => {
     vi.stubEnv('NEXT_PUBLIC_GA_ID', 'G-TEST');
+    vi.stubGlobal('window', {
+      localStorage: { getItem: () => 'granted' },
+    });
     const { trackMarketingEvent } = await import('@/lib/analytics/marketingEvents');
     trackMarketingEvent('pricing_plan_click', { plan_id: 'advanced' });
     trackMarketingEvent('registration_started', { plan_id: 'advanced' });
@@ -227,8 +230,22 @@ describe('campaign attribution and analytics', () => {
     const { readFileSync } = await import('node:fs');
     const rootLayout = readFileSync('app/layout.tsx', 'utf8');
     const askClient = readFileSync('components/ask/AskClient.tsx', 'utf8');
-    expect(rootLayout.match(/<GoogleAnalytics\b/g)).toHaveLength(1);
+    const consentComponent = readFileSync('components/analytics/AnalyticsConsent.tsx', 'utf8');
+    expect(rootLayout.match(/<AnalyticsConsent\b/g)).toHaveLength(1);
+    expect(consentComponent.match(/<GoogleAnalytics\b/g)).toHaveLength(1);
     expect(askClient).not.toContain('GoogleAnalytics');
+  });
+
+  it('does not dispatch marketing events before analytics consent', async () => {
+    vi.stubEnv('NEXT_PUBLIC_GA_ID', 'G-TEST');
+    vi.stubGlobal('window', {
+      localStorage: { getItem: () => null },
+    });
+
+    const { trackMarketingEvent } = await import('@/lib/analytics/marketingEvents');
+    trackMarketingEvent('registration_started', { plan_id: 'advanced' });
+
+    expect(analytics.sendGAEvent).not.toHaveBeenCalled();
   });
 });
 

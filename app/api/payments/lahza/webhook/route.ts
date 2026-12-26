@@ -22,6 +22,7 @@ import {
   wasLahzaEventProcessed,
 } from '@/lib/payments/lahzaActivation';
 import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import { getAttributableGa4SessionId } from '@/lib/analytics/ga4SessionId';
 import {
   getClinicProspectAcquisitionContext,
   type ClinicProspectAcquisitionContext,
@@ -140,7 +141,7 @@ export async function POST(req: Request) {
 async function recordLahzaPurchaseFromWebhook(reference: string, clinicId: string, planId: string) {
   const { data: intent, error } = await supabaseAdmin
     .from('payment_checkout_intents')
-    .select('amount_minor, currency, status')
+    .select('amount_minor, currency, status, metadata')
     .eq('provider', 'lahza')
     .eq('reference', reference)
     .eq('clinic_id', clinicId)
@@ -164,6 +165,10 @@ async function recordLahzaPurchaseFromWebhook(reference: string, clinicId: strin
   }
 
   const clientId = await getGa4PurchaseClientId('lahza', reference);
+  const metadata = intent.metadata && typeof intent.metadata === 'object'
+    ? intent.metadata as Record<string, unknown>
+    : {};
+  const gaSessionId = getAttributableGa4SessionId(metadata.ga_session_id);
   await enqueueVerifiedPurchase({
     provider: 'lahza',
     transactionId: reference,
@@ -191,6 +196,7 @@ async function recordLahzaPurchaseFromWebhook(reference: string, clinicId: strin
       utmSource: acquisitionContext?.utmSource ?? undefined,
       utmCampaign: acquisitionContext?.utmCampaign ?? undefined,
       utmContent: acquisitionContext?.utmContent ?? undefined,
+      sessionId: gaSessionId ?? undefined,
       metadata: { stage: 'paid_subscription', clinic_id: clinicId, verified: true },
     });
   }

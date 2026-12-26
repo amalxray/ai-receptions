@@ -141,6 +141,7 @@ import {
 const CLINIC_A = '11111111-1111-1111-1111-111111111111';
 const REFERENCE = 'sub-testref123';
 const WEBHOOK_SECRET = 'whsec_lahza_test_secret';
+const RECENT_SESSION_ID = String(Math.floor(Date.now() / 1000) - 60);
 
 function makeRequest(url: string, init?: RequestInit): Request {
   return new Request(url, init);
@@ -522,7 +523,11 @@ describe('POST /api/payments/lahza/checkout', () => {
   it('creates the intent server-side then returns the gateway URL', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => initResponse() });
 
-    const res = await lahzaCheckout(makeRequest(url(CLINIC_A), jsonBody({ plan_id: 'advanced' })));
+    const res = await lahzaCheckout(makeRequest(url(CLINIC_A), jsonBody({
+      plan_id: 'advanced',
+      analytics_consent: true,
+      ga_session_id: RECENT_SESSION_ID,
+    })));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.url).toBe('https://checkout.lahza.io/keigjNjru82');
@@ -539,6 +544,7 @@ describe('POST /api/payments/lahza/checkout', () => {
       currency: 'usd',
       status: 'pending',
       created_by: 'u-owner',
+      metadata: expect.objectContaining({ ga_session_id: RECENT_SESSION_ID }),
     });
     // The reference is OUR server-generated one, not something from the client.
     expect(String(intent.reference)).toMatch(/^sub-[a-z0-9]+-[0-9a-f]{24}$/);
@@ -596,9 +602,9 @@ describe('POST /api/payments/lahza/webhook', () => {
     mockDb.queue('lahza_webhook_events', { data: null, error: null });      // dedup read
     mockDb.queue(
       'payment_checkout_intents',
-      { data: intentRow(), error: null },
+      { data: intentRow({ metadata: { ga_session_id: RECENT_SESSION_ID } }), error: null },
       { data: null, error: null },
-      { data: intentRow({ status: 'paid' }), error: null },
+      { data: intentRow({ status: 'paid', metadata: { ga_session_id: RECENT_SESSION_ID } }), error: null },
     );
     mockDb.queue('subscriptions', { data: null, error: null }, { data: { id: 'sub-1' }, error: null });
     fetchMock.mockResolvedValue({ ok: true, json: async () => verifyResponse() });
@@ -627,6 +633,7 @@ describe('POST /api/payments/lahza/webhook', () => {
       prospectId: 'prospect-1',
       source: 'buyer_intent',
       utmCampaign: 'clinic-growth',
+      sessionId: RECENT_SESSION_ID,
       metadata: expect.objectContaining({ verified: true }),
     }));
   });

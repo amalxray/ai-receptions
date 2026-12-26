@@ -7,6 +7,7 @@ import { SUBSCRIPTION_PLANS } from '@/lib/subscription/plans';
 import { resolveCheckoutPlan } from '@/lib/subscription/planCatalog';
 import { getGa4ClientIdFromRequest } from '@/lib/analytics/ga4ClientId';
 import { storeGa4PurchaseContext } from '@/lib/analytics/ga4PurchaseContext';
+import { getAttributableGa4SessionId } from '@/lib/analytics/ga4SessionId';
 import {
   getLahzaConfig,
   initializeLahzaTransaction,
@@ -29,6 +30,8 @@ export const runtime = 'nodejs';
 
 const bodySchema = z.object({
   plan_id: z.enum(SUBSCRIPTION_PLANS.map((p) => p.id) as [string, ...string[]]),
+  analytics_consent: z.unknown().optional(),
+  ga_session_id: z.unknown().optional(),
 });
 
 export async function POST(req: Request) {
@@ -90,7 +93,9 @@ export async function POST(req: Request) {
 
     const reference = generateLahzaReference('sub');
     const callbackUrl = `${url.origin}/api/payments/lahza/callback`;
-    const ga4ClientId = getGa4ClientIdFromRequest(req);
+    const consented = parsed.data.analytics_consent === true;
+    const ga4ClientId = consented ? getGa4ClientIdFromRequest(req) : null;
+    const gaSessionId = consented ? getAttributableGa4SessionId(parsed.data.ga_session_id) : null;
 
     // Persist the intent BEFORE calling the gateway: if Lahza succeeds but our
     // insert failed, we would be left with an un-activatable payment.
@@ -107,7 +112,11 @@ export async function POST(req: Request) {
         status: 'pending',
         customer_email: email,
         created_by: authorization.user.id,
-        metadata: { mode: config.mode, plan_name: plan.name },
+        metadata: {
+          mode: config.mode,
+          plan_name: plan.name,
+          ...(gaSessionId ? { ga_session_id: gaSessionId } : {}),
+        },
       });
 
     if (intentError) {

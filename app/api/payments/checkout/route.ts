@@ -8,12 +8,15 @@ import { resolveCheckoutPlan } from '@/lib/subscription/planCatalog';
 import { createCheckoutSession, getStripeConfig } from '@/lib/payments/stripe';
 import { getGa4ClientIdFromRequest } from '@/lib/analytics/ga4ClientId';
 import { storeGa4PurchaseContext } from '@/lib/analytics/ga4PurchaseContext';
+import { getAttributableGa4SessionId } from '@/lib/analytics/ga4SessionId';
 
 // v2 — the sellable catalog is the STATIC list (free_trial + basic/advanced/center
 // monthly and yearly). `limited` is deliberately absent: it can never be bought.
 const bodySchema = z.object({
   plan_id: z.enum(SUBSCRIPTION_PLANS.map((p) => p.id) as [string, ...string[]]),
   return_url: z.string().url().optional(),
+  analytics_consent: z.unknown().optional(),
+  ga_session_id: z.unknown().optional(),
 });
 
 export async function POST(req: Request) {
@@ -63,13 +66,20 @@ export async function POST(req: Request) {
     }
 
     const returnUrl = parsed.data.return_url ?? `${new URL(req.url).origin}/dashboard/subscription`;
-    const ga4ClientId = getGa4ClientIdFromRequest(req);
+    const consented = parsed.data.analytics_consent === true;
+    const ga4ClientId = consented ? getGa4ClientIdFromRequest(req) : null;
+    const gaSessionId = consented ? getAttributableGa4SessionId(parsed.data.ga_session_id) : null;
     const session = await createCheckoutSession({
       priceId,
       successUrl: `${returnUrl}?session_id={CHECKOUT_SESSION_ID}&clinic_id=${clinicId}`,
       cancelUrl: returnUrl,
       clientReferenceId: clinicId,
-      metadata: { plan_id: plan.id, clinic_id: clinicId, billing_interval: interval },
+      metadata: {
+        plan_id: plan.id,
+        clinic_id: clinicId,
+        billing_interval: interval,
+        ...(gaSessionId ? { ga_session_id: gaSessionId } : {}),
+      },
     });
 
     await storeGa4PurchaseContext('stripe', session.id, ga4ClientId);
