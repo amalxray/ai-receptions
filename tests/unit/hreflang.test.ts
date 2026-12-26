@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { generateMetadata as generateDoctorMetadata } from '@/app/d/[slug]/page';
-import { buildHreflangLinks } from '@/lib/seo/hreflang';
+import { buildBilingualHreflangLinks, buildHreflangLinks } from '@/lib/seo/hreflang';
 
 const mockProfile = vi.hoisted(() => ({ profile: null as any }));
 
@@ -54,6 +54,17 @@ describe('hreflang metadata', () => {
     expect(buildHreflangLinks('https://example.com/c/demo-clinic')).toEqual({
       ar: 'https://example.com/c/demo-clinic',
       'x-default': 'https://example.com/c/demo-clinic',
+    });
+  });
+
+  it('builds paired Arabic and English hreflang records', () => {
+    expect(buildBilingualHreflangLinks(
+      'https://www.dentairec.com/solutions',
+      'https://www.dentairec.com/en/solutions',
+    )).toEqual({
+      ar: 'https://www.dentairec.com/solutions',
+      en: 'https://www.dentairec.com/en/solutions',
+      'x-default': 'https://www.dentairec.com/solutions',
     });
   });
 });

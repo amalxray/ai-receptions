@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import PasswordInput from '@/components/ui/PasswordInput';
@@ -8,17 +8,23 @@ import { supabase } from '@/lib/supabase';
 import { isSafeDashboardPath, isSafeAdminPath, isSafeInvitePath } from '@/lib/services/dashboardPaths';
 import { PRODUCTION_BASE_URL } from '@/lib/communications/links';
 import { tenantSlugFromHostname } from '@/lib/vercel/domains';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { isPublicPlanId } from '@/lib/analytics/marketingAttribution';
 import { planSubscriptionHref } from '@/lib/analytics/registrationFlow';
+import { captureCurrentMarketingAttribution } from '@/components/analytics/MarketingAnalytics';
 
 export default function LoginPage() {
   const router = useRouter();
   const t = useTranslations('auth');
+  const locale = useLocale();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    captureCurrentMarketingAttribution();
+  }, []);
 
   function humanizeError(message: string): string {
     if (!message) return t('loginFailed');
@@ -188,6 +194,8 @@ export default function LoginPage() {
               placeholder="••••••••"
               className="mt-2"
               autoComplete="new-password"
+              showPasswordLabel={t('showPassword')}
+              hidePasswordLabel={t('hidePassword')}
               required
             />
           </div>
@@ -205,7 +213,7 @@ export default function LoginPage() {
 
         <div className="mt-6 text-center text-sm text-slate-500">
           <p>{t('noAccount')}</p>
-          <Link href="/register" className="mt-1 inline-block font-medium text-cyan-300 hover:text-cyan-200">
+          <Link href={locale === 'en' ? '/en/register' : '/register'} className="mt-1 inline-block font-medium text-cyan-300 hover:text-cyan-200">
             {t('createAccount')}
           </Link>
           <p className="mt-3">
@@ -216,7 +224,7 @@ export default function LoginPage() {
         </div>
 
         <div className="mt-8 text-center">
-          <Link href="/" className="text-sm font-medium text-cyan-300 hover:text-cyan-200">
+          <Link href={locale === 'en' ? '/en' : '/'} className="text-sm font-medium text-cyan-300 hover:text-cyan-200">
             {t('home')}
           </Link>
         </div>

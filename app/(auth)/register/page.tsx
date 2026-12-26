@@ -1,10 +1,18 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PasswordInput from '@/components/ui/PasswordInput';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import {
+  captureCurrentMarketingAttribution,
+  getStoredMarketingAttribution,
+} from '@/components/analytics/MarketingAnalytics';
+import { isPublicPlanId, withMarketingAttribution } from '@/lib/analytics/marketingAttribution';
+import type { PublicPlanId } from '@/lib/analytics/marketingAttribution';
+import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
+import { registrationLoginHref } from '@/lib/analytics/registrationFlow';
 
 function normalizeSlug(value: string) {
   return value
@@ -23,9 +31,66 @@ const COUNTRY_OPTIONS = [
   { code: 'KW', label: 'الكويت', cities: ['مدينة الكويت', 'حولي', 'السالمية', 'الفروانية', 'الجهراء', 'الأحمدي'] },
 ] as const;
 
+const ENGLISH_COUNTRY_LABELS: Record<(typeof COUNTRY_OPTIONS)[number]['code'], string> = {
+  PS: 'Palestine',
+  SA: 'Saudi Arabia',
+  AE: 'United Arab Emirates',
+  JO: 'Jordan',
+  KW: 'Kuwait',
+};
+
+const ENGLISH_CITY_LABELS: Record<string, string> = {
+  'القدس': 'Jerusalem',
+  'رام الله': 'Ramallah',
+  'نابلس': 'Nablus',
+  'الخليل': 'Hebron',
+  'بيت لحم': 'Bethlehem',
+  'جنين': 'Jenin',
+  'طولكرم': 'Tulkarm',
+  'غزة': 'Gaza',
+  'الرياض': 'Riyadh',
+  'جدة': 'Jeddah',
+  'مكة المكرمة': 'Mecca',
+  'المدينة المنورة': 'Medina',
+  'الدمام': 'Dammam',
+  'الخبر': 'Al Khobar',
+  'الطائف': 'Taif',
+  'أبها': 'Abha',
+  'أبوظبي': 'Abu Dhabi',
+  'دبي': 'Dubai',
+  'الشارقة': 'Sharjah',
+  'عجمان': 'Ajman',
+  'العين': 'Al Ain',
+  'رأس الخيمة': 'Ras Al Khaimah',
+  'الفجيرة': 'Fujairah',
+  'عمّان': 'Amman',
+  'إربد': 'Irbid',
+  'الزرقاء': 'Zarqa',
+  'العقبة': 'Aqaba',
+  'السلط': 'Salt',
+  'مادبا': 'Madaba',
+  'الكرك': 'Karak',
+  'مدينة الكويت': 'Kuwait City',
+  'حولي': 'Hawalli',
+  'السالمية': 'Salmiya',
+  'الفروانية': 'Farwaniya',
+  'الجهراء': 'Jahra',
+  'الأحمدي': 'Ahmadi',
+};
+
+function localizedRegistrationLoginHref(
+  locale: string,
+  plan: PublicPlanId | null,
+  registered = false,
+): string {
+  const href = registrationLoginHref(plan, registered);
+  return locale === 'en' ? `/en/login${href.slice('/login'.length)}` : href;
+}
+
 export default function RegisterPage() {
   const router = useRouter();
   const t = useTranslations('auth');
+  const locale = useLocale();
   const [clinicName, setClinicName] = useState('');
   const [clinicSlug, setClinicSlug] = useState('');
   const [email, setEmail] = useState('');
@@ -38,7 +103,22 @@ export default function RegisterPage() {
   const [activityType, setActivityType] = useState('clinic');
   const [country, setCountry] = useState('PS');
   const [city, setCity] = useState('');
+  const [selectedPlan, setSelectedPlan] = useState<PublicPlanId | null>(null);
+  const registrationStarted = useRef(false);
   const cities = COUNTRY_OPTIONS.find((option) => option.code === country)?.cities ?? [];
+
+  useEffect(() => {
+    const requestedPlan = new URLSearchParams(window.location.search).get('plan');
+    const plan = isPublicPlanId(requestedPlan) ? requestedPlan : null;
+    captureCurrentMarketingAttribution();
+    setSelectedPlan(plan);
+    if (!registrationStarted.current) {
+      trackMarketingEvent('registration_started', {
+        ...(plan ? { plan_id: plan } : {}),
+      });
+      registrationStarted.current = true;
+    }
+  }, []);
 
   const ACTIVITY_OPTIONS = [
     { id: 'clinic', icon: '🦷', label: t('dentalClinic') },
@@ -102,6 +182,8 @@ export default function RegisterPage() {
           ...(phone.trim() ? { phone: phone.trim() } : {}),
           country,
           city: city || null,
+          ...(selectedPlan ? { selected_plan_id: selectedPlan } : {}),
+          attribution: captureCurrentMarketingAttribution(),
         }),
       });
 
@@ -113,12 +195,17 @@ export default function RegisterPage() {
         return;
       }
 
+      trackMarketingEvent('registration_completed', {
+        ...(selectedPlan ? { plan_id: selectedPlan } : {}),
+        activity_type: activityType,
+      });
       setMessage(t('registeredSuccess'));
 
       // Server created a confirmed auth user; redirect to login so the user
       // signs in with a fresh, real session.
       setTimeout(() => {
-        router.replace('/login?registered=1');
+        const href = localizedRegistrationLoginHref(locale, selectedPlan, true);
+        router.replace(withMarketingAttribution(href, window.location.search, getStoredMarketingAttribution()));
       }, 1200);
     } catch (caught) {
       setError(t('registerNetworkError'));
@@ -133,6 +220,18 @@ export default function RegisterPage() {
           {t('registerTitle', { entity: activityType === 'clinic' ? t('newClinic') : entityLabel })}
         </h1>
         <p className="mt-3 text-slate-400">{t('registerDescription')}</p>
+        {locale === 'en' ? (
+          <p className="mt-3 rounded-xl border border-slate-800 px-4 py-3 text-sm leading-6 text-slate-300">
+            Registration starts a 30-day free trial. No credit card is required. You can choose a paid plan after account creation; your subscription remains on the trial plan until then.
+          </p>
+        ) : null}
+        {selectedPlan ? (
+          <p className="mt-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-100">
+            {locale === 'en'
+              ? `Preferred plan: ${selectedPlan === 'basic' ? 'Basic' : selectedPlan === 'advanced' ? 'Advanced' : 'Center'}. Registration begins with the 30-day free trial. After account creation, you can continue to the subscription page.`
+              : `تم اختيار باقة ${selectedPlan === 'basic' ? 'طبيب' : selectedPlan === 'advanced' ? 'عيادة' : 'مركز'}. بعد إنشاء الحساب ستنتقل إلى صفحة الاشتراك لإكمال اختيارك.`}
+          </p>
+        ) : null}
 
         <fieldset className="mt-6 space-y-2">
           <legend className="text-sm font-medium text-slate-300">{t('activityType')}</legend>
@@ -158,16 +257,28 @@ export default function RegisterPage() {
 
         <form className="mt-6 space-y-6" onSubmit={handleSubmit}>
           <div>
-            <label htmlFor="country" className="block text-sm font-medium text-slate-200">الدولة</label>
+            <label htmlFor="country" className="block text-sm font-medium text-slate-200">
+              {locale === 'en' ? 'Country' : 'الدولة'}
+            </label>
             <select id="country" name="country" value={country} onChange={(event) => { setCountry(event.target.value); setCity(''); }} required className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20">
-              {COUNTRY_OPTIONS.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+              {COUNTRY_OPTIONS.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {locale === 'en' ? ENGLISH_COUNTRY_LABELS[option.code] : option.label}
+                </option>
+              ))}
             </select>
           </div>
           <div>
-            <label htmlFor="city" className="block text-sm font-medium text-slate-200">المدينة <span className="text-slate-500">(اختياري)</span></label>
+            <label htmlFor="city" className="block text-sm font-medium text-slate-200">
+              {locale === 'en' ? 'City (optional)' : <>المدينة <span className="text-slate-500">(اختياري)</span></>}
+            </label>
             <select id="city" name="city" value={city} onChange={(event) => setCity(event.target.value)} className="mt-2 w-full rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-slate-100 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20">
-              <option value="">اختر المدينة (اختياري)</option>
-              {cities.map((cityName) => <option key={cityName} value={cityName}>{cityName}</option>)}
+              <option value="">{locale === 'en' ? 'Select a city (optional)' : 'اختر المدينة (اختياري)'}</option>
+              {cities.map((cityName) => (
+                <option key={cityName} value={cityName}>
+                  {locale === 'en' ? ENGLISH_CITY_LABELS[cityName] : cityName}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -186,7 +297,7 @@ export default function RegisterPage() {
 
           <div>
             <label htmlFor="phone" className="block text-sm font-medium text-slate-200">
-              رقم هاتف العيادة (اختياري)
+              {locale === 'en' ? 'Clinic phone number (optional)' : 'رقم هاتف العيادة (اختياري)'}
             </label>
             <input
               id="phone"
@@ -244,6 +355,8 @@ export default function RegisterPage() {
               className="mt-2"
               autoComplete="new-password"
               ignorePasswordManagers
+              showPasswordLabel={t('showPassword')}
+              hidePasswordLabel={t('hidePassword')}
               required
               minLength={ 6 }
             />
@@ -262,6 +375,8 @@ export default function RegisterPage() {
               className="mt-2"
               autoComplete="new-password"
               ignorePasswordManagers
+              showPasswordLabel={t('showPassword')}
+              hidePasswordLabel={t('hidePassword')}
               required
               minLength={ 6 }
             />
@@ -281,7 +396,10 @@ export default function RegisterPage() {
 
         <div className="mt-6 text-center text-sm text-slate-500">
           <p>{t('hasAccount')}</p>
-          <Link href="/login" className="text-cyan-300 hover:text-cyan-200">
+          <Link
+            href={localizedRegistrationLoginHref(locale, selectedPlan)}
+            className="text-cyan-300 hover:text-cyan-200"
+          >
             {t('signIn')}
           </Link>
         </div>

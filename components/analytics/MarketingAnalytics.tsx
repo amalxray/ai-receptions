@@ -46,7 +46,23 @@ export default function MarketingAnalytics() {
       const href = anchor.getAttribute('href');
       if (!href) return;
       const attributedHref = withMarketingAttribution(href, window.location.search, readStoredAttribution());
-      if (attributedHref !== href) anchor.setAttribute('href', attributedHref);
+      if (attributedHref === href) return;
+
+      anchor.setAttribute('href', attributedHref);
+      const isPlainSameTabClick =
+        !event.defaultPrevented
+        && event.button === 0
+        && !event.metaKey
+        && !event.ctrlKey
+        && !event.shiftKey
+        && !event.altKey
+        && (!anchor.target || anchor.target === '_self')
+        && !anchor.hasAttribute('download');
+      if (!isPlainSameTabClick) return;
+
+      // Next Link can navigate with its original prop instead of the rewritten DOM href.
+      event.preventDefault();
+      window.location.assign(attributedHref);
     };
 
     document.addEventListener('click', handleClick, true);
