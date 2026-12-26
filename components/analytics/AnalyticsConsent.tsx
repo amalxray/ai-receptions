@@ -59,7 +59,7 @@ export default function AnalyticsConsent({ gaId, locale }: Props) {
     const browserWindow = window as Ga4Window;
     const dataLayer = browserWindow.dataLayer ?? [];
     browserWindow.dataLayer = dataLayer;
-    const gtag = function gtag() {
+    const gtag = function gtag(..._args: unknown[]) {
       if (hasAnalyticsConsent()) dataLayer.push(arguments);
     };
     browserWindow.gtag = gtag;
