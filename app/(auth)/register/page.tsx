@@ -12,7 +12,7 @@ import {
 import { isPublicPlanId, withMarketingAttribution } from '@/lib/analytics/marketingAttribution';
 import type { PublicPlanId } from '@/lib/analytics/marketingAttribution';
 import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
-import { getGa4SessionId, hasAnalyticsConsent } from '@/lib/analytics/ga4SessionId';
+import { getGa4ClientId, getGa4SessionId, hasAnalyticsConsent } from '@/lib/analytics/ga4SessionId';
 import { registrationLoginHref } from '@/lib/analytics/registrationFlow';
 
 function normalizeSlug(value: string) {
@@ -169,7 +169,10 @@ export default function RegisterPage() {
     }
 
     try {
-      const gaSessionId = await getGa4SessionId();
+      const [gaClientId, gaSessionId] = await Promise.all([
+        getGa4ClientId(),
+        getGa4SessionId(),
+      ]);
       // Server-side registration creates the confirmed auth user, clinic,
       // and clinic_users owner membership atomically (with rollback).
       const response = await fetch('/api/auth/register', {
@@ -186,6 +189,7 @@ export default function RegisterPage() {
           city: city || null,
           ...(selectedPlan ? { selected_plan_id: selectedPlan } : {}),
           analytics_consent: hasAnalyticsConsent(),
+          ...(gaClientId ? { ga_client_id: gaClientId } : {}),
           ...(gaSessionId ? { ga_session_id: gaSessionId } : {}),
           attribution: captureCurrentMarketingAttribution(),
         }),

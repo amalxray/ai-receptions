@@ -64,6 +64,7 @@ describe('clinic registration growth milestone', () => {
         clinic_slug: 'clinic',
         country: 'PS',
         analytics_consent: true,
+        ga_client_id: '123456789.987654321',
         ga_session_id: RECENT_SESSION_ID,
         attribution: { utm_source: 'google', utm_campaign: 'launch' },
       }),
@@ -78,10 +79,12 @@ describe('clinic registration growth milestone', () => {
     expect(mocks.recordGrowthAcquisitionEvent).toHaveBeenCalledWith(expect.objectContaining({
       type: 'registration_started',
       sessionId: RECENT_SESSION_ID,
+      metadata: expect.objectContaining({ ga_client_id: '123456789.987654321' }),
     }));
     expect(mocks.recordGrowthAcquisitionEvent).toHaveBeenCalledWith(expect.objectContaining({
       type: 'registration_completed',
       sessionId: RECENT_SESSION_ID,
+      metadata: { ga_client_id: '123456789.987654321' },
     }));
   });
 
@@ -96,6 +99,7 @@ describe('clinic registration growth milestone', () => {
         clinic_slug: 'clinic',
         country: 'PS',
         analytics_consent: false,
+        ga_client_id: '123456789.987654321',
         ga_session_id: RECENT_SESSION_ID,
       }),
     }));
@@ -104,5 +108,6 @@ describe('clinic registration growth milestone', () => {
     const events = mocks.recordGrowthAcquisitionEvent.mock.calls.map(([event]) => event);
     expect(events).toHaveLength(2);
     expect(events.every((event) => event.sessionId === undefined)).toBe(true);
+    expect(events.every((event) => !event.metadata?.ga_client_id)).toBe(true);
   });
 });
