@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { GoogleAnalytics } from '@next/third-parties/google';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
+import { headers } from 'next/headers';
+import MarketingAnalytics from '@/components/analytics/MarketingAnalytics';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
 import PublicClinicLocaleProvider from '@/components/public/PublicClinicLocaleProvider';
@@ -91,13 +93,16 @@ function OrganizationJsonLd() {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = headers().get('x-dentairec-locale') === 'en' ? 'en' : 'ar';
+
   return (
-    <html lang="ar" dir="rtl" className={tajawal.variable}>
+    <html lang={locale} dir={locale === 'en' ? 'ltr' : 'rtl'} className={tajawal.variable}>
       <head>
         <link id="dynamic-favicon" rel="icon" href="/icons/icon-32.png" />
       </head>
       <body>
         <OrganizationJsonLd />
+        <MarketingAnalytics />
         <PublicClinicLocaleProvider>
           {children}
         </PublicClinicLocaleProvider>

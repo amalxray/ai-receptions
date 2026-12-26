@@ -241,7 +241,7 @@ export const landingCopy = {
     badge: 'خطط واضحة تناسب حجم عملك',
     highlightedLabel: '⭐ مناسبة للعيادات',
     monthlyLabel: 'شهري',
-    yearlyLabel: 'سنوي (شهران مجاناً)',
+    yearlyLabel: 'سنوي (خصم مقارنة بالدفع الشهري)',
     trialTitle: 'جرّب 30 يوماً مجاناً',
     trialDescription: 'تجربة لمدة 30 يوماً ضمن حدود الخطة التجريبية — بدون بطاقة ائتمانية',
     trialCta: 'ابدأ الآن',
@@ -252,7 +252,7 @@ export const landingCopy = {
       { id: 'advanced', title: 'عيادة', monthly: '$69', yearly: '$699', note: 'عيادة واحدة، حتى 3 أطباء', features: ['الاستقبال الذكي بالذكاء الاصطناعي', 'الحجز الإلكتروني', 'الصفحة العامة', 'التقييمات', 'CRM', 'الإدارة المالية', 'Google Calendar', 'الإشعارات', 'حتى 3 أطباء'], highlighted: true, buttonText: 'ابدأ التجربة المجانية' },
       { id: 'center', title: 'مركز', monthly: '$119', yearly: '$1199', note: 'عيادات متعددة، أطباء غير محدودين، أولوية Ask', features: ['الاستقبال الذكي بالذكاء الاصطناعي', 'الحجز الإلكتروني', 'الصفحة العامة', 'التقييمات', 'CRM', 'الإدارة المالية', 'Google Calendar', 'الإشعارات', 'عيادات متعددة', 'أطباء غير محدودين', 'أولوية Ask'], highlighted: false, buttonText: 'ابدأ التجربة المجانية' },
     ],
-    /** Yearly discount honoured by every paid tier (2 months free). */
+    /** Annual prices are discounted compared with twelve monthly payments. */
     yearlyNote: 'أسعار بالدولار الأمريكي • جرّب المنصة 30 يوماً مجاناً',
     trialNote: 'تجربة مجانية لمدة 30 يوماً • بدون بطاقة ائتمانية',
     slotsRemaining: '⏳ باقي',

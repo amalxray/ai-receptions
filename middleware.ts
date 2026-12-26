@@ -141,6 +141,9 @@ export async function middleware(request: NextRequest) {
   const rewrite = tenantSlug ? tenantRewrite(request, tenantSlug) : null;
   const dashboardPathMatch = pathname.match(/^\/dashboard\/([^/]+)(?:\/|$)/);
   const forwardedHeaders = new Headers(request.headers);
+  if (pathname === '/en' || pathname.startsWith('/en/')) {
+    forwardedHeaders.set('x-dentairec-locale', 'en');
+  }
   if (dashboardPathMatch) {
     forwardedHeaders.set('x-dashboard-clinic-slug', dashboardPathMatch[1]);
   }

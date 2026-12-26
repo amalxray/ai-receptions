@@ -3,14 +3,19 @@ import Link from 'next/link';
 import BuyerIntentCta from '@/components/marketing/BuyerIntentCta';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { BUYER_INTENT_SOLUTIONS } from '@/lib/marketing/buyerIntentSolutions';
+import { buildBilingualHreflangLinks } from '@/lib/seo/hreflang';
 
+const base = getAppBaseUrl();
 export const metadata: Metadata = {
   title: 'استقبال ذكي وحجز مواعيد لعيادات الأسنان | Dentairec',
   description:
     'لأصحاب عيادات الأسنان الباحثين عن استقبال ذكي على مدار الساعة وتنظيم حجز مؤكد للمواعيد عبر صفحة العيادة والمحادثة. لا يشمل استقبال المكالمات الهاتفية.',
-  alternates: { canonical: '/solutions' },
+  alternates: {
+    canonical: `${base}/solutions`,
+    languages: buildBilingualHreflangLinks(`${base}/solutions`, `${base}/en/solutions`),
+  },
   openGraph: {
-    url: `${getAppBaseUrl()}/solutions`,
+    url: `${base}/solutions`,
     title: 'استقبال ذكي وحجز مواعيد لعيادات الأسنان | Dentairec',
     description:
       'حلول عملية لاستقبال ذكي على مدار الساعة وتنظيم حجز مؤكد لمواعيد عيادات الأسنان عبر المحادثة.',

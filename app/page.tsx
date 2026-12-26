@@ -6,6 +6,8 @@ import { getLandingPageMedia } from '@/lib/services/landingPageMedia';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { localStorageImageUrl } from '@/lib/media/localStorageImages';
 import { logEvent } from '@/lib/server/logging';
+import { getAppBaseUrl } from '@/lib/communications/links';
+import { buildBilingualHreflangLinks } from '@/lib/seo/hreflang';
 
 /** ISR — CMS edits from /admin/landing-page go live within 30 seconds. */
 export const revalidate = 30;
@@ -15,14 +17,18 @@ export async function generateMetadata(): Promise<Metadata> {
     seo?: { title?: string; description?: string; og_image?: string };
     brand?: { name?: string; tagline?: string };
   };
-  const title = copy.seo?.title?.trim() ||
-    `${copy.brand?.name ?? 'AI-Receptions'} — ${copy.brand?.tagline ?? 'موظفة الاستقبال الرقمية لعيادتك'}`;
+  const title = copy.seo?.title?.trim().replace(/AI-Receptions/g, 'Dentairec') ||
+    `Dentairec — ${copy.brand?.tagline ?? 'موظفة الاستقبال الرقمية لعيادتك'}`;
   const description = copy.seo?.description?.trim() || undefined;
   const ogImage = copy.seo?.og_image?.trim() || undefined;
+  const base = getAppBaseUrl();
   return {
     title,
     description,
-    alternates: { canonical: '/' },
+    alternates: {
+      canonical: `${base}/`,
+      languages: buildBilingualHreflangLinks(`${base}/`, `${base}/en`),
+    },
     openGraph: {
       title,
       description,

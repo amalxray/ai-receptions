@@ -10,6 +10,8 @@
     "signOut": "Sign out",
     "email": "Email",
     "password": "Password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "loginTitle": "Clinic sign in",
     "loginDescription": "Use your email and password to open the smart receptionist dashboard.",
     "emailPlaceholder": "clinic@example.com",

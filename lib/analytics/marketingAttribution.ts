@@ -77,7 +77,13 @@ export function withMarketingAttribution(href: string, search: string, stored: u
   if (!href.startsWith('/') || href.startsWith('//')) return href;
   const url = new URL(href, 'https://dentairec.invalid');
   const isLeadFormLink = url.pathname === '/' && url.hash === '#founding';
-  if (url.pathname !== '/register' && url.pathname !== '/login' && !isLeadFormLink) return href;
+  if (
+    url.pathname !== '/register'
+    && url.pathname !== '/login'
+    && url.pathname !== '/en/register'
+    && url.pathname !== '/en/login'
+    && !isLeadFormLink
+  ) return href;
 
   const attribution = resolveMarketingAttribution(search, stored);
   for (const [key, value] of Object.entries(attribution)) {

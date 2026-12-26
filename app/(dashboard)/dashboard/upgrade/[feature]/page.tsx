@@ -102,7 +102,7 @@ export default function UpgradeFeaturePage() {
             <span className="text-slate-500">/{isYearly ? 'سنة' : 'شهر'}</span>
           </div>
           {isYearly && plan && (
-            <p className="mt-1 text-sm text-emerald-600">شهران مجاناً مع الدفع السنوي</p>
+            <p className="mt-1 text-sm text-emerald-600">خصم سنوي مقارنة بالدفع الشهري</p>
           )}
         </div>
 

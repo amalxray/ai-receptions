@@ -132,7 +132,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     interval: 'year',
     trialDays: null,
     priceId: null,
-    features: ['كل ميزات الأساسية', 'شهران مجاناً'],
+    features: ['كل ميزات الأساسية', 'خصم سنوي مقارنة بالدفع الشهري'],
   },
   {
     id: 'advanced_yearly',
@@ -143,7 +143,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     interval: 'year',
     trialDays: null,
     priceId: null,
-    features: ['كل ميزات المتقدمة', 'شهران مجاناً'],
+    features: ['كل ميزات المتقدمة', 'خصم سنوي مقارنة بالدفع الشهري'],
   },
   {
     id: 'center_yearly',
@@ -154,7 +154,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     interval: 'year',
     trialDays: null,
     priceId: null,
-    features: ['كل ميزات المركز', 'شهران مجاناً'],
+    features: ['كل ميزات المركز', 'خصم سنوي مقارنة بالدفع الشهري'],
   },
 ];
 

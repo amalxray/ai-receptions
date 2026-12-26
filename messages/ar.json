@@ -10,6 +10,8 @@
     "signOut": "تسجيل الخروج",
     "email": "البريد الإلكتروني",
     "password": "كلمة المرور",
+    "showPassword": "إظهار كلمة المرور",
+    "hidePassword": "إخفاء كلمة المرور",
     "loginTitle": "تسجيل دخول العيادة",
     "loginDescription": "استخدم البريد الإلكتروني وكلمة المرور لفتح لوحة تحكم موظفة الاستقبال الذكية.",
     "emailPlaceholder": "clinic@example.com",

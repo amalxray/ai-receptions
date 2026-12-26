@@ -35,6 +35,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/discover`, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/solutions`, changeFrequency: 'monthly', priority: 0.8 },
   ];
+  entries.push(
+    { url: `${base}/en`, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/en/solutions`, changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${base}/en/solutions/after-hours-reception`, changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${base}/en/pricing`, changeFrequency: 'monthly', priority: 0.8 },
+  );
   for (const solution of BUYER_INTENT_SOLUTIONS) {
     entries.push({
       url: `${base}/solutions/${solution.slug}`,

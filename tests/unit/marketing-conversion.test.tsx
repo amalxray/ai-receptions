@@ -170,6 +170,12 @@ describe('campaign attribution and analytics', () => {
     expect(withMarketingAttribution('/register?plan=advanced', '', attribution)).toBe(
       '/register?plan=advanced&utm_source=google&utm_campaign=palestine-clinics&source=ask_article',
     );
+    expect(withMarketingAttribution('/en/register?plan=advanced', '', attribution)).toBe(
+      '/en/register?plan=advanced&utm_source=google&utm_campaign=palestine-clinics&source=ask_article',
+    );
+    expect(withMarketingAttribution('/en/login?registered=1&plan=advanced', '', attribution)).toBe(
+      '/en/login?registered=1&plan=advanced&utm_source=google&utm_campaign=palestine-clinics&source=ask_article',
+    );
   });
 
   it('dispatches commercial events without personal details and mounts GA only once site-wide', async () => {

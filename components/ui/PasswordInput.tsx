@@ -11,6 +11,8 @@ interface Props {
   autoComplete?: string;
   id?: string;
   minLength?: number;
+  showPasswordLabel?: string;
+  hidePasswordLabel?: string;
   /**
    * Opt-out of third-party password-manager autofill (LastPass `data-lpignore`)
    * for forms where autofill is harmful — e.g. "change password" / invite
@@ -34,6 +36,8 @@ export default function PasswordInput({
   autoComplete = 'current-password',
   id,
   minLength,
+  showPasswordLabel = 'إظهار كلمة المرور',
+  hidePasswordLabel = 'إخفاء كلمة المرور',
   ignorePasswordManagers = false,
 }: Props) {
   const [show, setShow] = useState(false);
@@ -58,7 +62,7 @@ export default function PasswordInput({
         type="button"
         onClick={() => setShow((s) => !s)}
         className="absolute left-3 top-1/2 -translate-y-1/2 text-base text-slate-400 transition hover:text-slate-200"
-        aria-label={show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+        aria-label={show ? hidePasswordLabel : showPasswordLabel}
         tabIndex={-1}
       >
         {show ? '🙈' : '👁'}

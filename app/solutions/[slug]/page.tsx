@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import BuyerIntentLanding from '@/components/marketing/BuyerIntentLanding';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { BUYER_INTENT_SOLUTIONS, getBuyerIntentSolution } from '@/lib/marketing/buyerIntentSolutions';
+import { buildBilingualHreflangLinks } from '@/lib/seo/hreflang';
 
 export const dynamicParams = false;
 
@@ -17,12 +18,23 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const solution = getBuyerIntentSolution(params.slug);
   if (!solution) return { title: 'الصفحة غير موجودة', robots: { index: false, follow: false } };
+  const base = getAppBaseUrl();
   return {
     title: solution.metaTitle,
     description: solution.description,
-    alternates: { canonical: `/solutions/${solution.slug}` },
+    alternates: {
+      canonical: `${base}/solutions/${solution.slug}`,
+      ...(solution.slug === 'after-hours-reception'
+        ? {
+            languages: buildBilingualHreflangLinks(
+              `${base}/solutions/${solution.slug}`,
+              `${base}/en/solutions/${solution.slug}`,
+            ),
+          }
+        : {}),
+    },
     openGraph: {
-      url: `${getAppBaseUrl()}/solutions/${solution.slug}`,
+      url: `${base}/solutions/${solution.slug}`,
       title: solution.metaTitle,
       description: solution.description,
       type: 'website',
