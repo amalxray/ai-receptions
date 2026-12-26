@@ -28,6 +28,7 @@ type Props = {
 type Ga4Window = Window & {
   dataLayer?: object[];
   gtag?: (...args: unknown[]) => void;
+  google_tag_manager?: unknown;
 };
 
 function safePagePath(pathname: string, search: string): string {
@@ -120,7 +121,12 @@ export default function AnalyticsConsent({ gaId, locale }: Props) {
   }, [startAnalytics, stopAnalytics, tagLoaded]);
 
   useEffect(() => {
-    if (!tagLoaded || !hasAnalyticsConsent() || lastPageViewRef.current === pagePath) return;
+    if (!tagLoaded || !hasAnalyticsConsent()) return;
+    if (lastPageViewRef.current === null) {
+      lastPageViewRef.current = pagePath;
+      return;
+    }
+    if (lastPageViewRef.current === pagePath) return;
     const gtag = (window as Ga4Window).gtag;
     if (typeof gtag !== 'function') return;
 
@@ -145,6 +151,10 @@ export default function AnalyticsConsent({ gaId, locale }: Props) {
     setConsent(value);
     if (value === 'granted') {
       setLoadError(false);
+      if ((window as Ga4Window).google_tag_manager) {
+        window.location.reload();
+        return;
+      }
       startAnalytics();
       setTagLoaded(true);
     }
