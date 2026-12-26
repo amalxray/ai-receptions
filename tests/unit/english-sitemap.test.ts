@@ -45,8 +45,11 @@ describe('English sitemap entries', () => {
     expect(urls).toContain('https://www.dentairec.com/en/solutions');
     expect(urls).toContain('https://www.dentairec.com/en/solutions/after-hours-reception');
     expect(urls).toContain('https://www.dentairec.com/en/pricing');
+    expect(urls).toContain('https://www.dentairec.com/pricing');
     expect(urls).not.toContain('https://www.dentairec.com/en/register');
     expect(urls).not.toContain('https://www.dentairec.com/en/login');
+    expect(urls).not.toContain('https://www.dentairec.com/register');
+    expect(urls).not.toContain('https://www.dentairec.com/login');
   });
 
   it('advertises the official sitemap without blocking noindex auth pages from crawlers', () => {

@@ -53,12 +53,13 @@ describe('pricing to subscription journey', () => {
     expect(registrationLoginHref('advanced', true)).toBe('/login?registered=1&plan=advanced');
   });
 
-  it('shows listed monthly prices without unverified founding-price claims', () => {
+  it('shows listed monthly prices and the approved founding offer without invented discounts', () => {
     const markup = renderToStaticMarkup(createElement(PricingSection));
     expect(markup).toContain('$39');
     expect(markup).toContain('$69');
     expect(markup).toContain('$119');
-    expect(markup).not.toMatch(/\$99|\$179|\$299|مدى الحياة|عرض التأسيس|100 مشترك|مقعداً من أصل/);
+    expect(markup).toContain('عرض التأسيس — سعر ثابت مدى الحياة لأول 20 مشتركاً');
+    expect(markup).not.toMatch(/\$99|\$179|\$299|أول 100 مشترك|مقعداً من أصل 100/);
 
     const urgencyBar = renderToStaticMarkup(createElement(UrgencyBar));
     expect(urgencyBar).toContain('ابدأ تجربتك المجانية لمدة 30 يوماً.');

@@ -36,7 +36,7 @@ type PaddleWindow = Window & {
   };
 };
 
-const FOUNDING_BADGE = 'عرض التأسيس — مدى الحياة';
+const FOUNDING_BADGE = 'عرض التأسيس — سعر ثابت مدى الحياة';
 const DEFAULT_TIERS = landingCopy.pricing.tiers as PricingTier[];
 
 /**
@@ -157,10 +157,13 @@ export default function PricingSection() {
         <BlurFade inView>
           <div className="mb-10 text-center">
             <span className="mb-4 inline-flex animate-pulse rounded-full border border-amber-300/70 bg-amber-50 px-4 py-1 text-sm font-black text-amber-700 motion-reduce:animate-none">
-              ✦ {FOUNDING_BADGE} لأول 20 مشترك
+              ✦ {FOUNDING_BADGE} لأول {FOUNDING_SLOTS_TOTAL} مشتركاً
             </span>
             <h2 className="text-3xl font-black text-slate-900 md:text-5xl">{pricing.title}</h2>
             <p className="mx-auto mt-3 max-w-2xl text-lg text-slate-600">{pricing.trialDescription}</p>
+            <p className="mx-auto mt-3 max-w-3xl text-sm leading-6 text-slate-600">
+              يظل سعر التأسيس ثابتاً طوال استمرار الاشتراك. الأسعار القياسية المعروضة دون تغيير، ويُعرض السعر التأسيسي المؤهل عند الدفع.
+            </p>
           </div>
         </BlurFade>
 
@@ -187,7 +190,9 @@ export default function PricingSection() {
                       <span className="text-5xl font-black text-emerald-600">{tier.monthly}</span>
                       <span className="mb-1 text-sm text-slate-500">/شهر</span>
                     </div>
-                    <p className="mt-2 text-sm font-bold text-amber-700">مدى الحياة لأول 20 مشترك</p>
+                    <p className="mt-2 text-sm font-bold text-amber-700">
+                      سعر التأسيس ثابت مدى الحياة لأول {FOUNDING_SLOTS_TOTAL} مشتركاً
+                    </p>
                     <p className="mt-1 text-sm text-slate-500">{tier.note}</p>
                   </div>
 

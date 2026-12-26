@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { PADDLE_PRICES } from '@/lib/config/paddle';
+import { FOUNDING_SLOTS_TOTAL } from '@/lib/landing/landing-copy';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const requestSchema = z.object({
@@ -10,8 +11,6 @@ const requestSchema = z.object({
 });
 
 const protectedClinicSlug = 'amal-x-ray-center';
-const foundingLimit = 19;
-
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
@@ -62,7 +61,7 @@ export async function POST(request: Request) {
     .not('paddle_subscription_id', 'is', null)
     .eq('is_founding_member', true);
 
-  if (foundingCountError || (count ?? foundingLimit) >= foundingLimit) {
+  if (foundingCountError || (count ?? FOUNDING_SLOTS_TOTAL) >= FOUNDING_SLOTS_TOTAL) {
     return NextResponse.json({ priceId: PADDLE_PRICES[tier].regular, mode: 'regular' });
   }
 

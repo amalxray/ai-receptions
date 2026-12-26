@@ -30,13 +30,15 @@ describe('buyer-intent solution pages', () => {
     const afterHours = BUYER_INTENT_SOLUTIONS[0];
     expect(afterHours.setupNote).toContain('لا يشمل استقبال المكالمات الهاتفية');
     expect(afterHours.setupNote).toContain('لا نفترض تفعيل قناة WhatsApp لكل عيادة');
-    expect(afterHours.intro).toContain('على مدار الساعة');
+    expect(afterHours.intro).toContain('محادثة الويب');
+    expect(afterHours.intro).toContain('وفق الخدمات والأوقات');
     expect(afterHours.faqs[2].answer).toContain('تأكيد نهائي');
     expect(afterHours.faqs[2].answer).toContain('يمنع تعارض');
 
     const booking = BUYER_INTENT_SOLUTIONS[1];
     expect(booking.setupNote).toContain('لا تدّعي هذه الصفحة مزامنة تقويم خارجي');
-    expect(booking.description).toContain('على مدار الساعة');
+    expect(booking.description).toContain('طلبات المواعيد');
+    expect(booking.description).not.toContain('على مدار الساعة');
     expect(booking.description).toContain('تعارض المواعيد');
     expect(booking.faqs[0].answer).toContain('تأكيد نهائي');
   });

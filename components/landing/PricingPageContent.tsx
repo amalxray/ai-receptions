@@ -11,7 +11,7 @@ export default function PricingPageContent() {
     <>
       <Navbar />
       <main className="bg-landing-bg pt-16 text-landing-text">
-        <header className="sr-only"><h1>Pricing — الأسعار</h1></header>
+        <header className="sr-only"><h1>أسعار Dentairec لعيادات الأسنان</h1></header>
         <PricingSection />
       </main>
       <footer className="border-t border-[#E2E8F0] bg-slate-50 py-12 text-center text-slate-600">

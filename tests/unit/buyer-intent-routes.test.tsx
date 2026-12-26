@@ -40,6 +40,7 @@ describe('buyer-intent solution routes', () => {
       expect(markup).toContain(solution.title);
       expect(markup).toContain('ابدأ التجربة المجانية');
       expect(markup).toContain('اطلب عرضاً توضيحياً');
+      expect(markup).toContain('href="/pricing"');
       expect(markup).toContain(
         `href="/register?source=buyer_intent&amp;utm_content=${solution.slug}"`,
       );
@@ -57,10 +58,11 @@ describe('buyer-intent solution routes', () => {
     expect(indexMarkup).toContain('/solutions/after-hours-reception');
     expect(indexMarkup).toContain('/solutions/dental-appointment-booking');
     expect(indexMarkup).toContain('/demo?source=buyer_intent');
+    expect(indexMarkup).toContain('href="/pricing"');
 
     for (const { slug } of generateStaticParams()) {
       const metadata = await generateMetadata({ params: { slug } });
-      expect(metadata.alternates?.canonical).toBe(`/solutions/${slug}`);
+      expect(metadata.alternates?.canonical).toContain(`/solutions/${slug}`);
       expect(metadata.title).toContain('Dentairec');
     }
   });

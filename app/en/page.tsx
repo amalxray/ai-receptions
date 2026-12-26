@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import EnglishPublicShell from '@/components/english/EnglishPublicShell';
 import { englishPublicMetadata } from '@/lib/seo/englishPublicMetadata';
+import { buildSoftwareApplicationSchema } from '@/lib/seo/softwareApplicationSchema';
 
 export const metadata = englishPublicMetadata('/', '/en', {
   title: 'Dentairec — AI reception and appointment requests for dental clinics',
@@ -10,6 +11,12 @@ export const metadata = englishPublicMetadata('/', '/en', {
 export default function EnglishHomePage() {
   return (
     <EnglishPublicShell>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(buildSoftwareApplicationSchema('en')).replace(/</g, '\\u003c'),
+        }}
+      />
       <main>
         <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
           <p className="text-sm font-bold uppercase tracking-widest text-cyan-300">Dentairec for dental clinics</p>

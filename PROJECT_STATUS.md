@@ -1,5 +1,20 @@
 # Project Status
 
+## 2026-12-26 — Dentairec discovery readiness (local, not published)
+
+- Added reciprocal Arabic/English canonical and `ar`/`en`/`x-default` metadata for `/pricing` and `/en/pricing`; Arabic pricing now has explicit Open Graph and Twitter metadata.
+- Added `/pricing` to the public sitemap; auth pages remain noindex and excluded.
+- Added conservative `SoftwareApplication` JSON-LD to the Arabic and English home pages. It contains no guessed pricing, rating, or reviews; existing `Organization` and qualifying visible FAQ/profile schemas remain separate.
+- Updated `/llms.txt` generation and its static fallback to describe the actual clinic-configured web chat, trial, catalog prices, and patient-vs-SaaS distinction. Removed unsupported phone reception/24-7 and multi-country currency claims.
+- Tightened the Arabic clinic-solution copy to avoid implying guaranteed 24/7 service, and added direct internal links from solutions to pricing before registration.
+- Prepared marketplace copy and launch checklist in `docs/discovery-launch-kit.md`. No vendor or launch accounts were created and no listings were submitted.
+- The approved founding offer now appears in both pricing languages: eligible founding pricing for the first 20 subscribers, fixed for the lifetime of an active subscription. Registration and checkout now share the 20-slot limit. Standard catalog prices remain unchanged, and no founding amount was guessed in copy; checkout supplies the applicable founding price.
+- Scope assumed from owner: G2 is published and claimed; no new G2 listing was created. Capterra/GetApp/Software Advice are not treated as published without independent verification.
+- Work is isolated in `growth/discovery-readiness` at `F:\ai-receptions-discovery`; the original dirty workspace was left untouched. No commit, push, deployment, external submission, account creation, database change, or migration was performed.
+- Verification: 19 focused tests passed across the affected pricing, registration/checkout eligibility, CMS-sanitization, and `llms.txt` paths; `git diff --check` passed. The Next.js build passed type validation and generated all 298 static pages with test-only Paddle and loopback-only Supabase environment values. Build output contains non-fatal warnings for missing AI configuration and dynamic API routes during static generation. A broader `marketing-conversion` run also exposed an unrelated existing analytics assertion failure (`GoogleAnalytics` is absent from unchanged `app/layout.tsx`); the pricing flow cases pass.
+- Prior constraints remain: the isolated-build network guard blocks downloading Next.js Google Fonts; the read-only AEO/GEO database audit has no Management API credentials and was not retried; the prior install reported 35 dependency advisories, which were left untouched.
+- Production was not changed.
+
 ## 2026-12-07 — prospects: needs_enrichment status
 
 - Added `needs_enrichment` as a new prospect status for dental clinics with no contact method.
