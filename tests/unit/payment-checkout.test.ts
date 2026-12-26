@@ -102,6 +102,7 @@ describe('Checkout API', () => {
     const res = await POST(makeReq({
       plan_id: 'advanced',
       analytics_consent: true,
+      ga_client_id: '123456789.987654321',
       ga_session_id: RECENT_SESSION_ID,
     }));
 
@@ -114,6 +115,11 @@ describe('Checkout API', () => {
         ga_session_id: RECENT_SESSION_ID,
       },
     }));
+    expect(paymentMocks.storeGa4PurchaseContext).toHaveBeenCalledWith(
+      'stripe',
+      'cs_test_1',
+      '123456789.987654321',
+    );
   });
 
   it('does not read or forward GA identifiers without consent', async () => {
@@ -134,6 +140,7 @@ describe('Checkout API', () => {
     const res = await POST(makeReq({
       plan_id: 'advanced',
       analytics_consent: false,
+      ga_client_id: '123456789.987654321',
       ga_session_id: RECENT_SESSION_ID,
     }));
 

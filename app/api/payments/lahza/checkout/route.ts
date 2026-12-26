@@ -7,7 +7,7 @@ import { SUBSCRIPTION_PLANS } from '@/lib/subscription/plans';
 import { resolveCheckoutPlan } from '@/lib/subscription/planCatalog';
 import { getGa4ClientIdFromRequest } from '@/lib/analytics/ga4ClientId';
 import { storeGa4PurchaseContext } from '@/lib/analytics/ga4PurchaseContext';
-import { getAttributableGa4SessionId } from '@/lib/analytics/ga4SessionId';
+import { getAttributableGa4SessionId, normalizeGa4ClientId } from '@/lib/analytics/ga4SessionId';
 import {
   getLahzaConfig,
   initializeLahzaTransaction,
@@ -31,6 +31,7 @@ export const runtime = 'nodejs';
 const bodySchema = z.object({
   plan_id: z.enum(SUBSCRIPTION_PLANS.map((p) => p.id) as [string, ...string[]]),
   analytics_consent: z.unknown().optional(),
+  ga_client_id: z.unknown().optional(),
   ga_session_id: z.unknown().optional(),
 });
 
@@ -94,7 +95,9 @@ export async function POST(req: Request) {
     const reference = generateLahzaReference('sub');
     const callbackUrl = `${url.origin}/api/payments/lahza/callback`;
     const consented = parsed.data.analytics_consent === true;
-    const ga4ClientId = consented ? getGa4ClientIdFromRequest(req) : null;
+    const ga4ClientId = consented
+      ? normalizeGa4ClientId(parsed.data.ga_client_id) ?? getGa4ClientIdFromRequest(req)
+      : null;
     const gaSessionId = consented ? getAttributableGa4SessionId(parsed.data.ga_session_id) : null;
 
     // Persist the intent BEFORE calling the gateway: if Lahza succeeds but our
