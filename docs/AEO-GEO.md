@@ -1,24 +1,31 @@
 # AEO + GEO — أساسات الظهور في محركات الإجابة والمحركات التوليدية
 
 > Answer Engine Optimization (Google featured snippets، Bing) + Generative Engine
-> Optimization (ChatGPT، Gemini، Perplexity، Claude). آخر تحديث: 2026-09-20
+> Optimization (ChatGPT، Gemini، Perplexity، Claude). آخر تحديث: 2026-12-26
 
 ## 1) robots.txt (`app/robots.ts` — Next MetadataRoute)
 زواحف AI مسموحة صراحةً (Allow /) مع نفس الاستثناءات:
 `GPTBot · OAI-SearchBot · ChatGPT-User · Google-Extended · PerplexityBot ·
 Perplexity-User · ClaudeBot · Claude-User · anthropic-ai · Applebot-Extended ·
-Bytespider`
+Bytespider · CCBot`
 - مستبعد من الفهرسة: `/dashboard/` · `/admin/` · `/portal/` · `/api/`
+- صفحات التسجيل والدخول مسموح بزحفها حتى يرى crawler وسم `noindex`؛ لا تُحجب في robots.txt.
 - Sitemap: `https://www.dentairec.com/sitemap.xml`
 
-## 2) llms.txt (`public/llms.txt`)
-دليل موجّه للنماذج اللغوية: ما المنصة، لمن، الصفحات الرئيسية، ملاحظات
-(العملات، المنطقة، التسجيل). يُقدَّم على `https://www.dentairec.com/llms.txt`.
+## 2) llms.txt (`app/llms.txt/route.ts` + `public/llms.txt`)
+المسار الحي ديناميكي ويستعمل `public/llms.txt` عند تعذر استعلاماته. يقدّم
+وصفاً عربياً/إنجليزياً للمنتج وروابط مالكي العيادات والأسعار الحالية المشتقة
+من كتالوج fallback المستخدم في صفحة الأسعار الإنجليزية. يذكر عرض التأسيس
+لأول 20 مشتركاً وسعر التأسيس الثابت طوال استمرار الاشتراك دون تخمين مبلغه.
+يميز تجربة المرضى
+والدليل العام عن اشتراك SaaS، ولا يقدّم ملفات العيادات العامة كدليل على أنها
+مشتركة مدفوعة. لا يَعِد باستقبال الهاتف أو بتحويل كل طلب إلى حجز مؤكد.
 
 ## 3) Schema.org (JSON-LD)
 | النوع | الموقع | الحالة |
 |---|---|---|
 | Organization (منصة) | `app/layout.tsx` — على كل الصفحات | **جديد** + metadataBase |
+| SoftwareApplication (Dentairec) | `/` و`/en` عبر `lib/seo/softwareApplicationSchema.ts` | وصف ويب SaaS بلا أسعار/تقييمات مخمّنة |
 | MedicalClinic (عيادة) / imaging_center (Radiology) | `app/[slug]/page.tsx` — كل مساحة عامة `/{slug}` | **جديد** |
 | MedicalBusiness (مختبر أسنان) | `app/[slug]/page.tsx` | **جديد** |
 | Dentist + Physician + Offer + OpeningHours | صفحات الأطباء `/d/[slug]` (doctorJsonLd.ts) | موجود مسبقاً |
@@ -27,10 +34,13 @@ Bytespider`
 | Organization (سنّي) | AskClient (نطاق /ask) | موجود مسبقاً |
 
 ## 4) Sitemap (`app/sitemap.ts` — ديناميكي)
-يشمل: `/` · `/book` (**جديد**) · `/discover` (**جديد**) · `/ask` + صفحاته
+يشمل الصفحة الرئيسية والأسعار والحلول العربية والصفحات الإنجليزية العامة
+(`/en`, `/en/solutions`, `/en/solutions/after-hours-reception`, `/en/pricing`)
+و`/book` و`/discover` و`/ask` + صفحاته
 (articles/stories/tips/faq/about/contact/privacy/terms) · مقالات /ask المنشورة ·
 `/d/{slug}` (الأطباء القابلون للفهرسة) · `/{slug}` (المساحات العامة المشتركة
-في الاكتشاف). ملاحظة: `/c/{slug}` مقصودة الغياب (noindex + canonical إلى /{slug}).
+في الاكتشاف). لا يضم التسجيل/الدخول أو `/c/{slug}`؛ auth routes noindex وتبقى
+قابلة للزحف، و`/c/{slug}` noindex + canonical إلى نطاق المستأجر.
 
 ## 5) IndexNow (Bing + Yandex + Seznam — تحديث فوري)
 - **المفتاح:** `5e754e705e92a8b07dbe595c930ea146`
@@ -84,9 +94,13 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST "https://api.indexnow.org/index
 ## 8) فحوصات ما بعد النشر
 - `https://www.dentairec.com/robots.txt` — تظهر قواعد زواحف AI
 - `https://www.dentairec.com/llms.txt`
-- `https://www.dentairec.com/sitemap.xml` — يشمل /book و/discover
+- `https://www.dentairec.com/sitemap.xml` — تحقق من الأسعار والحلول العامة باللغتين واستبعاد auth
 - Rich Results Test على `https://{slug}.dentairec.com` → MedicalClinic
 - schema.org validator على `/d/{slug}` → Physician
+- تحقق من canonical و`ar`/`en`/`x-default` المتبادلة لكل زوج ترجمة.
+- راجع تطابق عرض التأسيس لأول 20 مشتركاً والأسعار القياسية بين `/pricing` و`/en/pricing`.
+- لا تضف `Product`/`Offer` أو تقييمات مجمعة إلى صفحات SaaS إلا إذا عكست سعراً
+  معروضاً حالياً أو تقييماً حقيقياً ظاهراً ومتوافقاً مع سياسات Google.
 
 ## 9) هوية الـ Canonical (مصدر واحد للحقيقة)
 `lib/communications/links.ts` هو المصدر الوحيد لعنوان الموقع العام:

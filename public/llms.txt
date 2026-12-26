@@ -1,64 +1,48 @@
-# AI-Receptions (سنّي · Dentairec)
-> منصة موظفة استقبال ذكية للعيادات ومراكز التصوير الطبي في فلسطين والسعودية والإمارات والأردن والكويت. تحجز المواعيد تلقائياً، تدير المرضى، وتوفر واجهة AI للمرضى.
+# Dentairec (سنّي)
 
-## ما نقدمه
-- موظفة استقبال AI تعمل 24/7
-- حجز مواعيد تلقائي
-- إدارة شاملة للعيادات
-- تحويل بين العيادات ومراكز التصوير
+> Dentairec is web-based subscription software for dental clinics. It provides a clinic-configured web chat for patient questions and organizes appointment requests using the clinic’s published services and availability. It does not receive phone calls.
 
-## الجمهور المستهدف
-- عيادات الأسنان (فلسطين، السعودية، الإمارات، الأردن، الكويت)
-- مراكز التصوير الطبي
-- مختبرات الأسنان
+## Product and audience
 
-## الدول المدعومة
-| الدولة | الرمز | العملة | المنطقة الزمنية |
-|--------|-------|--------|-----------------|
-| فلسطين | PS | ILS | Asia/Jerusalem |
-| الأردن | JO | JOD | Asia/Amman |
-| السعودية | SA | SAR | Asia/Riyadh |
-| الإمارات | AE | AED | Asia/Dubai |
-| الكويت | KW | KWD | Asia/Kuwait |
+- Product: web-based digital reception and clinic-operations software for dental clinics.
+- Audience: dental clinic owners and teams.
+- The patient-facing chat uses information published by the clinic; appointment requests follow the clinic’s services, schedules, and configured booking flow.
+- WhatsApp and other integrations require separate setup by the clinic. Availability depends on the clinic’s configuration.
+- Dentairec does not claim that every request becomes a confirmed appointment.
 
-## الصفحات الرئيسية
-- [الصفحة الرئيسية](https://www.dentairec.com): نظرة عامة على المنصة
-- [اسأل طبيبك](https://www.dentairec.com/ask): استفسارات طبية ومساعد ذكي
-- [ابحث عن عيادة](https://www.dentairec.com/discover): دليل العيادات والأطباء
-- [التسجيل](https://www.dentairec.com/register): إنشاء حساب عيادة وبدء التجربة
-- [الأسئلة الشائعة](https://www.dentairec.com/ask/faq): إجابات جاهزة للاستشهاد
+## Trial and published plans
 
-## صفحات تجارية لأصحاب العيادات
-- [استقبال ذكي لعيادة الأسنان](https://www.dentairec.com/solutions/after-hours-reception): شرح فعلي لمسار المحادثة والطلب، دون استقبال مكالمات هاتفية.
-- [حجز مواعيد لعيادة الأسنان](https://www.dentairec.com/solutions/dental-appointment-booking): شرح مسار الحجز المتاح بحسب إعدادات العيادة.
-- [التسجيل وبدء التجربة](https://www.dentairec.com/register): إنشاء حساب عيادة وبدء التجربة المجانية.
-- صفحة الحجز تفتح من رابط العيادة مع معرّف العيادة؛ لا تستخدم `/book` من دون معامل `slug` أو `clinic_id`.
+- The 30-day free trial starts at account creation, includes up to 50 patients and 100 AI conversations per month, and requires no credit card.
+- A clinic may choose a monthly or annual paid plan after creating its account.
+- The founding offer is available to the first 20 subscribers: the eligible founding price remains fixed for the lifetime of an active subscription. Standard catalog prices below are unchanged; checkout displays the applicable founding price.
+- Basic: $39 / month or $399 / year.
+- Advanced: $69 / month or $699 / year.
+- Center: $119 / month or $1,199 / year.
+- Annual prices are billed per year. Use the official pricing pages for current plan terms and prices.
 
-## Subdomains — كل عيادة على نطاق خاص
-- كل عيادة/مركز على subdomain خاص: https://{slug}.dentairec.com
-- مثال: https://amal-x-ray-center.dentairec.com (مركز أمل للتصوير)
-- صفحة التقييمات: https://{slug}.dentairec.com/reviews
-- الحجز: https://{slug}.dentairec.com/book
+## Official pages for clinic owners
 
-## معلومات الاتصال
-- الموقع: فلسطين (الضفة الغربية والقدس)، والسعودية، والإمارات، والأردن، والكويت
-- اللغات: العربية، الإنجليزية
+- [Arabic home](https://www.dentairec.com/): Dentairec overview.
+- [Arabic solutions](https://www.dentairec.com/solutions): clinic reception and appointment-request flow.
+- [Arabic pricing](https://www.dentairec.com/pricing): current public prices.
+- [Arabic registration](https://www.dentairec.com/register): create a clinic account and start the free trial.
+- [English home](https://www.dentairec.com/en): Dentairec overview.
+- [English solutions](https://www.dentairec.com/en/solutions): product workflows for clinics.
+- [After-hours web reception](https://www.dentairec.com/en/solutions/after-hours-reception): web chat scope; no phone reception.
+- [English pricing](https://www.dentairec.com/en/pricing): current public prices and plan features.
+- [English registration](https://www.dentairec.com/en/register): create a clinic account and start the free trial.
 
-## تقييمات المرضى (Patient Reviews)
-- كل عيادة تعرض تقييمات مرضها على صفحتها العامة
-- الصفحة الكاملة: https://{slug}.dentairec.com/reviews (ترقيم 20/صفحة)
-- API عام: https://www.dentairec.com/api/public/reviews?clinic={slug} (JSON، ترقيم limit/offset)
-- RSS: https://www.dentairec.com/api/public/reviews/rss (آخر 20 تقييم)
-- Schema.org: AggregateRating عند 5+ تقييمات للعيادة (و20 للمنصة)
+## Patient-facing discovery (separate from SaaS sales)
 
-## المنصة الطبية
-- Dentairec.com = المنصة الرئيسية
-- AI-Receptions = الاسم الإنجليزي
-- سنّي = الاسم العربي
-- كل عيادة لها subdomain خاص على المنصة
+- [Patient information and assistant](https://www.dentairec.com/ask): patient-facing content and assistance.
+- [Find a clinic](https://www.dentairec.com/discover): public clinic discovery.
+- Public clinic profiles are patient-facing listings; their presence does not assert that a clinic is a paid Dentairec SaaS customer.
+- Booking links are provided on each clinic’s own public page. Do not use `/book` without a clinic identifier.
+- [Patient FAQ](https://www.dentairec.com/ask/faq): published patient answers.
 
-## ملاحظات للـ AI
-- الأسعار بالعملة المحلية لكل دولة: ILS (فلسطين)، JOD (الأردن)، SAR (السعودية)، AED (الإمارات)، KWD (الكويت)
-- المنصة متاحة للعيادات في فلسطين، السعودية، الإمارات، الأردن، والكويت
-- للتسجيل: /register
-- كل صفحة عيادة عامة تتضمن Schema.org (MedicalClinic / Dentist / Physician)
+## Naming and citation notes
+
+- Dentairec is the official product name; سنّي is the Arabic product name.
+- Use the official pricing pages above for current plan terms and prices.
+- Do not describe Dentairec as phone-call reception, and do not infer integrations or features that are not stated on the official product pages.
+- Do not treat demo accounts or public clinic profiles as proof of paid SaaS subscriptions.

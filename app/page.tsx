@@ -8,6 +8,7 @@ import { localStorageImageUrl } from '@/lib/media/localStorageImages';
 import { logEvent } from '@/lib/server/logging';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { buildBilingualHreflangLinks } from '@/lib/seo/hreflang';
+import { buildSoftwareApplicationSchema } from '@/lib/seo/softwareApplicationSchema';
 
 /** ISR — CMS edits from /admin/landing-page go live within 30 seconds. */
 export const revalidate = 30;
@@ -19,9 +20,11 @@ export async function generateMetadata(): Promise<Metadata> {
   };
   const title = copy.seo?.title?.trim().replace(/AI-Receptions/g, 'Dentairec') ||
     `Dentairec — ${copy.brand?.tagline ?? 'موظفة الاستقبال الرقمية لعيادتك'}`;
-  const description = copy.seo?.description?.trim() || undefined;
+  const description = copy.seo?.description?.trim()
+    || 'Dentairec helps dental clinics answer patient questions through clinic-configured web chat and organize appointment requests using their published services and availability.';
   const ogImage = copy.seo?.og_image?.trim() || undefined;
   const base = getAppBaseUrl();
+  const socialImage = ogImage ?? `${base}/og-image.png`;
   return {
     title,
     description,
@@ -30,9 +33,19 @@ export async function generateMetadata(): Promise<Metadata> {
       languages: buildBilingualHreflangLinks(`${base}/`, `${base}/en`),
     },
     openGraph: {
+      url: `${base}/`,
       title,
       description,
-      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+      type: 'website',
+      siteName: 'Dentairec',
+      locale: 'ar_PS',
+      images: [{ url: socialImage, width: 1200, height: 630, alt: 'Dentairec' }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [socialImage],
     },
   };
 }
@@ -64,6 +77,12 @@ export default async function Home() {
 
   return (
     <LandingContentProvider copy={copy}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(buildSoftwareApplicationSchema('ar')).replace(/</g, '\\u003c'),
+        }}
+      />
       <LandingPage
         galleryImages={galleryImages}
         galleryVideos={galleryVideos}

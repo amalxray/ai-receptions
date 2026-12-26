@@ -7,7 +7,7 @@ import LandingButton from './LandingButton';
 /**
  * Sticky urgency bar showing how many founding places remain.
  * The number is fetched live from /api/landing/founding-slots which reads
- * 100 - COUNT(*) WHERE is_founding_member=true. The count stays hidden until
+ * 20 - COUNT(*) WHERE is_founding_member=true. The count stays hidden until
  * the endpoint returns a valid value.
  */
 export type UrgencyBarContent = {

@@ -2,11 +2,14 @@ import Link from 'next/link';
 import EnglishPublicShell from '@/components/english/EnglishPublicShell';
 import { englishPublicMetadata } from '@/lib/seo/englishPublicMetadata';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscription/plans';
+import { FOUNDING_SLOTS_TOTAL } from '@/lib/landing/landing-copy';
 
-export const metadata = englishPublicMetadata(null, '/en/pricing', {
-  title: 'Dentairec pricing — 30-day free trial',
-  description: 'Current public Dentairec plan prices and the 30-day free trial.',
-});
+export function generateMetadata() {
+  return englishPublicMetadata('/pricing', '/en/pricing', {
+    title: `Dentairec pricing — founding price for the first ${FOUNDING_SLOTS_TOTAL}`,
+    description: `See standard plans, a 30-day free trial, and lifetime founding pricing for the first ${FOUNDING_SLOTS_TOTAL} subscribers.`,
+  });
+}
 
 const featureLabels: Record<string, string> = {
   'تجربة 30 يوماً': '30-day free trial',
@@ -84,6 +87,9 @@ export default function EnglishPricingPage() {
         <h1 className="mt-5 text-4xl font-black sm:text-6xl">Current public plans</h1>
         <p className="mt-5 max-w-3xl text-lg leading-8 text-slate-300">
           All prices are in US dollars. Start with a 30-day free trial, including up to 50 patients and 100 AI conversations per month, with no credit card required. Choose a monthly or annual paid plan after creating your account.
+        </p>
+        <p className="mt-5 rounded-2xl border border-amber-300/40 bg-amber-300/10 p-5 leading-7 text-amber-100">
+          Founding offer: lifetime founding pricing is available to the first {FOUNDING_SLOTS_TOTAL} subscribers. The founding price stays fixed while the subscription remains active. Standard monthly and annual prices shown below are unchanged; eligible founding pricing is displayed at checkout.
         </p>
 
         <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">

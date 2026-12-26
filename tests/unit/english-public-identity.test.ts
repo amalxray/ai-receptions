@@ -5,7 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { englishPublicMetadata } from '@/lib/seo/englishPublicMetadata';
 import { withMarketingAttribution } from '@/lib/analytics/marketingAttribution';
 import { SUBSCRIPTION_PLANS } from '@/lib/subscription/plans';
-import EnglishPricingPage, { metadata as englishPricingMetadata } from '@/app/en/pricing/page';
+import { FOUNDING_SLOTS_TOTAL, landingCopy } from '@/lib/landing/landing-copy';
+import EnglishPricingPage, { generateMetadata as englishPricingMetadata } from '@/app/en/pricing/page';
+import { generateMetadata as arabicPricingMetadata } from '@/app/pricing/page';
+import { LandingContentProvider } from '@/components/landing/LandingContent';
+import PricingSection from '@/components/landing/PricingSection';
+import { buildSoftwareApplicationSchema } from '@/lib/seo/softwareApplicationSchema';
+import { metadata as authLayoutMetadata } from '@/app/(auth)/layout';
+import { metadata as englishRegisterMetadata } from '@/app/en/register/page';
+import { metadata as englishLoginMetadata } from '@/app/en/login/page';
 import PasswordInput from '@/components/ui/PasswordInput';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -34,8 +42,32 @@ describe('English public identity', () => {
     });
   });
 
-  it('does not claim a translated counterpart for the standalone English pricing route', () => {
-    expect(englishPricingMetadata.alternates?.languages).toBeUndefined();
+  it('pairs Arabic and English pricing canonicals and hreflang values', () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const arabic = arabicPricingMetadata();
+    const english = englishPricingMetadata();
+
+    expect(arabic.description).toContain('أول 20 مشتركاً');
+    expect(english.description).toContain('first 20 subscribers');
+    expect(arabic.alternates?.canonical).toBe('https://www.dentairec.com/pricing');
+    expect(arabic.alternates?.languages).toEqual({
+      ar: 'https://www.dentairec.com/pricing',
+      en: 'https://www.dentairec.com/en/pricing',
+      'x-default': 'https://www.dentairec.com/pricing',
+    });
+    expect(arabic.openGraph).toMatchObject({
+      url: 'https://www.dentairec.com/pricing',
+      siteName: 'Dentairec',
+      locale: 'ar_PS',
+    });
+    expect(arabic.twitter).toMatchObject({ card: 'summary_large_image' });
+    expect(english.alternates?.canonical).toBe('https://www.dentairec.com/en/pricing');
+    expect(english.alternates?.languages).toEqual(arabic.alternates?.languages);
+    expect(english.openGraph).toMatchObject({
+      url: 'https://www.dentairec.com/en/pricing',
+      siteName: 'Dentairec',
+    });
+    expect(english.twitter).toMatchObject({ card: 'summary_large_image' });
   });
 
   it('provides the requested English public routes', () => {
@@ -55,15 +87,13 @@ describe('English public identity', () => {
 
   it('keeps auth surfaces out of indexing and pairs English login hreflang', () => {
     vi.stubEnv('VERCEL_ENV', 'production');
-    const register = {
-      robots: { index: false, follow: true, noarchive: true },
-    };
     const login = englishPublicMetadata('/login', '/en/login', {
       title: 'Sign in to Dentairec',
       description: 'Sign in to your Dentairec clinic account.',
     });
-
-    expect(register.robots).toEqual({ index: false, follow: true, noarchive: true });
+    expect(authLayoutMetadata.robots).toMatchObject({ index: false, follow: true });
+    expect(englishRegisterMetadata.robots).toEqual({ index: false, follow: true, noarchive: true });
+    expect(englishLoginMetadata.robots).toEqual({ index: false, follow: false, noarchive: true });
     expect(login.alternates?.canonical).toBe('https://www.dentairec.com/en/login');
     expect(login.alternates?.languages).toEqual({
       ar: 'https://www.dentairec.com/login',
@@ -88,7 +118,18 @@ describe('English public identity', () => {
 
   it('renders prices and plan names from the sellable catalog and starts signup with the trial', () => {
     const markup = renderToStaticMarkup(createElement(EnglishPricingPage));
+    const arabicMarkup = renderToStaticMarkup(
+      createElement(
+        LandingContentProvider,
+        { copy: landingCopy },
+        createElement(PricingSection),
+      ),
+    );
 
+    expect(FOUNDING_SLOTS_TOTAL).toBe(20);
+    expect(markup).toContain('Founding offer: lifetime founding pricing is available to the first 20 subscribers.');
+    expect(markup).toContain('Standard monthly and annual prices shown below are unchanged');
+    expect(arabicMarkup).toContain('سعر ثابت مدى الحياة لأول 20 مشتركاً');
     for (const plan of SUBSCRIPTION_PLANS) {
       expect(markup).toContain(`data-plan-id="${plan.id}"`);
       expect(markup).toContain(plan.nameEn);
@@ -129,5 +170,17 @@ describe('English public identity', () => {
     expect(markup).toContain('aria-label="Show password"');
     expect(markup).not.toContain('إظهار كلمة المرور');
     expect(markup).not.toContain('إخفاء كلمة المرور');
+  });
+
+  it('describes the web application without inventing offers or review ratings', () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const schema = buildSoftwareApplicationSchema('en');
+
+    expect(schema['@type']).toBe('SoftwareApplication');
+    expect(schema.url).toBe('https://www.dentairec.com/');
+    expect(schema.description).toContain('does not receive phone calls');
+    expect(schema).not.toHaveProperty('offers');
+    expect(schema).not.toHaveProperty('aggregateRating');
+    expect(schema).not.toHaveProperty('review');
   });
 });

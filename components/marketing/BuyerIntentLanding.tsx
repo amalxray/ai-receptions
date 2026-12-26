@@ -128,7 +128,7 @@ export default function BuyerIntentLanding({
               تنظيم حجز مواعيد عيادة الأسنان
             </Link>
           ) : null}
-          <Link href="/#pricing" className="text-cyan-300 underline">مراجعة الباقات</Link>
+          <Link href="/pricing" className="text-cyan-300 underline">مراجعة الأسعار والخطط</Link>
           <Link href="/discover" className="text-cyan-300 underline">
             أنت مريض؟ استكشف العيادات والمراكز واحجز
           </Link>

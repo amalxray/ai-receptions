@@ -53,6 +53,15 @@ describe('/llms.txt', () => {
     const body = await response.text();
 
     expect(response.status).toBe(200);
+    expect(body).toContain('# Dentairec (سنّي)');
+    expect(body).toContain('30-day free trial');
+    expect(body).toContain('Basic: $39 / month');
+    expect(body).toContain('Basic Yearly: $399 / year');
+    expect(body).toContain('first 20 subscribers');
+    expect(body).toContain('eligible founding price remains fixed for the lifetime of an active subscription');
+    expect(body).toContain('does not receive phone calls');
+    expect(body).not.toContain('موظفة استقبال AI تعمل 24/7');
+    expect(body).not.toContain('بالعملة المحلية لكل دولة');
     expect(body).toContain('[عيادة النور](https://noor-clinic.dentairec.com)');
     expect(body).toContain('المدينة: نابلس — التخصص/النشاط: عيادة أسنان');
     expect(body).toContain('[العناية بالأسنان](https://www.dentairec.com/ask/article/dental-care)');
@@ -68,7 +77,10 @@ describe('/llms.txt', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('X-LLMs-Txt-Fallback')).toBe('public-file');
-    expect(body).toContain('# AI-Receptions (سنّي · Dentairec)');
+    expect(body).toContain('# Dentairec (سنّي)');
+    expect(body).toContain('[English pricing](https://www.dentairec.com/en/pricing)');
+    expect(body).toContain('$39 / month');
+    expect(body).not.toContain('24/7');
     expect(body).not.toContain('## قائمة العيادات النشطة');
   });
 });

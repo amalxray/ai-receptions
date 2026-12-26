@@ -9,7 +9,7 @@ const base = getAppBaseUrl();
 export const metadata: Metadata = {
   title: 'استقبال ذكي وحجز مواعيد لعيادات الأسنان | Dentairec',
   description:
-    'لأصحاب عيادات الأسنان الباحثين عن استقبال ذكي على مدار الساعة وتنظيم حجز مؤكد للمواعيد عبر صفحة العيادة والمحادثة. لا يشمل استقبال المكالمات الهاتفية.',
+    'لأصحاب عيادات الأسنان: محادثة ويب تعتمد على معلومات العيادة المنشورة لتنظيم استفسارات المرضى وطلبات المواعيد. لا يشمل Dentairec استقبال المكالمات الهاتفية.',
   alternates: {
     canonical: `${base}/solutions`,
     languages: buildBilingualHreflangLinks(`${base}/solutions`, `${base}/en/solutions`),
@@ -17,9 +17,15 @@ export const metadata: Metadata = {
   openGraph: {
     url: `${base}/solutions`,
     title: 'استقبال ذكي وحجز مواعيد لعيادات الأسنان | Dentairec',
-    description:
-      'حلول عملية لاستقبال ذكي على مدار الساعة وتنظيم حجز مؤكد لمواعيد عيادات الأسنان عبر المحادثة.',
+    description: 'محادثة ويب تعتمد على معلومات العيادة المنشورة لتنظيم استفسارات المرضى وطلبات المواعيد.',
     type: 'website',
+    images: [`${base}/og-image.png`],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'استقبال ذكي وحجز مواعيد لعيادات الأسنان | Dentairec',
+    description: 'محادثة ويب تعتمد على معلومات العيادة المنشورة لتنظيم استفسارات المرضى وطلبات المواعيد.',
+    images: [`${base}/og-image.png`],
   },
 };
 
@@ -33,7 +39,7 @@ export default function BuyerIntentSolutionsPage() {
         </h1>
         <p className="mt-5 max-w-3xl text-lg leading-8 text-slate-300">
           إذا كنت تبحث عن برنامج يساعد فريق العيادة على تنظيم استفسارات المرضى وطلبات المواعيد،
-          تعرّف على مساعد المحادثة الذي يعتمد على معلومات العيادة وإعداداتها ويعمل على مدار الساعة.
+        تعرّف على مساعد المحادثة عبر صفحة الويب الذي يعتمد على معلومات العيادة وإعداداتها.
           يحقق مسار الحجز التوفر ويمنع تعارض الفترة الزمنية، ويصدر تأكيداً نهائياً عند اكتمال الحجز.
           لا يستقبل Dentairec المكالمات الهاتفية.
         </p>
@@ -55,6 +61,12 @@ export default function BuyerIntentSolutionsPage() {
             className="inline-flex items-center justify-center rounded-full border border-cyan-400/40 px-6 py-3 font-semibold text-cyan-100 transition hover:border-cyan-300 hover:bg-cyan-400/10"
           >
             شاهد العرض التجريبي
+          </Link>
+          <Link
+            href="/pricing"
+            className="inline-flex items-center justify-center rounded-full border border-slate-600 px-6 py-3 font-semibold text-slate-100 transition hover:border-cyan-300 hover:text-cyan-200"
+          >
+            راجع الأسعار والخطط
           </Link>
           <Link
             href="/discover"

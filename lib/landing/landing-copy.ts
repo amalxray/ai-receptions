@@ -5,8 +5,8 @@
  * promotional numbers are centralized so they can be tuned without
  * touching component code.
  *
- * Listed prices mirror the current public plan catalog. Founding-slot
- * eligibility is not presented as a price offer until checkout enforces it.
+ * Listed prices mirror the current public plan catalog. Founding-price
+ * eligibility is checked by the registration and checkout flows.
  */
 
 export const landingCopy = {
@@ -256,7 +256,7 @@ export const landingCopy = {
     yearlyNote: 'أسعار بالدولار الأمريكي • جرّب المنصة 30 يوماً مجاناً',
     trialNote: 'تجربة مجانية لمدة 30 يوماً • بدون بطاقة ائتمانية',
     slotsRemaining: '⏳ باقي',
-    slotsSuffix: 'مكان بس من أصل 100',
+    slotsSuffix: 'مكان بس من أصل 20',
     featuresTable: [
       'موقع احترافي',
       'AI Receptionist',
@@ -368,4 +368,4 @@ export const landingCopy = {
   },
 };
 
-export const FOUNDING_SLOTS_TOTAL = 100;
+export const FOUNDING_SLOTS_TOTAL = 20;

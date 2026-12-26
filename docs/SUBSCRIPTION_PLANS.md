@@ -153,7 +153,7 @@ STRIPE_PRICE_{BASIC,ADVANCED,CENTER}_{MONTHLY,YEARLY}
 
 1. 🚨 **`subscriptions.plan_id` بلا قيد FK** ⇒ إعادة تسمية معرّفات الخطط **لا تُرحّل الصفوف**، و`getPlanOrFallback()` يسقط على `free_trial` ثم الحدود على `STARTER_LIMITS` ⇒ **تخفيض صامت** للمشتركين الحاليين.
 2. 🚨 **`plan_activity_caps.plan_id` عليها `ON DELETE CASCADE`** ⇒ حذف أو إعادة تسمية صف خطة **يحذف صفوف الحدود الخاصة بالنشاط** كانتحام. مثال حقيقي: `amal-x-ray-center` لديها `imaging_services_limit` مستخدم فعلياً ⇒ ستفشل **fail-closed** عند إضافة خدمة أشعة.
-3. 🚨 **`founding` ليست مجرد تسمية** — هي ميزة منتج: بوابة `clinics.is_founding_member` + `FOUNDING_SLOTS_TOTAL = 100` + `founding_price_locked_at` + نصوص `lib/landing/landing-copy.ts`. إعادة تسميتها **تُلغي البوابة** في `app/api/payments/checkout/route.ts` ⇒ يصبح سعر التأسيس متاحاً لأي owner (ثقب self-grant).
+3. 🚨 **`founding` ليست مجرد تسمية** — هي ميزة منتج: بوابة `clinics.is_founding_member` + `FOUNDING_SLOTS_TOTAL = 20` + `founding_price_locked_at` + نصوص `lib/landing/landing-copy.ts`. إعادة تسميتها **تُلغي البوابة** في `app/api/payments/checkout/route.ts` ⇒ يصبح سعر التأسيس متاحاً لأي owner (ثقب self-grant).
 4. ⚠️ **`starter` هو خطة «الحد الآمن»** في `effectivePlanIdFor` + `STARTER_LIMITS` + 19 ملف اختبار ⇒ حذفه مباشرة يكسر سياسة الحالة. الحل: **إعادة تسمية** إلى `limited` متزامنة مع كل المراجع.
 5. ⚠️ **الاشتراكات الحيّة (3):** `amal-clinic` (pro/active) · `amal-x-ray-center` (founding/active + Stripe `sub_…UUYp` بـ **ILS 50/شهر**) · `hala-clinic` (founding/active يدوي بلا Stripe). تغيير الكتالوج إلى USD **لا يغيّر** ما يخصمه Stripe للسابقين.
 6. ⚠️ **`amal-x-ray-center` عندها 15 مريضاً** — أي خطة بحدّ مرضى أقل ستخفضها عند تعطّل اشتراكها.

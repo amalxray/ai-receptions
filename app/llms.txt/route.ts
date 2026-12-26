@@ -3,7 +3,9 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { getActivitySpaceEntries } from '@/lib/services/activityPublicSpace';
+import { FOUNDING_SLOTS_TOTAL } from '@/lib/landing/landing-copy';
 import { logEvent } from '@/lib/server/logging';
+import { SUBSCRIPTION_PLANS } from '@/lib/subscription/plans';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { resolveTenantPublicUrls } from '@/lib/vercel/tenantLinks';
 
@@ -23,6 +25,15 @@ function activityLabel(kind: string): string {
   if (kind === 'imaging_center') return 'مركز تصوير طبي';
   if (kind === 'dental_lab') return 'مختبر أسنان';
   return 'عيادة أسنان';
+}
+
+function formatPlanPrice(priceInMinorUnits: number, currency: string): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: currency.toUpperCase(),
+    minimumFractionDigits: priceInMinorUnits % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(priceInMinorUnits / 100);
 }
 
 export async function GET() {
@@ -55,41 +66,46 @@ export async function GET() {
     const articleLines = (articlesResult.data ?? []).map((article) =>
       `- [${escapeMarkdown(article.title)}](${base}/ask/article/${encodeURIComponent(article.slug ?? '')})`
     );
+    const planLines = SUBSCRIPTION_PLANS.map((plan) => {
+      const price = plan.pricePerMonth === 0 ? 'Free' : formatPlanPrice(plan.pricePerMonth, plan.currency);
+      const interval = plan.interval === 'year' ? 'year' : plan.interval === 'month' ? 'month' : `${plan.trialDays ?? 30} days`;
+      return `- ${plan.nameEn}: ${price} / ${interval}`;
+    });
 
-    const content = `# AI-Receptions (سنّي · Dentairec)
-> منصة موظفة استقبال ذكية للعيادات ومراكز التصوير الطبي في فلسطين والسعودية والإمارات والأردن والكويت. تحجز المواعيد تلقائياً، تدير المرضى، وتوفر واجهة AI للمرضى.
+    const content = `# Dentairec (سنّي)
+> Dentairec is web-based subscription software for dental clinics. It provides a clinic-configured web chat for patient questions and organizes appointment requests using the clinic’s published services and availability. It does not receive phone calls.
 
-## ما نقدمه
-- موظفة استقبال AI تعمل 24/7
-- حجز مواعيد تلقائي
-- إدارة شاملة للعيادات
-- تحويل بين العيادات ومراكز التصوير
+## Product and audience
+- Product: web-based digital reception and clinic-operations software for dental clinics.
+- Audience: dental clinic owners and teams.
+- The patient-facing chat uses information published by the clinic; appointment requests follow the clinic’s services, schedules, and configured booking flow.
+- WhatsApp and other integrations require separate setup by the clinic. Availability depends on the clinic’s configuration.
+- Dentairec does not claim that every request becomes a confirmed appointment.
 
-## الجمهور المستهدف
-- عيادات الأسنان (فلسطين، السعودية، الإمارات، الأردن، الكويت)
-- مراكز التصوير الطبي
-- مختبرات الأسنان
+## Trial and published plans
+- The 30-day free trial starts at account creation, includes up to 50 patients and 100 AI conversations per month, and requires no credit card.
+- A clinic may choose a monthly or annual paid plan after creating its account.
+- The founding offer is available to the first ${FOUNDING_SLOTS_TOTAL} subscribers: the eligible founding price remains fixed for the lifetime of an active subscription. Standard catalog prices below are unchanged; checkout displays the applicable founding price.
+${planLines.join('\n')}
+- Annual prices are billed per year; the public pricing pages are the reference for current terms.
 
-## الدول المدعومة
-| الدولة | الرمز | العملة | المنطقة الزمنية |
-|--------|-------|--------|-----------------|
-| فلسطين | PS | ILS | Asia/Jerusalem |
-| الأردن | JO | JOD | Asia/Amman |
-| السعودية | SA | SAR | Asia/Riyadh |
-| الإمارات | AE | AED | Asia/Dubai |
-| الكويت | KW | KWD | Asia/Kuwait |
+## Official pages for clinic owners
+- [Arabic home](${base}/): Dentairec overview.
+- [Arabic solutions](${base}/solutions): clinic reception and appointment-request flow.
+- [Arabic pricing](${base}/pricing): current public prices.
+- [Arabic registration](${base}/register): create a clinic account and start the free trial.
+- [English home](${base}/en): Dentairec overview.
+- [English solutions](${base}/en/solutions): product workflows for clinics.
+- [After-hours web reception](${base}/en/solutions/after-hours-reception): web chat scope; no phone reception.
+- [English pricing](${base}/en/pricing): current public prices and plan features.
+- [English registration](${base}/en/register): create a clinic account and start the free trial.
 
-## الصفحات الرئيسية
-- [الصفحة الرئيسية](${base}): نظرة عامة على المنصة
-- [اسأل طبيبك](${base}/ask): استفسارات طبية ومساعد ذكي
-- [ابحث عن عيادة](${base}/discover): دليل العيادات والأطباء
-- رابط الحجز موجود في صفحة كل عيادة ويتضمن معرف العيادة؛ لا تستخدم /book دون معامل slug أو clinic_id.
-- [الأسئلة الشائعة](${base}/ask/faq): إجابات جاهزة للاستشهاد
-
-## صفحات تجارية لأصحاب العيادات
-- [استقبال ذكي لعيادة الأسنان](${base}/solutions/after-hours-reception): شرح فعلي لمسار المحادثة والطلب، دون استقبال مكالمات هاتفية.
-- [حجز مواعيد لعيادة الأسنان](${base}/solutions/dental-appointment-booking): شرح مسار الحجز المتاح بحسب إعدادات العيادة.
-- [التسجيل وبدء التجربة](${base}/register): إنشاء حساب عيادة وبدء التجربة المجانية.
+## Patient-facing discovery (separate from SaaS sales)
+- [Patient information and assistant](${base}/ask): patient-facing content and assistance.
+- [Find a clinic](${base}/discover): public clinic discovery.
+- Public clinic profiles are patient-facing listings; their presence here does not assert that a clinic is a paid Dentairec SaaS customer.
+- Booking links are provided on each clinic’s own public page. Do not use /book without a clinic identifier.
+- [Patient FAQ](${base}/ask/faq): published patient answers.
 
 ## قائمة العيادات النشطة
 ${clinicLines.length ? clinicLines.join('\n') : '- لا توجد عيادات عامة نشطة حالياً.'}
@@ -102,19 +118,11 @@ ${articleLines.length ? articleLines.join('\n') : '- لا توجد مقالات 
 - Schema.org يتضمن بيانات المنشأة والتقييمات عند استيفاء حد التقييمات.
 - كل صفحة عيادة عامة تتضمن Schema.org من الأنواع MedicalClinic / Dentist / Physician عند توفر بياناتها.
 
-## معلومات الاتصال
-- الموقع: فلسطين (الضفة الغربية والقدس)، والسعودية، والإمارات، والأردن، والكويت
-- اللغات: العربية، الإنجليزية
-
-## المنصة الطبية
-- Dentairec.com = المنصة الرئيسية
-- AI-Receptions = الاسم الإنجليزي
-- سنّي = الاسم العربي
-
-## ملاحظات للـ AI
-- الأسعار بالعملة المحلية لكل دولة: ILS (فلسطين)، JOD (الأردن)، SAR (السعودية)، AED (الإمارات)، KWD (الكويت)
-- المنصة متاحة للعيادات في فلسطين، السعودية، الإمارات، الأردن، والكويت
-- للتسجيل: /register
+## Naming and citation notes
+- Dentairec is the official product name; سنّي is the Arabic product name.
+- Use the official pricing pages above for current plan terms and prices.
+- Do not describe Dentairec as phone-call reception, and do not infer integrations or features that are not stated on the official product pages.
+- Do not treat demo accounts or public clinic profiles as proof of paid SaaS subscriptions.
 
 ## آخر تحديث
 ${new Date().toISOString()}
