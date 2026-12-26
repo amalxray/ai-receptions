@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Suspense } from 'react';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
 import { headers } from 'next/headers';
@@ -103,7 +104,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <OrganizationJsonLd />
         {process.env.NEXT_PUBLIC_GA_ID ? (
-          <AnalyticsConsent gaId={process.env.NEXT_PUBLIC_GA_ID} locale={locale} />
+          <Suspense fallback={null}>
+            <AnalyticsConsent gaId={process.env.NEXT_PUBLIC_GA_ID} locale={locale} />
+          </Suspense>
         ) : null}
         <MarketingAnalytics />
         <PublicClinicLocaleProvider>

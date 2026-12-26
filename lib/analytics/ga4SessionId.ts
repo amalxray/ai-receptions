@@ -2,18 +2,11 @@ export const ANALYTICS_CONSENT_STORAGE_KEY = 'dentairec-analytics-consent';
 
 export type AnalyticsConsent = 'granted' | 'denied' | 'unknown';
 
-type Gtag = {
-  (
-    command: 'get',
-    targetId: string,
-    fieldName: 'session_id',
-    callback: (value: unknown) => void,
-  ): void;
-  (
-    command: 'consent',
-    action: 'update',
-    parameters: { analytics_storage: 'granted' | 'denied' },
-  ): void;
+type Gtag = (...args: unknown[]) => void;
+
+type Ga4Window = Window & {
+  dataLayer?: object[];
+  gtag?: Gtag;
 };
 
 export function readAnalyticsConsent(): AnalyticsConsent {
@@ -40,14 +33,13 @@ export function saveAnalyticsConsent(consent: Exclude<AnalyticsConsent, 'unknown
   }
 }
 
-export function updateGoogleAnalyticsConsent(consent: 'granted' | 'denied'): void {
-  if (typeof window === 'undefined') return;
-  const gtag = (window as Window & { gtag?: Gtag }).gtag;
-  if (typeof gtag !== 'function') return;
+export function clearAnalyticsConsent(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
-    gtag('consent', 'update', { analytics_storage: consent });
+    window.localStorage.removeItem(ANALYTICS_CONSENT_STORAGE_KEY);
+    return true;
   } catch {
-    return;
+    return false;
   }
 }
 
@@ -80,20 +72,27 @@ export function getAttributableGa4SessionId(value: unknown, nowMs = Date.now()):
     : null;
 }
 
-export async function getGa4SessionId(): Promise<string | null> {
-  if (typeof window === 'undefined' || !hasAnalyticsConsent()) return null;
-  const measurementId = process.env.NEXT_PUBLIC_GA_ID?.trim();
-  if (!measurementId) return null;
+export function normalizeGa4ClientId(value: unknown): string | null {
+  const clientId = typeof value === 'string' ? value.trim() : '';
+  return /^\d{1,20}\.\d{1,20}$/.test(clientId) ? clientId : null;
+}
 
-  const browserWindow = window as Window & { gtag?: Gtag };
+function getGa4Field(fieldName: 'client_id' | 'session_id'): Promise<string | null> {
+  if (typeof window === 'undefined' || !hasAnalyticsConsent()) return Promise.resolve(null);
+  const measurementId = process.env.NEXT_PUBLIC_GA_ID?.trim();
+  if (!measurementId) return Promise.resolve(null);
+
+  const browserWindow = window as Ga4Window;
   return new Promise((resolve) => {
     let settled = false;
-    const timeout = window.setTimeout(() => finish(null), 1000);
+    const timeout = window.setTimeout(() => finish(null), 5000);
     const finish = (value: unknown) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timeout);
-      resolve(getAttributableGa4SessionId(value));
+      resolve(fieldName === 'session_id'
+        ? getAttributableGa4SessionId(value)
+        : normalizeGa4ClientId(value));
     };
     const readSession = () => {
       if (settled) return;
@@ -103,7 +102,7 @@ export async function getGa4SessionId(): Promise<string | null> {
       }
       if (typeof browserWindow.gtag === 'function') {
         try {
-          browserWindow.gtag('get', measurementId, 'session_id', finish);
+          browserWindow.gtag('get', measurementId, fieldName, finish);
         } catch {
           finish(null);
         }
@@ -113,4 +112,23 @@ export async function getGa4SessionId(): Promise<string | null> {
     };
     readSession();
   });
+}
+
+export function getGa4ClientId(): Promise<string | null> {
+  return getGa4Field('client_id');
+}
+
+export function getGa4SessionId(): Promise<string | null> {
+  return getGa4Field('session_id');
+}
+
+export function sendGa4Event(
+  eventName: string,
+  parameters: Record<string, string | number | boolean> = {},
+): boolean {
+  if (typeof window === 'undefined' || !hasAnalyticsConsent()) return false;
+  const gtag = (window as Ga4Window).gtag;
+  if (typeof gtag !== 'function') return false;
+  gtag('event', eventName, parameters);
+  return true;
 }
