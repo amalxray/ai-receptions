@@ -3,6 +3,7 @@ import { createHmac } from 'crypto';
 import { POST } from '@/app/api/payments/webhook/route';
 
 const SECRET = 'whsec_test_00000000000000000000000000000000';
+const RECENT_SESSION_ID = String(Math.floor(Date.now() / 1000) - 60);
 
 // Minimal but honest mock: `from()` returns a self-returning thenable chain so the
 // real handler's `.select().eq().is().maybeSingle()`/`update`/`insert` calls resolve.
@@ -79,7 +80,7 @@ function buildEvent(paymentStatus = 'paid') {
       object: {
         id: 'cs_test_1',
         client_reference_id: 'clinic-demo',
-        metadata: { plan_id: 'growth' },
+        metadata: { plan_id: 'growth', ga_session_id: RECENT_SESSION_ID },
         customer: 'cus_1',
         subscription: 'sub_1',
         payment_status: paymentStatus,
@@ -139,6 +140,7 @@ describe('Stripe webhook endpoint', () => {
       prospectId: 'prospect-1',
       source: 'buyer_intent',
       utmContent: 'after-hours-reception',
+      sessionId: RECENT_SESSION_ID,
       metadata: expect.objectContaining({ verified: true }),
     }));
   });

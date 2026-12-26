@@ -24,6 +24,7 @@ import { resolvePendingSelectedPlan } from '@/lib/subscription/pendingPlan';
 import type { EntitlementResource } from '@/lib/subscription/entitlements';
 import { subscriptionCheckoutEndpoint } from '@/lib/analytics/registrationFlow';
 import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
+import { getGa4SessionId, hasAnalyticsConsent } from '@/lib/analytics/ga4SessionId';
 
 type SubscriptionPublic = {
   plan_id: string;
@@ -193,10 +194,17 @@ export default function SubscriptionPage() {
       const endpoint = paid
         ? subscriptionCheckoutEndpoint(provider)
         : '/api/clinic/subscription';
+      const gaSessionId = paid ? await getGa4SessionId() : null;
+      const analyticsFields = paid
+        ? {
+            analytics_consent: hasAnalyticsConsent(),
+            ...(gaSessionId ? { ga_session_id: gaSessionId } : {}),
+          }
+        : {};
       const res = await fetch(`${endpoint}?clinic_id=${encodeURIComponent(clinicId)}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...headers },
-        body: JSON.stringify({ plan_id: planId }),
+        body: JSON.stringify({ plan_id: planId, ...analyticsFields }),
       });
       if (!res.ok) {
         const b = await res.json().catch(() => ({}));

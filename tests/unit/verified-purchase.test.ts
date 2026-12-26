@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
       utm_campaign: 'clinic-growth',
     },
   },
+  purchaseSessionId: null as string | null,
   inserts: [] as Record<string, unknown>[],
   insertError: null as { code: string; message: string } | null,
   claimedRows: [] as Array<Record<string, unknown>>,
@@ -21,11 +22,16 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: {
-    from: (_table: string) => {
+    from: (table: string) => {
       const chain: Record<string, (...args: unknown[]) => unknown> = {
         select: () => chain,
         eq: () => chain,
-        maybeSingle: async () => ({ data: { settings: state.clinicSettings }, error: null }),
+        maybeSingle: async () => ({
+          data: table === 'clinics'
+            ? { settings: state.clinicSettings }
+            : { session_id: state.purchaseSessionId },
+          error: null,
+        }),
         insert: async (payload: Record<string, unknown>) => {
           if (state.insertError) return { error: state.insertError };
           state.inserts.push(payload);
@@ -85,6 +91,7 @@ describe('webhook-confirmed GA4 purchase outbox', () => {
     originalApiSecret = process.env.GA4_MEASUREMENT_PROTOCOL_API_SECRET;
     state.inserts = [];
     state.insertError = null;
+    state.purchaseSessionId = null;
     state.claimedRows = [];
     state.claimError = null;
     state.updates = [];
@@ -207,6 +214,31 @@ describe('webhook-confirmed GA4 purchase outbox', () => {
     expect(body.events[0].params).not.toHaveProperty('phone');
     expect(body.events[0].params).not.toHaveProperty('clinic_id');
     expect(state.updates[0]).toMatchObject({ status: 'sent', sent_at: expect.any(String) });
+  });
+
+  it('associates a recent session from the paid-subscription acquisition event', async () => {
+    const recentSessionId = String(Math.floor(Date.now() / 1000) - 60);
+    state.purchaseSessionId = recentSessionId;
+    state.claimedRows = [purchaseRow()];
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(dispatchVerifiedPurchase('stripe', 'cs_test_confirmed')).resolves.toBe('sent');
+
+    const [, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    const payload = JSON.parse(String(init.body));
+    expect(payload.events[0].params.session_id).toBe(Number(recentSessionId));
+  });
+
+  it('does not send a missing or expired session as a purchase attribution', async () => {
+    state.purchaseSessionId = String(Math.floor(Date.now() / 1000) - 24 * 60 * 60 - 1);
+    state.claimedRows = [purchaseRow()];
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(dispatchVerifiedPurchase('stripe', 'cs_test_confirmed')).resolves.toBe('sent');
+
+    const [, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    const payload = JSON.parse(String(init.body));
+    expect(payload.events[0].params).not.toHaveProperty('session_id');
   });
 
   it('does not send a transaction already marked as sent again', async () => {

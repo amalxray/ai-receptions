@@ -1,6 +1,7 @@
 'use client';
 
 import { sendGAEvent } from '@next/third-parties/google';
+import { hasAnalyticsConsent } from '@/lib/analytics/ga4SessionId';
 
 type MarketingEvent =
   | 'pricing_plan_click'
@@ -17,6 +18,6 @@ export function trackMarketingEvent(
   eventName: MarketingEvent,
   parameters: Record<string, string | number | boolean> = {},
 ): void {
-  if (!process.env.NEXT_PUBLIC_GA_ID) return;
+  if (!process.env.NEXT_PUBLIC_GA_ID || !hasAnalyticsConsent()) return;
   sendGAEvent('event', eventName, parameters);
 }

@@ -32,6 +32,8 @@ vi.mock('@/lib/services/prospectIdentity', () => ({
 
 import { POST } from '@/app/api/auth/register/route';
 
+const RECENT_SESSION_ID = String(Math.floor(Date.now() / 1000) - 60);
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.findUniqueProspectMatch.mockResolvedValue(null);
@@ -61,6 +63,8 @@ describe('clinic registration growth milestone', () => {
         clinic_name: 'Clinic',
         clinic_slug: 'clinic',
         country: 'PS',
+        analytics_consent: true,
+        ga_session_id: RECENT_SESSION_ID,
         attribution: { utm_source: 'google', utm_campaign: 'launch' },
       }),
     }));
@@ -71,5 +75,34 @@ describe('clinic registration growth milestone', () => {
       eventType: 'clinic_registered',
       attribution: expect.objectContaining({ utmSource: 'google', utmCampaign: 'launch' }),
     }));
+    expect(mocks.recordGrowthAcquisitionEvent).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'registration_started',
+      sessionId: RECENT_SESSION_ID,
+    }));
+    expect(mocks.recordGrowthAcquisitionEvent).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'registration_completed',
+      sessionId: RECENT_SESSION_ID,
+    }));
+  });
+
+  it('does not associate a session ID when analytics consent was not granted', async () => {
+    const response = await POST(new Request('http://localhost/api/auth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'owner@example.test',
+        password: 'test-password',
+        clinic_name: 'Clinic',
+        clinic_slug: 'clinic',
+        country: 'PS',
+        analytics_consent: false,
+        ga_session_id: RECENT_SESSION_ID,
+      }),
+    }));
+
+    expect(response.status).toBe(201);
+    const events = mocks.recordGrowthAcquisitionEvent.mock.calls.map(([event]) => event);
+    expect(events).toHaveLength(2);
+    expect(events.every((event) => event.sessionId === undefined)).toBe(true);
   });
 });

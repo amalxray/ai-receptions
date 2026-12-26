@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import { GoogleAnalytics } from '@next/third-parties/google';
 import { Tajawal } from 'next/font/google';
 import Script from 'next/script';
 import { headers } from 'next/headers';
+import AnalyticsConsent from '@/components/analytics/AnalyticsConsent';
 import MarketingAnalytics from '@/components/analytics/MarketingAnalytics';
 import { getAppBaseUrl } from '@/lib/communications/links';
 import { PLATFORM_VIEWPORT } from '@/lib/services/pwaManifest';
@@ -102,6 +102,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <OrganizationJsonLd />
+        {process.env.NEXT_PUBLIC_GA_ID ? (
+          <AnalyticsConsent gaId={process.env.NEXT_PUBLIC_GA_ID} locale={locale} />
+        ) : null}
         <MarketingAnalytics />
         <PublicClinicLocaleProvider>
           {children}

@@ -8,6 +8,7 @@ import { addClinicSubdomain } from '@/lib/vercel/domains';
 import { persistClinicProvisioning } from '@/lib/services/clinicProvisioning';
 import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvents';
 import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import { getAttributableGa4SessionId } from '@/lib/analytics/ga4SessionId';
 import { findUniqueProspectMatch, linkProspectToClinic } from '@/lib/services/prospectIdentity';
 
 const registerSchema = z.object({
@@ -23,6 +24,8 @@ const registerSchema = z.object({
   activity_type: z.enum(['clinic', 'imaging_center', 'dental_lab']).default('clinic'),
   country: z.enum(['PS', 'SA', 'AE', 'JO', 'KW']),
   city: z.string().trim().max(120).nullable().optional(),
+  analytics_consent: z.unknown().optional(),
+  ga_session_id: z.unknown().optional(),
   attribution: z.object({
     source: z.string().trim().max(100).optional(),
     utm_source: z.string().trim().max(100).optional(),
@@ -74,8 +77,13 @@ export async function POST(req: Request) {
       country,
       city,
       phone,
+      analytics_consent,
+      ga_session_id,
       attribution: rawAttribution,
     } = parsed.data;
+    const gaSessionId = analytics_consent === true
+      ? getAttributableGa4SessionId(ga_session_id)
+      : null;
     const growthAttribution = {
       source: rawAttribution?.source ?? 'website_registration',
       utm_source: rawAttribution?.utm_source ?? null,
@@ -119,6 +127,7 @@ export async function POST(req: Request) {
       utmSource: growthAttribution.utm_source,
       utmCampaign: growthAttribution.utm_campaign,
       utmContent: growthAttribution.utm_content,
+      sessionId: gaSessionId ?? undefined,
       metadata: { stage: 'registration_started' },
     });
 
@@ -247,6 +256,7 @@ export async function POST(req: Request) {
         utmSource: growthAttribution.utm_source,
         utmCampaign: growthAttribution.utm_campaign,
         utmContent: growthAttribution.utm_content,
+        sessionId: gaSessionId ?? undefined,
       });
 
       // Every new clinic starts with the canonical 30-day trial plan.

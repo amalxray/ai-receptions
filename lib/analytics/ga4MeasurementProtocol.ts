@@ -1,5 +1,9 @@
 import { logEvent } from '@/lib/server/logging';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  isGa4SessionWithinAttributionWindow,
+  normalizeGa4SessionId,
+} from '@/lib/analytics/ga4SessionId';
 
 type PurchaseOutboxRow = {
   id: string;
@@ -30,6 +34,7 @@ export type Ga4PurchasePayload = {
       currency: string;
       items: Array<{ item_id: string; item_name: string; price: number; quantity: number }>;
       engagement_time_msec: number;
+      session_id?: number;
       acquisition_source?: string;
       solution_slug?: string;
     };
@@ -169,6 +174,7 @@ async function dispatchClaimedPurchase(
     return purchase.client_id ? 'failed' : 'blocked';
   }
 
+  const sessionId = await getPurchaseSessionId(purchase.transaction_id);
   const payload = buildGa4PurchasePayload({
     clientId: purchase.client_id,
     transactionId: purchase.transaction_id,
@@ -177,6 +183,7 @@ async function dispatchClaimedPurchase(
     currency,
     acquisitionSource: purchase.acquisition_source,
     solutionSlug: purchase.solution_slug,
+    sessionId,
   });
   const endpoint = new URL('https://www.google-analytics.com/mp/collect');
   endpoint.searchParams.set('measurement_id', config.measurementId);
@@ -231,7 +238,11 @@ export function buildGa4PurchasePayload(input: {
   currency: string;
   acquisitionSource: string | null;
   solutionSlug: string | null;
+  sessionId?: string | null;
 }): Ga4PurchasePayload {
+  const sessionId = isGa4SessionWithinAttributionWindow(input.sessionId)
+    ? Number(normalizeGa4SessionId(input.sessionId))
+    : null;
   return {
     client_id: input.clientId,
     events: [
@@ -250,12 +261,29 @@ export function buildGa4PurchasePayload(input: {
             },
           ],
           engagement_time_msec: 1,
+          ...(sessionId ? { session_id: sessionId } : {}),
           ...(input.acquisitionSource ? { acquisition_source: input.acquisitionSource } : {}),
           ...(input.solutionSlug ? { solution_slug: input.solutionSlug } : {}),
         },
       },
     ],
   };
+}
+
+async function getPurchaseSessionId(transactionId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from('growth_acquisition_events')
+    .select('session_id')
+    .eq('source_key', `paid_subscription:${transactionId}`)
+    .maybeSingle();
+  if (error) {
+    logEvent('ga4_purchase_session_lookup_failed', {
+      transaction_id: transactionId,
+      error: error.message,
+    }, 'warn');
+    return null;
+  }
+  return normalizeGa4SessionId(data?.session_id);
 }
 
 function isPermanentClientError(status: number): boolean {

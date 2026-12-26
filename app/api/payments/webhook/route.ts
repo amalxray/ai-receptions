@@ -18,6 +18,7 @@ import {
 } from '@/lib/services/portalPayments';
 import { handlePortalRefundEvent } from '@/lib/services/portalRefunds';
 import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
+import { getAttributableGa4SessionId } from '@/lib/analytics/ga4SessionId';
 import {
   getClinicProspectAcquisitionContext,
   type ClinicProspectAcquisitionContext,
@@ -128,6 +129,7 @@ async function recordStripePurchaseFromWebhook(checkout: any) {
   const clinicId: unknown = checkout?.client_reference_id;
   const sessionId: unknown = checkout?.id;
   const planId: unknown = checkout?.metadata?.plan_id;
+  const gaSessionId = getAttributableGa4SessionId(checkout?.metadata?.ga_session_id);
   const amountMinor: unknown = checkout?.amount_total;
   const currency: unknown = checkout?.currency;
 
@@ -188,6 +190,7 @@ async function recordStripePurchaseFromWebhook(checkout: any) {
       utmSource: acquisitionContext?.utmSource ?? undefined,
       utmCampaign: acquisitionContext?.utmCampaign ?? undefined,
       utmContent: acquisitionContext?.utmContent ?? undefined,
+      sessionId: gaSessionId ?? undefined,
       metadata: { stage: 'paid_subscription', clinic_id: clinicId, verified: true },
     });
   }
