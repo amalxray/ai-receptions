@@ -1,30 +1,136 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { GoogleAnalytics } from '@next/third-parties/google';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
+  hasAnalyticsConsent,
   readAnalyticsConsent,
   saveAnalyticsConsent,
-  updateGoogleAnalyticsConsent,
   type AnalyticsConsent as AnalyticsConsentValue,
 } from '@/lib/analytics/ga4SessionId';
+
+const GA_SCRIPT_ID = 'dentairec-ga4-script';
+const PAGE_QUERY_ALLOWLIST = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+  'source',
+  'plan',
+] as const;
 
 type Props = {
   gaId: string;
   locale: string;
 };
 
+type Ga4Window = Window & {
+  dataLayer?: object[];
+  gtag?: (...args: unknown[]) => void;
+};
+
+function safePagePath(pathname: string, search: string): string {
+  const incoming = new URLSearchParams(search);
+  const safe = new URLSearchParams();
+  for (const key of PAGE_QUERY_ALLOWLIST) {
+    for (const value of incoming.getAll(key)) {
+      safe.append(key, value);
+    }
+  }
+  const query = safe.toString();
+  return query ? `${pathname}?${query}` : pathname;
+}
+
 export default function AnalyticsConsent({ gaId, locale }: Props) {
   const [consent, setConsent] = useState<AnalyticsConsentValue>('unknown');
   const [tagLoaded, setTagLoaded] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const cleanupRef = useRef<(() => void) | null>(null);
+  const lastPageViewRef = useRef<string | null>(null);
   const isEnglish = locale === 'en';
+  const pathname = usePathname() ?? '/';
+  const search = useSearchParams().toString();
+  const pagePath = safePagePath(pathname, search);
+
+  const startAnalytics = useCallback(() => {
+    if (cleanupRef.current || !hasAnalyticsConsent()) return;
+    const browserWindow = window as Ga4Window;
+    const dataLayer = browserWindow.dataLayer ?? [];
+    browserWindow.dataLayer = dataLayer;
+    const gtag = (...args: unknown[]) => {
+      if (hasAnalyticsConsent()) dataLayer.push(args);
+    };
+    browserWindow.gtag = gtag;
+    gtag('js', new Date());
+    gtag('config', gaId, { send_page_view: false });
+
+    let active = true;
+    const script = document.createElement('script');
+    script.id = GA_SCRIPT_ID;
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
+    const onLoad = () => {
+      if (active) setLoadError(false);
+    };
+    const onError = () => {
+      if (!active) return;
+      setLoadError(true);
+      console.error('Dentairec GA4 script failed to load');
+    };
+    script.addEventListener('load', onLoad);
+    script.addEventListener('error', onError);
+    document.head.appendChild(script);
+
+    const cleanup = () => {
+      active = false;
+      script.removeEventListener('load', onLoad);
+      script.removeEventListener('error', onError);
+      script.remove();
+      dataLayer.length = 0;
+      if (browserWindow.gtag === gtag) delete browserWindow.gtag;
+      if (browserWindow.dataLayer === dataLayer) delete browserWindow.dataLayer;
+    };
+    cleanupRef.current = cleanup;
+    setLoadError(false);
+  }, [gaId]);
+
+  const stopAnalytics = useCallback(() => {
+    cleanupRef.current?.();
+    cleanupRef.current = null;
+    lastPageViewRef.current = null;
+  }, []);
 
   useEffect(() => {
     const savedConsent = readAnalyticsConsent();
     setConsent(savedConsent);
-    setTagLoaded(savedConsent === 'granted');
-  }, []);
+    if (savedConsent === 'granted') {
+      setTagLoaded(true);
+      startAnalytics();
+    }
+  }, [startAnalytics]);
+
+  useEffect(() => {
+    if (!tagLoaded) return;
+    startAnalytics();
+    return () => {
+      stopAnalytics();
+    };
+  }, [startAnalytics, stopAnalytics, tagLoaded]);
+
+  useEffect(() => {
+    if (!tagLoaded || !hasAnalyticsConsent() || lastPageViewRef.current === pagePath) return;
+    const gtag = (window as Ga4Window).gtag;
+    if (typeof gtag !== 'function') return;
+
+    lastPageViewRef.current = pagePath;
+    gtag('event', 'page_view', {
+      page_title: document.title,
+      page_location: `${window.location.origin}${pagePath}`,
+      page_path: pagePath,
+    });
+  }, [pagePath, tagLoaded]);
 
   function choose(value: 'granted' | 'denied') {
     if (!saveAnalyticsConsent(value)) {
@@ -32,9 +138,16 @@ export default function AnalyticsConsent({ gaId, locale }: Props) {
       return;
     }
     setStorageError(false);
-    if (tagLoaded) updateGoogleAnalyticsConsent(value);
+    if (value === 'denied') {
+      stopAnalytics();
+      setTagLoaded(false);
+    }
     setConsent(value);
-    if (value === 'granted') setTagLoaded(true);
+    if (value === 'granted') {
+      setLoadError(false);
+      startAnalytics();
+      setTagLoaded(true);
+    }
   }
 
   function openSettings() {
@@ -42,14 +155,14 @@ export default function AnalyticsConsent({ gaId, locale }: Props) {
       setStorageError(true);
       return;
     }
-    if (tagLoaded) updateGoogleAnalyticsConsent('denied');
+    stopAnalytics();
+    setTagLoaded(false);
     setStorageError(false);
     setConsent('unknown');
   }
 
   return (
     <>
-      {tagLoaded ? <GoogleAnalytics gaId={gaId} /> : null}
       {consent === 'unknown' ? (
         <aside
           aria-labelledby="analytics-consent-title"
@@ -92,13 +205,20 @@ export default function AnalyticsConsent({ gaId, locale }: Props) {
         </aside>
       ) : null}
       {consent !== 'unknown' ? (
-        <button
-          type="button"
-          onClick={openSettings}
-          className="fixed bottom-2 end-2 z-[90] rounded-full border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-[10px] text-slate-300 shadow-lg hover:text-white"
-        >
-          {isEnglish ? 'Analytics settings' : 'إعدادات التحليلات'}
-        </button>
+        <>
+          {loadError ? (
+            <p role="alert" className="fixed bottom-12 end-2 z-[90] rounded-lg bg-amber-950 px-3 py-2 text-xs text-amber-100">
+              {isEnglish ? 'Google Analytics could not be loaded.' : 'تعذر تحميل Google Analytics.'}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={openSettings}
+            className="fixed bottom-2 end-2 z-[90] rounded-full border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-[10px] text-slate-300 shadow-lg hover:text-white"
+          >
+            {isEnglish ? 'Analytics settings' : 'إعدادات التحليلات'}
+          </button>
+        </>
       ) : null}
     </>
   );

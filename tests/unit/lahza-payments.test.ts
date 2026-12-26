@@ -526,6 +526,7 @@ describe('POST /api/payments/lahza/checkout', () => {
     const res = await lahzaCheckout(makeRequest(url(CLINIC_A), jsonBody({
       plan_id: 'advanced',
       analytics_consent: true,
+      ga_client_id: '123456789.987654321',
       ga_session_id: RECENT_SESSION_ID,
     })));
     expect(res.status).toBe(200);
@@ -548,7 +549,11 @@ describe('POST /api/payments/lahza/checkout', () => {
     });
     // The reference is OUR server-generated one, not something from the client.
     expect(String(intent.reference)).toMatch(/^sub-[a-z0-9]+-[0-9a-f]{24}$/);
-    expect(purchaseContext.store).toHaveBeenCalledWith('lahza', intent.reference, null);
+    expect(purchaseContext.store).toHaveBeenCalledWith(
+      'lahza',
+      intent.reference,
+      '123456789.987654321',
+    );
   });
 
   it('reports a missing payment schema instead of a vague 500', async () => {

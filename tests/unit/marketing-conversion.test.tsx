@@ -21,8 +21,7 @@ import {
 import { withMarketingAttribution } from '@/lib/analytics/marketingAttribution';
 import { BUYER_INTENT_SOLUTIONS, buyerIntentHref } from '@/lib/marketing/buyerIntentSolutions';
 
-const analytics = vi.hoisted(() => ({ sendGAEvent: vi.fn() }));
-vi.mock('@next/third-parties/google', () => ({ sendGAEvent: analytics.sendGAEvent }));
+const analytics = vi.hoisted(() => ({ gtag: vi.fn() }));
 
 beforeEach(() => {
   vi.stubGlobal('React', React);
@@ -35,7 +34,7 @@ afterAll(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
-  analytics.sendGAEvent.mockClear();
+  analytics.gtag.mockClear();
 });
 
 describe('pricing to subscription journey', () => {
@@ -183,6 +182,7 @@ describe('campaign attribution and analytics', () => {
     vi.stubEnv('NEXT_PUBLIC_GA_ID', 'G-TEST');
     vi.stubGlobal('window', {
       localStorage: { getItem: () => 'granted' },
+      gtag: analytics.gtag,
     });
     const { trackMarketingEvent } = await import('@/lib/analytics/marketingEvents');
     trackMarketingEvent('pricing_plan_click', { plan_id: 'advanced' });
@@ -204,8 +204,8 @@ describe('campaign attribution and analytics', () => {
       plan_id: 'advanced',
       payment_gateway: 'stripe',
     });
-    expect(analytics.sendGAEvent).toHaveBeenCalledTimes(9);
-    expect(analytics.sendGAEvent.mock.calls.map(([, eventName]) => eventName)).toEqual([
+    expect(analytics.gtag).toHaveBeenCalledTimes(9);
+    expect(analytics.gtag.mock.calls.map(([, eventName]) => eventName)).toEqual([
       'pricing_plan_click',
       'registration_started',
       'registration_completed',
@@ -216,12 +216,12 @@ describe('campaign attribution and analytics', () => {
       'buyer_intent_cta_click',
       'begin_checkout',
     ]);
-    expect(analytics.sendGAEvent).toHaveBeenCalledWith(
+    expect(analytics.gtag).toHaveBeenCalledWith(
       'event',
       'registration_completed',
       { plan_id: 'advanced', activity_type: 'clinic' },
     );
-    expect(analytics.sendGAEvent).toHaveBeenCalledWith(
+    expect(analytics.gtag).toHaveBeenCalledWith(
       'event',
       'begin_checkout',
       { plan_id: 'advanced', payment_gateway: 'stripe' },
@@ -229,23 +229,41 @@ describe('campaign attribution and analytics', () => {
 
     const { readFileSync } = await import('node:fs');
     const rootLayout = readFileSync('app/layout.tsx', 'utf8');
-    const askClient = readFileSync('components/ask/AskClient.tsx', 'utf8');
+    const askChat = readFileSync('components/ask/AskChat.tsx', 'utf8');
     const consentComponent = readFileSync('components/analytics/AnalyticsConsent.tsx', 'utf8');
     expect(rootLayout.match(/<AnalyticsConsent\b/g)).toHaveLength(1);
-    expect(consentComponent.match(/<GoogleAnalytics\b/g)).toHaveLength(1);
-    expect(askClient).not.toContain('GoogleAnalytics');
+    expect(rootLayout).toContain('<Suspense fallback={null}>');
+    expect(consentComponent).toContain('googletagmanager.com/gtag/js');
+    expect(consentComponent).toContain('send_page_view: false');
+    expect(consentComponent).toContain("gtag('event', 'page_view'");
+    expect(askChat).toContain("trackMarketingEvent('chat_started'");
+    expect(askChat).not.toContain('sendGAEvent');
   });
 
   it('does not dispatch marketing events before analytics consent', async () => {
     vi.stubEnv('NEXT_PUBLIC_GA_ID', 'G-TEST');
     vi.stubGlobal('window', {
       localStorage: { getItem: () => null },
+      gtag: analytics.gtag,
     });
 
     const { trackMarketingEvent } = await import('@/lib/analytics/marketingEvents');
     trackMarketingEvent('registration_started', { plan_id: 'advanced' });
 
-    expect(analytics.sendGAEvent).not.toHaveBeenCalled();
+    expect(analytics.gtag).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch after consent is denied', async () => {
+    vi.stubEnv('NEXT_PUBLIC_GA_ID', 'G-TEST');
+    vi.stubGlobal('window', {
+      localStorage: { getItem: () => 'denied' },
+      gtag: analytics.gtag,
+    });
+
+    const { trackMarketingEvent } = await import('@/lib/analytics/marketingEvents');
+    trackMarketingEvent('registration_started', { plan_id: 'advanced' });
+
+    expect(analytics.gtag).not.toHaveBeenCalled();
   });
 });
 

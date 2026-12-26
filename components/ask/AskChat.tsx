@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
 import { type SuggestedClinic } from './ClinicCard';
 import { displayAskClinicName } from '@/lib/services/askClinicPresentation';
-import { sendGAEvent } from '@next/third-parties/google';
+import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
 import type { PatientLocation } from './LocationPicker';
 import type { AskConversationMessage } from '@/lib/services/askClinicPresentation';
 
@@ -36,7 +36,7 @@ export default function AskChat({ assistantName = 'سنّي', logo = '🦷', qui
     setLocation(loc);
     if (loc) {
       try { localStorage.setItem(STORE_KEY, JSON.stringify(loc)); } catch { /* noop */ }
-      try { sendGAEvent('event', 'location_set', { category: 'ask', method: loc.city ? 'city' : 'gps' }); } catch { /* noop */ }
+      trackMarketingEvent('location_set', { category: 'ask', method: loc.city ? 'city' : 'gps' });
       setMessages((m) => [...m, { role: 'user', content: `📍 موقعي: ${loc.address ?? loc.city ?? loc.lat + ', ' + loc.lng}` }]);
       void send('الموقع تم تحديده، اقترح لي أقرب المراكز.', loc);
     }
@@ -52,7 +52,7 @@ export default function AskChat({ assistantName = 'سنّي', logo = '🦷', qui
     setInput('');
     setMessages((m) => {
       if (!m.some((x) => x.role === 'user')) {
-        try { sendGAEvent('event', 'chat_started', { category: 'ask' }); } catch { /* noop */ }
+        trackMarketingEvent('chat_started', { category: 'ask' });
       }
       return [...m, { role: 'user', content: message }];
     });
@@ -71,7 +71,7 @@ export default function AskChat({ assistantName = 'سنّي', logo = '🦷', qui
       const clinics = (json.suggested_clinics ?? []) as SuggestedClinic[];
       if (clinics.length > 0) {
         console.log('Booking URL:', clinics[0]?.booking_url);
-        try { sendGAEvent('event', 'clinics_suggested', { category: 'ask', count: clinics.length }); } catch { /* noop */ }
+        trackMarketingEvent('clinics_suggested', { category: 'ask', count: clinics.length });
       }
       setMessages((m) => [
         ...m,
