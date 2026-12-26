@@ -33,6 +33,16 @@ export function saveAnalyticsConsent(consent: Exclude<AnalyticsConsent, 'unknown
   }
 }
 
+export function clearAnalyticsConsent(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    window.localStorage.removeItem(ANALYTICS_CONSENT_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function normalizeGa4SessionId(value: unknown): string | null {
   const sessionId = typeof value === 'number' && Number.isSafeInteger(value)
     ? String(value)

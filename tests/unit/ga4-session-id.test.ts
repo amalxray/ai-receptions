@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  clearAnalyticsConsent,
   getGa4ClientId,
   getGa4SessionId,
   hasAnalyticsConsent,
@@ -74,6 +75,19 @@ describe('GA4 session ID consent and validation', () => {
     expect(isGa4SessionWithinAttributionWindow(exactlyOneDayOld, now)).toBe(true);
     expect(isGa4SessionWithinAttributionWindow(olderThanOneDay, now)).toBe(false);
     expect(isGa4SessionWithinAttributionWindow(String(now / 1000 + 1), now)).toBe(false);
+  });
+
+  it('clears consent so analytics settings can be reopened without loading GA4', () => {
+    const storage = new Map<string, string>([['dentairec-analytics-consent', 'granted']]);
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        removeItem: (key: string) => storage.delete(key),
+      },
+    });
+
+    expect(clearAnalyticsConsent()).toBe(true);
+    expect(readAnalyticsConsent()).toBe('unknown');
   });
 
   it('does not queue events after consent is declined or revoked', () => {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
+  clearAnalyticsConsent,
   hasAnalyticsConsent,
   readAnalyticsConsent,
   saveAnalyticsConsent,
@@ -145,8 +146,8 @@ export default function AnalyticsConsent({ gaId, locale }: Props) {
     }
     setStorageError(false);
     if (value === 'denied') {
-      stopAnalytics();
-      setTagLoaded(false);
+      window.location.reload();
+      return;
     }
     setConsent(value);
     if (value === 'granted') {
@@ -161,14 +162,12 @@ export default function AnalyticsConsent({ gaId, locale }: Props) {
   }
 
   function openSettings() {
-    if (!saveAnalyticsConsent('denied')) {
+    if (!clearAnalyticsConsent()) {
       setStorageError(true);
       return;
     }
-    stopAnalytics();
-    setTagLoaded(false);
     setStorageError(false);
-    setConsent('unknown');
+    window.location.reload();
   }
 
   return (
