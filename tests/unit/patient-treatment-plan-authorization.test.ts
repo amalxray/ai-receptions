@@ -4,6 +4,9 @@ const mocks = vi.hoisted(() => ({
   authorizeClinicRequest: vi.fn(),
   permissionDenied: vi.fn(),
   maybeSingle: vi.fn(),
+  filterIn: vi.fn().mockReturnThis(),
+  order: vi.fn().mockReturnThis(),
+  limit: vi.fn().mockReturnThis(),
 }));
 
 vi.mock('@/lib/services/clinicAuthorization', () => ({ authorizeClinicRequest: mocks.authorizeClinicRequest }));
@@ -14,6 +17,9 @@ vi.mock('@/lib/supabase/admin', () => ({
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
+      in: mocks.filterIn,
+      order: mocks.order,
+      limit: mocks.limit,
       maybeSingle: mocks.maybeSingle,
     })),
   },
@@ -29,6 +35,9 @@ import { ROLE_DEFAULTS } from '@/lib/auth/permissions';
 describe('treatment-plan clinical API authorization boundary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.filterIn.mockReturnThis();
+    mocks.order.mockReturnThis();
+    mocks.limit.mockReturnThis();
     mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'doctor', user: { id: 'doctor-user' } });
     mocks.permissionDenied.mockImplementation(async (_request: Request, clinicId: string, required: string) => {
       const auth = await mocks.authorizeClinicRequest(_request, clinicId);
@@ -44,6 +53,17 @@ describe('treatment-plan clinical API authorization boundary', () => {
     expect(result.response).toBeNull();
     expect(result.userId).toBe('doctor-user');
     expect(mocks.permissionDenied).toHaveBeenCalledWith(expect.any(Request), 'clinic-1', 'manage_treatment_plans');
+  });
+
+  it('limits duplicated owner provider links to one deterministic dental clinician', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'owner', user: { id: 'owner-user' } });
+    mocks.maybeSingle.mockResolvedValue({ data: { id: 'provider-duplicate-earliest', provider_type: 'dentist' }, error: null });
+    const result = await authorizeClinicalPlanAction(new Request('http://local.test', { headers: { authorization: 'Bearer synthetic' } }), 'clinic-1', 'manage_treatment_plans');
+    expect(result.response).toBeNull();
+    expect(result.userId).toBe('owner-user');
+    expect(mocks.filterIn).toHaveBeenCalledWith('provider_type', ['dentist', 'hygienist']);
+    expect(mocks.order).toHaveBeenCalledWith('id', { ascending: true });
+    expect(mocks.limit).toHaveBeenCalledWith(1);
   });
 
   it('rejects an accountant even when their finance role is authenticated', async () => {
