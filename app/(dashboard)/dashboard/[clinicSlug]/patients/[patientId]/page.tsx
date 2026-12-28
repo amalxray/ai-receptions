@@ -37,7 +37,11 @@ import {
 } from '@/components/dashboard/patients/smartProfile';
 import PatientAppointmentsPanel, { type PatientAppointmentRow } from '@/components/dashboard/patients/PatientAppointmentsPanel';
 import PatientSessionsPanel, { SessionsSkeleton } from '@/components/dashboard/patients/PatientSessionsPanel';
+import PatientClinicalSessionsPanel from '@/components/dashboard/patients/PatientClinicalSessionsPanel';
+import PatientPrescriptionsPanel from '@/components/dashboard/patients/PatientPrescriptionsPanel';
+import PatientTreatmentPlansPanel from '@/components/dashboard/patients/PatientTreatmentPlansPanel';
 import PatientImagingRequestsPanel from '@/components/dashboard/patients/PatientImagingRequestsPanel';
+import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
 import {
   belongsToPatient,
   filesTabKey,
@@ -52,6 +56,7 @@ import SmartPatientProfile, {
   type SmartPatientData,
   type SmartPatientStats,
   type SmartAppointment,
+  type SmartTimelineItem,
 } from '@/components/dashboard/patients/SmartPatientProfile';
 
 /**
@@ -177,6 +182,7 @@ export default function PatientDetailPage() {
     referralsCount: 0,
     invoicesCount: 0,
   });
+  const [clinicalTimelineItems, setClinicalTimelineItems] = useState<SmartTimelineItem[]>([]);
   /**
    * N30 — `imaging_request_id` → label, so a study card in the 🩻 tab can say
    * WHICH referral produced it. Loaded only while that tab is open (the 🩹 tab
@@ -762,6 +768,78 @@ export default function PatientDetailPage() {
     [appointments]
   );
 
+  useEffect(() => {
+    if (imagingMode || effectiveTab !== 'overview' || !clinicId || !patientId) {
+      setClinicalTimelineItems([]);
+      return;
+    }
+    let active = true;
+    void (async () => {
+      try {
+        const headers = await authHeaders();
+        const [sessionsResponse, prescriptionsResponse] = await Promise.all([
+          fetch(`/api/patients/${patientId}/clinical-sessions?clinic_id=${clinicId}`, { headers, cache: 'no-store' }),
+          fetch(`/api/patients/${patientId}/prescriptions?clinic_id=${clinicId}`, { headers, cache: 'no-store' }),
+        ]);
+        if (!sessionsResponse.ok || !prescriptionsResponse.ok) return;
+        const [sessionsPayload, prescriptionsPayload] = await Promise.all([
+          sessionsResponse.json(), prescriptionsResponse.json(),
+        ]);
+        const sessionItems: SmartTimelineItem[] = (Array.isArray(sessionsPayload?.data) ? sessionsPayload.data : []).map((session: Record<string, unknown>) => {
+          const status = String(session.status ?? 'draft');
+          const stamp = String(session.occurred_at ?? session.created_at ?? new Date().toISOString());
+          const procedures = Array.isArray(session.procedures) ? session.procedures : [];
+          const procedureLabel = procedures.map((procedure: Record<string, unknown>) => arabicPatientDisplay(String(procedure.service_name_snapshot ?? ''))).filter(Boolean).join('، ');
+          return {
+            id: `clinical-session:${String(session.id)}`,
+            title: status === 'superseded' ? 'تصحيح جلسة علاجية موثق' : 'جلسة علاجية منظمة',
+            subtitle: arabicPatientDisplay(String(session.diagnosis || session.visit_reason || procedureLabel || 'تفاصيل الجلسة')),
+            date: stamp.slice(0, 10),
+            time: stamp.length > 15 ? stamp.slice(11, 16) : undefined,
+            status: status === 'finalized' ? 'completed' : status === 'superseded' || status === 'voided' ? 'cancelled' : 'in_progress',
+            iconType: 'session',
+            sessionStatus: status === 'finalized' || status === 'superseded' ? 'done' : status === 'voided' ? 'cancelled' : 'planned',
+            procedure: procedureLabel || undefined,
+          };
+        });
+        const prescriptionItems: SmartTimelineItem[] = [];
+        for (const prescription of (Array.isArray(prescriptionsPayload?.data) ? prescriptionsPayload.data : [])) {
+          for (const version of (Array.isArray(prescription.versions) ? prescription.versions : [])) {
+            if (version.status !== 'issued') continue;
+            const stamp = String(version.issued_at ?? version.prescribed_at ?? version.created_at ?? new Date().toISOString());
+            const medicationNames = (Array.isArray(version.items) ? version.items : []).map((item: Record<string, unknown>) => String(item.medication_name ?? '')).filter(Boolean).join('، ');
+            prescriptionItems.push({
+              id: `prescription-version:${String(version.id)}`,
+              title: version.supersedes_version_id ? 'إصدار وصفة طبية معدّل' : 'إصدار وصفة طبية',
+              subtitle: medicationNames || `الإصدار ${String(version.version_number ?? '')}`,
+              date: stamp.slice(0, 10),
+              time: stamp.length > 15 ? stamp.slice(11, 16) : undefined,
+              status: 'completed',
+              iconType: 'medical',
+            });
+          }
+          for (const event of (Array.isArray(prescription.events) ? prescription.events : [])) {
+            if (event.event_type !== 'discontinued') continue;
+            const stamp = String(event.occurred_at ?? new Date().toISOString());
+            prescriptionItems.push({
+              id: `prescription-event:${String(event.id)}`,
+              title: 'توثيق إيقاف دواء',
+              subtitle: String(event.reason || 'سبب الإيقاف محفوظ في الوصفة'),
+              date: stamp.slice(0, 10),
+              time: stamp.length > 15 ? stamp.slice(11, 16) : undefined,
+              status: 'completed',
+              iconType: 'medical',
+            });
+          }
+        }
+        if (active) setClinicalTimelineItems([...sessionItems, ...prescriptionItems]);
+      } catch {
+        if (active) setClinicalTimelineItems([]);
+      }
+    })();
+    return () => { active = false; };
+  }, [authHeaders, clinicId, effectiveTab, imagingMode, patientId]);
+
 
   return (
     <div className="space-y-4">
@@ -911,16 +989,20 @@ export default function PatientDetailPage() {
                   patient={profilePatient ?? patient}
                   stats={smartStats}
                   appointments={smartAppointments}
+                  additionalTimelineItems={clinicalTimelineItems}
                   onOpenVisits={() => setTab('appointments')}
                   onOpenFiles={() => setTab(studiesTab)}
                   onOpenInvoices={() => setTab('financial')}
                   onOpenReferrals={() => (imagingMode ? setTab('requests') : setShowTransfer(true))}
                   onEditPatient={openPatientEdit}
-                  onOpenTimelineDetail={(item) =>
-                    setTab(
-                      item.iconType === 'session' ? (imagingMode ? 'requests' : 'sessions') : 'appointments'
-                    )
-                  }
+                  onOpenTimelineDetail={(item) => {
+                    if (item.iconType === 'session') setTab(imagingMode ? 'requests' : 'sessions');
+                    else if (item.iconType === 'medical') setTab(imagingMode ? 'studies' : 'prescriptions');
+                    else if (item.iconType === 'invoice') setTab('financial');
+                    else if (item.iconType === 'file') setTab(studiesTab);
+                    else if (item.iconType === 'referral') setTab('requests');
+                    else setTab('appointments');
+                  }}
                   onSaveQuickNote={saveQuickNote}
                 />
 
@@ -1001,8 +1083,6 @@ export default function PatientDetailPage() {
                       clinicId={clinicId}
                       authHeaders={authHeaders}
                       sessions={sessions}
-                      onAdd={addSession}
-                      onStatusChange={changeSessionStatus}
                     />
                   </div>
                 )}
@@ -1043,14 +1123,25 @@ export default function PatientDetailPage() {
             {/* Dental treatment plan (N26) — `effectiveTab` can never be
                 'sessions' inside an imaging center (the tab does not exist). */}
             {effectiveTab === 'sessions' && !imagingMode && (
-              <PatientSessionsPanel
-                variant="full"
-                clinicId={clinicId}
-                authHeaders={authHeaders}
-                sessions={sessions}
-                onAdd={addSession}
-                onStatusChange={changeSessionStatus}
-              />
+              <div className="space-y-6">
+                <PatientTreatmentPlansPanel clinicId={clinicId} patientId={patient.id} authHeaders={authHeaders} />
+                {clinicId && <PatientClinicalSessionsPanel clinicId={clinicId} patientId={patient.id} authHeaders={authHeaders} patientName={patient.name} />}
+                <details className="rounded-2xl border border-slate-200 bg-white p-4">
+                  <summary className="cursor-pointer text-sm font-bold text-slate-800">سجل الجلسات الحالي (بيانات محفوظة كما هي)</summary>
+                  <div className="mt-4">
+                    <PatientSessionsPanel
+                      variant="full"
+                      clinicId={clinicId}
+                      authHeaders={authHeaders}
+                      sessions={sessions}
+                    />
+                  </div>
+                </details>
+              </div>
+            )}
+
+            {effectiveTab === 'prescriptions' && !imagingMode && clinicId && (
+              <PatientPrescriptionsPanel clinicId={clinicId} patientId={patient.id} patientName={patient.name} authHeaders={authHeaders} />
             )}
 
             {effectiveTab === 'financial' && (

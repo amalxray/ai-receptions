@@ -21,6 +21,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { calculatePatientAge } from '@/lib/patientAge';
+import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
 import { calculateProfileCompletion, resolvePatientAgeLabel } from '@/components/dashboard/patients/smartProfile';
 // B38/B39 — the profile reads the shared phone normalizer and the defensive
 // metadata reader instead of re-implementing either next to the component.
@@ -95,6 +96,7 @@ interface SmartPatientProfileProps {
   stats: SmartPatientStats;
   appointments?: SmartAppointment[];
   timelineItems?: SmartTimelineItem[];
+  additionalTimelineItems?: SmartTimelineItem[];
   onOpenVisits?: () => void;
   onOpenFiles?: () => void;
   onOpenReferrals?: () => void;
@@ -238,6 +240,7 @@ export default function SmartPatientProfile({
   stats,
   appointments = [],
   timelineItems = [],
+  additionalTimelineItems = [],
   onOpenVisits,
   onOpenFiles,
   onOpenReferrals,
@@ -282,7 +285,7 @@ export default function SmartPatientProfile({
   // so it joins the journey line on EVERY path: a parent that passes
   // `timelineItems` still gets the 🦷 events, and the de-dupe pass guarantees a
   // session is never drawn twice. `treatment` feeds the header progress pill.
-  const sessionTimeline: SmartTimelineItem[] = buildSessionTimelineItems(metadata.sessions);
+  const sessionTimeline: SmartTimelineItem[] = buildSessionTimelineItems(metadata.sessions).map((item) => ({ ...item, title: arabicPatientDisplay(item.title), subtitle: arabicPatientDisplay(item.subtitle) }));
   const treatment = sessionProgress(metadata.sessions);
 
   // B38 — wa.me needs country-code digits. A local 05XXXXXXXX used to be pasted
@@ -384,7 +387,7 @@ export default function SmartPatientProfile({
   // N27 — sessions first (they carry the procedure colour), then appointments and
   // notes; newest first, one event per id.
   const timeline: SmartTimelineItem[] = sortTimelineDesc(
-    dedupeTimelineItems([...sessionTimeline, ...appointmentTimeline, ...noteTimeline])
+    dedupeTimelineItems([...sessionTimeline, ...appointmentTimeline, ...noteTimeline, ...additionalTimelineItems])
   );
 
   return (

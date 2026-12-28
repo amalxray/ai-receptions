@@ -29,6 +29,7 @@ export type PatientFileTabKey =
   | 'overview'
   | 'appointments'
   | 'sessions'
+  | 'prescriptions'
   | 'requests'
   | 'studies'
   | 'files'
@@ -42,6 +43,7 @@ export const DENTAL_FILE_TABS: readonly PatientFileTab[] = [
   { key: 'overview', label: '📋 نظرة عامة' },
   { key: 'appointments', label: '📅 المواعيد' },
   { key: 'sessions', label: '🦷 الجلسات' },
+  { key: 'prescriptions', label: '💊 الوصفات' },
   { key: 'financial', label: '💰 المالية' },
   { key: 'files', label: '🖼️ ملفات الأشعة' },
   { key: 'communications', label: '🗨️ التواصل' },

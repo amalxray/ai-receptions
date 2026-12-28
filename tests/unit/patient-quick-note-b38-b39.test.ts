@@ -207,7 +207,7 @@ describe('B38/B39 — wiring guard', () => {
     expect(detailPage).toContain("typeof patient?.metadata?.phone === 'string'");
     expect(detailPage).toContain('disabled={!reviewWhatsAppHref}');
     expect(detailPage).toContain('window.open(reviewWhatsAppHref,');
-    expect(detailPage).toContain('⭐ طلب تقييم');
+    expect(detailPage).toContain("t('patientRecord.requestReview')");
     expect(detailPage).toContain('https://amal-x-ray-center.dentairec.com/reviews');
   });
 
@@ -245,7 +245,7 @@ describe('B38/B39 — wiring guard', () => {
 
   it('every saved note becomes a timeline event', () => {
     expect(profile).toContain("iconType: 'note'");
-    expect(profile).toContain('ملاحظات الطبيب');
+    expect(profile).toContain("title: t('patientRecord.medicalNote')");
   });
 
   it('the patient page persists notes via appendQuickNote + PUT with only quick_notes', () => {
