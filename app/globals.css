@@ -473,3 +473,20 @@ body {
   color: #0f172a;
   background-color: #ffffff;
 }
+
+/* The clinical session panel uses light cards inside the dark dashboard. */
+[data-patient-medical-form='sessions'] {
+  color: #1e293b;
+}
+
+[data-patient-medical-form='sessions'] button:disabled {
+  cursor: not-allowed;
+  opacity: 0.78 !important;
+}
+
+[data-patient-medical-form='sessions'] button:disabled:not([class*='bg-']) {
+  color: #475569 !important;
+  background-color: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
+  opacity: 1 !important;
+}

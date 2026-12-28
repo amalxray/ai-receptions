@@ -129,7 +129,7 @@ function ToothButton({ number, arch, side, dentition, status, selected, onSelect
   return (
     <button type="button" data-fdi-tooth={number} data-tooth-state={status} aria-label={`اختيار السن FDI ${number} · ${kindLabel}`} aria-pressed={selected} onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'bg-indigo-50 ring-2 ring-indigo-500' : `${stateRing} hover:bg-slate-50`}`}>
       <ToothSvg number={number} arch={arch} side={side} dentition={dentition} status={status} selected={selected} />
-      <span className={`text-[9px] font-bold tabular-nums sm:text-[10px] ${selected ? 'text-indigo-700' : 'text-slate-600'}`}>{number}</span>
+      <span className={`text-[10px] font-extrabold tabular-nums sm:text-[11px] ${selected ? 'text-indigo-800' : 'text-slate-700'}`}>{number}</span>
     </button>
   );
 }
@@ -162,14 +162,14 @@ export function FdiToothPlanChart({
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" aria-label="مخطط الأسنان FDI">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[9px] font-bold text-indigo-700"><ScanLine className="h-3.5 w-3.5" /> FDI / ISO 3950</span>
-        <button type="button" aria-pressed={assignment.scope === 'full_mouth'} onClick={() => onAssignmentChange(assignment.scope === 'full_mouth' ? { system: 'FDI', scope: 'teeth', tooth_numbers: [] } : { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] })} className={`min-h-9 rounded-lg px-2.5 text-[9px] font-bold ${assignment.scope === 'full_mouth' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>كامل الفم</button>
-        <button type="button" aria-pressed={multiSelect} onClick={() => setMultiSelect((value) => !value)} className={`min-h-9 rounded-lg px-2.5 text-[9px] font-bold ${multiSelect ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{multiSelect ? 'إنهاء التعدد' : 'اختيار عدة أسنان'}</button>
+        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-800"><ScanLine className="h-3.5 w-3.5" /> FDI / ISO 3950</span>
+        <button type="button" aria-pressed={assignment.scope === 'full_mouth'} onClick={() => onAssignmentChange(assignment.scope === 'full_mouth' ? { system: 'FDI', scope: 'teeth', tooth_numbers: [] } : { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] })} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${assignment.scope === 'full_mouth' ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>كامل الفم</button>
+        <button type="button" aria-pressed={multiSelect} onClick={() => setMultiSelect((value) => !value)} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${multiSelect ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{multiSelect ? 'إنهاء التعدد' : 'اختيار عدة أسنان'}</button>
       </div>
       <div dir="ltr" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {quadrants.map((quadrant) => (
           <div key={quadrant.label} dir="ltr" className="min-w-0">
-            <p dir="rtl" className="mb-1 text-right text-[9px] font-bold text-slate-500">{quadrant.label}</p>
+            <p dir="rtl" className="mb-1 text-right text-[10px] font-bold text-slate-700 sm:text-[11px]">{quadrant.label}</p>
             <div className="grid grid-cols-8 gap-0.5">
               {quadrant.numbers.map((number) => <ToothButton key={number} number={number} arch={quadrant.arch} side={quadrant.side} dentition={dentition} status={toothState(number, items)} selected={selected.includes(number)} onSelect={onSelect} />)}
             </div>
