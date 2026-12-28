@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useLocale, useTranslations } from 'next-intl';
 import { BookText, CalendarDays, CheckCircle2, ChevronDown, Loader2, Plus, RotateCcw, Stethoscope, X } from 'lucide-react';
 import { localIsoDate } from '@/lib/calendar/weeks';
+import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
 import {
   PATIENT_TREATMENT_TYPES,
   sessionProgress,
@@ -197,13 +198,13 @@ function PreviewCard({ draft, doctorLabel }: { draft: PatientSessionDraft; docto
   const typeKeys: Record<string, string> = { 'حشوة': 'toothFilling', 'علاج عصب': 'rootCanal', 'خلع': 'extraction', 'تلبيس': 'crown', 'تنظيف': 'cleaning', 'أخرى': 'other' };
   const treatmentTypeLabel = draft.treatment_type && typeKeys[draft.treatment_type]
     ? t(`patientSessions.${typeKeys[draft.treatment_type]}`)
-    : draft.treatment_type || t('patientSessions.other');
+    : arabicPatientDisplay(draft.treatment_type) || t('patientSessions.other');
   return (
     <div className={`overflow-hidden rounded-2xl border p-4 ${tone.ring}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
           <span aria-hidden>{tone.emoji}</span>
-        <span>{draft.service || t('patientSessions.unknownProcedure')}</span>
+        <span>{arabicPatientDisplay(draft.service || t('patientSessions.unknownProcedure'))}</span>
         </div>
         <span className={`rounded-full px-2 py-1 text-[10px] font-bold ring-1 ${statusChip(draft.status)}`}>
           {draft.status === 'done' ? t('patientSessions.statusDone') : draft.status === 'planned' ? t('patientSessions.statusPlanned') : t('patientSessions.statusCancelled')}
@@ -247,7 +248,7 @@ function SessionCard({
   const typeKeys: Record<string, string> = { 'حشوة': 'toothFilling', 'علاج عصب': 'rootCanal', 'خلع': 'extraction', 'تلبيس': 'crown', 'تنظيف': 'cleaning', 'أخرى': 'other' };
   const treatmentTypeLabel = session.treatment_type && typeKeys[session.treatment_type]
     ? t(`patientSessions.${typeKeys[session.treatment_type]}`)
-    : session.treatment_type ?? t('patientSessions.other');
+    : arabicPatientDisplay(session.treatment_type) || t('patientSessions.other');
   return (
     <motion.article
       layout
@@ -261,7 +262,7 @@ function SessionCard({
       <div className="flex items-start justify-between gap-2">
         <p className="flex items-center gap-1.5 font-semibold text-slate-100">
           <span aria-hidden>{tone.emoji}</span>
-          {session.service}
+          {arabicPatientDisplay(session.service)}
         </p>
         <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${statusChip(session.status)}`}>
           {session.status === 'done' ? t('patientSessions.statusDone') : session.status === 'planned' ? t('patientSessions.statusPlanned') : t('patientSessions.statusCancelled')}

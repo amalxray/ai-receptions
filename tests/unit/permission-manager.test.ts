@@ -83,6 +83,15 @@ describe('basePermissionsForRole (mirrors the server resolution order)', () => {
     expect(ROLE_DEFAULTS.accountant).toContain('view_financial_intelligence');
   });
 
+  it('keeps plan authoring and clinical approval separate from finance by default', () => {
+    expect(ROLE_DEFAULTS.doctor).toContain('manage_treatment_plans');
+    expect(ROLE_DEFAULTS.doctor).toContain('approve_treatment_plans');
+    expect(ROLE_DEFAULTS.accountant).toContain('manage_treatment_estimates');
+    expect(ROLE_DEFAULTS.accountant).not.toContain('manage_treatment_plans');
+    expect(ROLE_DEFAULTS.accountant).not.toContain('approve_treatment_plans');
+    expect(ROLE_DEFAULTS.manager).not.toContain('approve_treatment_plans');
+  });
+
   it('keeps staff at the least-privilege base (overview + own payslip)', () => {
     const base = basePermissionsForRole('staff');
     expect(base.has('view_overview')).toBe(true);
