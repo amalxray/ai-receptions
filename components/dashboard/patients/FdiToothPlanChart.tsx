@@ -61,8 +61,8 @@ function ToothSvg({
   selected: boolean;
 }) {
   const kind = kindFor(number, dentition);
-  const fill = status === 'planned' ? '#bfdbfe' : status === 'watch' ? '#fecaca' : status === 'completed' ? '#bbf7d0' : '#fffdf7';
-  const stroke = selected ? '#4f46e5' : '#8b97a8';
+  const fill = status === 'planned' ? '#dbeafe' : status === 'watch' ? '#fef3c7' : status === 'completed' ? '#dcfce7' : '#fffdf7';
+  const stroke = selected ? '#4338ca' : status === 'planned' ? '#2563eb' : status === 'watch' ? '#d97706' : status === 'completed' ? '#16a34a' : '#8793a3';
   const roots = kind === 'central-incisor' || kind === 'lateral-incisor'
     ? [<path key="root" d="M18 42C17 31 19 17 23 7Q26 3 29 7C33 17 35 31 34 42Z" />]
     : kind === 'canine'
@@ -73,27 +73,31 @@ function ToothSvg({
           ? [<path key="root-a" d="M12 43C9 31 11 18 16 8Q19 4 22 10L25 43Z" />, <path key="root-b" d="M23 43L24 9Q26 4 28 9L29 43Z" />, <path key="root-c" d="M27 43L30 10Q33 4 36 8C41 18 43 31 40 43Z" />]
           : [<path key="root-a" d="M13 43C10 32 12 18 17 7Q20 4 23 9L26 43Z" />, <path key="root-b" d="M26 43L29 9Q32 4 35 7C40 18 42 32 39 43Z" />];
   const crown = kind === 'central-incisor'
-    ? 'M11 41Q9 36 12 29Q26 25 40 29Q43 36 41 41L38 58Q26 63 14 58Z'
+    ? 'M13 42Q10 38 12 33L15 29Q26 27 37 29L40 33Q42 38 39 42L36 58Q26 62 16 58Z'
     : kind === 'lateral-incisor'
-      ? 'M13 41Q10 36 13 30Q26 26 39 30Q42 36 39 41L36 57Q26 61 16 57Z'
+      ? 'M15 42Q12 38 14 33L17 30Q26 28 35 30L38 33Q40 38 37 42L35 57Q26 61 17 57Z'
       : kind === 'canine'
-        ? 'M12 42Q9 36 13 30L21 32L26 24L31 32L39 30Q43 36 40 42L36 59Q26 64 16 59Z'
+        ? 'M12 42Q9 38 12 33L21 32L26 23L31 32L40 33Q43 38 40 42L36 59Q26 64 16 59Z'
         : kind === 'premolar'
-          ? 'M10 43Q8 38 12 33L18 29L22 34L26 26L30 34L35 29L41 33Q44 38 42 43L38 57Q26 63 14 57Z'
+          ? 'M10 43Q8 39 11 34L17 30L22 34L26 27L30 34L35 30L41 34Q44 39 42 43L38 57Q26 63 14 57Z'
           : kind === 'primary-molar'
-            ? 'M8 43Q6 37 11 31L17 27L22 31L26 25L30 31L35 27L41 31Q46 37 44 43L40 57Q26 63 12 57Z'
-            : 'M8 44Q6 39 10 33L16 28L21 32L26 27L31 32L36 28L42 33Q46 39 44 44L40 57Q26 64 12 57Z';
+            ? 'M8 43Q6 39 9 34L15 29L21 32L26 26L31 32L37 29L43 34Q46 39 44 43L40 57Q26 63 12 57Z'
+            : 'M8 44Q6 40 9 34L15 29L21 33L26 27L31 33L37 29L43 34Q46 40 44 44L40 57Q26 64 12 57Z';
   const fissures = kind === 'central-incisor' || kind === 'lateral-incisor'
-    ? 'M14 45Q26 48 38 45M26 48V56'
+      ? 'M15 33Q26 36 37 33M26 36V42M16 46Q26 49 36 46'
     : kind === 'canine'
       ? 'M26 28V39M17 45Q26 48 35 45'
       : kind === 'premolar'
-        ? 'M17 36L23 41L26 37L29 41L36 36M26 38V49'
-        : 'M15 35L21 40L26 36L31 40L37 35M26 37V50M18 49H34';
-  const accent = status === 'planned' ? '#2563eb' : status === 'watch' ? '#e11d48' : status === 'completed' ? '#16a34a' : '#94a3b8';
+      ? 'M16 37L21 41L26 36L31 41L36 37M26 37V49'
+      : kind === 'primary-molar'
+        ? 'M14 35L20 40L26 35L32 40L38 35M20 40L17 47M32 40L35 47M26 35V49M17 48Q26 51 35 48'
+        : arch === 'lower'
+          ? 'M13 35L19 40L24 35L29 40L34 35L39 40M19 40L17 47M29 40L31 47M24 35V49M17 48Q26 51 35 48'
+          : 'M14 35L20 40L26 35L32 40L38 35M20 40L18 47M32 40L34 47M26 35V49M18 48Q26 51 34 48';
+  const accent = status === 'planned' ? '#2563eb' : status === 'watch' ? '#d97706' : status === 'completed' ? '#16a34a' : '#94a3b8';
 
   return (
-    <svg viewBox="0 0 52 72" className="h-10 w-6 drop-shadow-sm sm:h-10 sm:w-6" aria-hidden="true">
+    <svg viewBox="0 0 52 72" className="h-11 w-7 drop-shadow-sm sm:h-12 sm:w-8" aria-hidden="true" data-fdi-shape={kind} data-dentition={dentition}>
       <g transform={arch === 'lower' ? 'rotate(180 26 36)' : undefined}>
         <g transform={side === 'right' ? 'translate(52 0) scale(-1 1)' : undefined}>
           <g transform={dentition === 'primary' ? 'translate(5 4) scale(.81 .88)' : undefined}>
@@ -121,8 +125,9 @@ function ToothButton({ number, arch, side, dentition, status, selected, onSelect
 }) {
   const kind = kindFor(number, dentition);
   const kindLabel = kind === 'central-incisor' ? 'قاطع مركزي' : kind === 'lateral-incisor' ? 'قاطع جانبي' : kind === 'canine' ? 'ناب' : kind === 'premolar' ? 'ضاحك' : kind === 'primary-molar' ? 'ضرس لبني' : 'ضرس دائم';
+  const stateRing = status === 'planned' ? 'ring-1 ring-blue-200' : status === 'watch' ? 'ring-1 ring-amber-300' : status === 'completed' ? 'ring-1 ring-green-300' : '';
   return (
-    <button type="button" aria-label={`اختيار السن FDI ${number} · ${kindLabel}`} aria-pressed={selected} onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'bg-indigo-50 ring-1 ring-indigo-300' : 'hover:bg-slate-50'}`}>
+    <button type="button" data-fdi-tooth={number} data-tooth-state={status} aria-label={`اختيار السن FDI ${number} · ${kindLabel}`} aria-pressed={selected} onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'bg-indigo-50 ring-2 ring-indigo-500' : `${stateRing} hover:bg-slate-50`}`}>
       <ToothSvg number={number} arch={arch} side={side} dentition={dentition} status={status} selected={selected} />
       <span className={`text-[9px] font-bold tabular-nums sm:text-[10px] ${selected ? 'text-indigo-700' : 'text-slate-600'}`}>{number}</span>
     </button>

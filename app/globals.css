@@ -435,3 +435,41 @@ body {
 .chat-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(52, 211, 153, 0.5);
 }
+
+/* Patient medical forms sit on light cards inside the dark dashboard. Keep
+   native controls and entered text on an explicit light palette so the root
+   dark color-scheme never renders pale text over white controls. */
+[data-patient-medical-form] :is(
+  input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']),
+  textarea,
+  select
+) {
+  color-scheme: light !important;
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  caret-color: #0e7490;
+}
+
+[data-patient-medical-form] :is(input, textarea)::placeholder {
+  color: #64748b !important;
+  opacity: 1;
+}
+
+[data-patient-medical-form] :is(input, textarea, select):focus-visible {
+  border-color: #0891b2 !important;
+  outline: 2px solid #0891b2 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgb(8 145 178 / 18%);
+}
+
+[data-patient-medical-form] :is(input, textarea, select):disabled,
+[data-patient-medical-form] :is(input, textarea, select)[readonly] {
+  color: #475569 !important;
+  background-color: #f1f5f9 !important;
+}
+
+[data-patient-medical-form] select option {
+  color: #0f172a;
+  background-color: #ffffff;
+}

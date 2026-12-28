@@ -42,6 +42,12 @@ export async function authorizeClinicalPlanAction(
     .eq('clinic_id', clinicId)
     .eq('user_id', authorization.user.id)
     .is('deleted_at', null)
+    .in('provider_type', ['dentist', 'hygienist'])
+    // Legacy clinics can contain multiple active provider rows for one owner.
+    // Select one deterministically instead of calling maybeSingle() on an
+    // unbounded result set (PostgREST returns PGRST116 for multiple rows).
+    .order('id', { ascending: true })
+    .limit(1)
     .maybeSingle();
   if (error) {
     return { response: NextResponse.json({ error: 'CLINICAL_PROVIDER_LOOKUP_FAILED' }, { status: 503 }), userId: null };
