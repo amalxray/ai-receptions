@@ -253,5 +253,51 @@ describe('PatientSearchResult fileStatus badge', () => {
     expect(src).toContain('reverifyFileStatus');
     expect(src).toContain('serverFileStatus');
     expect(src).toContain('expectedStatus');
+    // null → block POST, no unknown-state fallback
+    expect(src).toContain("serverFileStatus === null");
+    expect(src).toContain('تعذر التحقق من حالة الملف');
+  });
+});
+
+describe('unknown / missing file_closure handling', () => {
+  it('detail page blocks POST when reverify returns null (unknown status)', () => {
+    const src = require('fs').readFileSync(
+      require('path').join(process.cwd(), 'app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx'),
+      'utf8'
+    );
+    // If serverFileStatus is null, POST is aborted before reaching fetch.
+    expect(src).toContain("if (serverFileStatus === null)");
+    expect(src).toContain('setTreatmentModal(null);');
+    expect(src).toContain('return;');
+  });
+
+  it('patient list page does not assume open when file_closure is missing', () => {
+    const src = require('fs').readFileSync(
+      require('path').join(process.cwd(), 'app/(dashboard)/dashboard/[clinicSlug]/patients/page.tsx'),
+      'utf8'
+    );
+    // fileStatus = null when file_closure missing → unknown, not misleading 'open'
+    expect(src).toContain("fileClosure ? 'open' : null");
+    // No second/default 'open' fallback
+    expect(src).not.toMatch(/fileStatus\s*=\s*fileClosure\?\.status\s*===\s*'closed'\s*\?\s*'closed'\s*:\s*'open'/);
+  });
+
+  it('patient list renders each result once (single map)', () => {
+    const src = require('fs').readFileSync(
+      require('path').join(process.cwd(), 'app/(dashboard)/dashboard/[clinicSlug]/patients/page.tsx'),
+      'utf8'
+    );
+    const mapCount = (src.match(/outcome\.results\.map/g) || []).length;
+    expect(mapCount).toBe(1);
+    expect(src).toContain('fileStatus={fileStatus}');
+  });
+
+  it('PatientSearchResult displays closed badge when file_closure.status = closed', () => {
+    const src = require('fs').readFileSync(
+      require('path').join(process.cwd(), 'components/dashboard/patients/PatientSearchResult.tsx'),
+      'utf8'
+    );
+    expect(src).toContain('fileStatus?:');
+    expect(src).toContain('patientStatusTone(fileStatus ?? patient.status)');
   });
 });

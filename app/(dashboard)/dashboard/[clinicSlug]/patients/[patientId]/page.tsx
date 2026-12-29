@@ -777,8 +777,14 @@ export default function PatientDetailPage() {
 
     // Re-verify the authoritative file status from the server before POSTing (race guard).
     const serverFileStatus = await reverifyFileStatus();
+    // إذا تعذر جلب الحالة أو كانت غير معروفة، أوقف العملية تماماً ولا ترسل POST.
+    if (serverFileStatus === null) {
+      setTreatmentError('تعذر التحقق من حالة الملف على الخادم — أعد المحاولة.');
+      setTreatmentModal(null);
+      return;
+    }
     const expectedStatus = treatmentModal?.mode === 'close' ? 'open' : 'closed';
-    if (serverFileStatus !== null && serverFileStatus !== expectedStatus) {
+    if (serverFileStatus !== expectedStatus) {
       setTreatmentError(
         treatmentModal?.mode === 'close'
           ? 'الملف مغلق بالفعل على الخادم — لا يمكن إغلاقه مرة أخرى'

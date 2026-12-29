@@ -894,7 +894,7 @@ export default function PatientsPage() {
                     const fileClosure = (result.metadata && typeof result.metadata === 'object'
                       ? (result.metadata as Record<string, unknown>)
                       : {}).file_closure as Record<string, unknown> | undefined;
-                    const fileStatus = fileClosure?.status === 'closed' ? 'closed' : 'open';
+                    const fileStatus = fileClosure?.status === 'closed' ? 'closed' : fileClosure ? 'open' : null;
                     return (
                       <PatientSearchResult
                         key={result.id}
