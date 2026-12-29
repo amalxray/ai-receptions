@@ -41,7 +41,7 @@ export function normalizeActivityType(value: unknown): ActivityType {
 export function resolveEnabledActivities(value: unknown, primaryActivity: unknown): EnabledActivities {
   const primary = normalizeActivityType(primaryActivity);
   if (!Array.isArray(value) || value.length === 0 || !value.every(isActivityType)) return [primary];
-  const unique = [...new Set(value)];
+  const unique = value.filter((activity, index) => value.indexOf(activity) === index);
   if (unique.length !== value.length || !unique.includes(primary)) return [primary];
   return unique;
 }
