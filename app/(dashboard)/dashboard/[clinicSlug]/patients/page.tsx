@@ -890,20 +890,27 @@ export default function PatientsPage() {
             ) : (
               <>
                 <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
-                  {outcome.results.map((result, index) => (
-                    <PatientSearchResult
-                      key={result.id}
-                      index={index}
-                      patient={{
-                        ...result,
-                        status: treatmentStatusLabel(result.metadata),
-                      }}
-                      query={outcome.query}
-                      active={selected?.id === result.id}
-                      clinicSlug={clinicSlug}
-                      onSelect={(next) => setSelected({ ...next, status: treatmentStatusLabel(next.metadata) })}
-                    />
-                  ))}
+                  {outcome.results.map((result, index) => {
+                    const fileClosure = (result.metadata && typeof result.metadata === 'object'
+                      ? (result.metadata as Record<string, unknown>)
+                      : {}).file_closure as Record<string, unknown> | undefined;
+                    const fileStatus = fileClosure?.status === 'closed' ? 'closed' : fileClosure ? 'open' : null;
+                    return (
+                      <PatientSearchResult
+                        key={result.id}
+                        index={index}
+                        patient={{
+                          ...result,
+                          status: treatmentStatusLabel(result.metadata),
+                        }}
+                        query={outcome.query}
+                        active={selected?.id === result.id}
+                        clinicSlug={clinicSlug}
+                        fileStatus={fileStatus}
+                        onSelect={(next) => setSelected({ ...next, status: treatmentStatusLabel(next.metadata) })}
+                      />
+                    );
+                  })}
                 </div>
 
                 {outcome.hasMore && !showAll ? (
