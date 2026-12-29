@@ -6,7 +6,8 @@ describe('patient treatment completion and file closure', () => {
   it('uses the derived patient_balances view for file closure', () => {
     const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
     expect(route).toContain(".from('patient_balances')");
-    expect(route).toContain('OUTSTANDING_BALANCE');
+    expect(route).toContain('patientFileClosureBlocker({');
+    expect(route).toContain('outstandingBalance: billing.outstanding');
   });
 
   it('requires authorized clinical approval and a completed plan before treatment completion', () => {
@@ -31,7 +32,10 @@ describe('patient treatment completion and file closure', () => {
 
   it('guards lifecycle writes against stale metadata and repeated close requests', () => {
     const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
-    expect(route).toContain(".eq('metadata', expectedMetadata)");
+    expect(route).toContain(".eq('metadata', JSON.stringify(expectedMetadata))");
+    expect(route).toContain(".is('metadata', null)");
+    expect(route).toContain(".eq('clinic_id', clinicId)");
+    expect(route).toContain(".eq('id', patientId)");
     expect(route).toContain('PATIENT_FILE_ALREADY_CLOSED');
   });
 
@@ -44,9 +48,9 @@ describe('patient treatment completion and file closure', () => {
   });
 
   it('requires an invoice review before closing a patient with no invoice rows', () => {
-    const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
-    expect(route).toContain('NO_INVOICE_REVIEW_REQUIRED');
-    expect(route).toContain('invoiceCount === 0');
+    const policy = readFileSync(resolve(process.cwd(), 'lib/services/patientLifecyclePolicy.ts'), 'utf8');
+    expect(policy).toContain('NO_INVOICE_REVIEW_REQUIRED');
+    expect(policy).toContain('invoiceCount === 0');
   });
 
   it('fails closed when patient_balances has no matching patient row', () => {

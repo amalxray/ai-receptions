@@ -76,12 +76,15 @@ async function updateLifecycleMetadata(
   expectedMetadata: unknown,
   nextMetadata: Record<string, unknown>,
 ) {
-  const { data, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from('patients')
     .update({ metadata: serializePatientMetadata(nextMetadata) })
     .eq('clinic_id', clinicId)
-    .eq('id', patientId)
-    .eq('metadata', expectedMetadata)
+    .eq('id', patientId);
+  query = expectedMetadata === null || expectedMetadata === undefined
+    ? query.is('metadata', null)
+    : query.eq('metadata', JSON.stringify(expectedMetadata));
+  const { data, error } = await query
     .select('id')
     .maybeSingle();
   if (error) throw new Error('PATIENT_LIFECYCLE_UPDATE_FAILED');
