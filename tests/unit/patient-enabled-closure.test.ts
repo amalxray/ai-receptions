@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { patientFileClosureBlocker } from '../../lib/services/patientLifecyclePolicy';
+import { patientFileClosureBlocker, requiresClinicalTreatmentCompletion } from '../../lib/services/patientLifecyclePolicy';
 
 const neutral = {
   treatmentCompleted: false,
@@ -11,6 +11,27 @@ const neutral = {
 };
 
 describe('file closure follows enabled units', () => {
+  it('does not require clinical treatment completion for an independent imaging center', () => {
+    expect(requiresClinicalTreatmentCompletion(['imaging_center'])).toBe(false);
+    expect(patientFileClosureBlocker({
+      ...neutral,
+      enabledActivities: ['imaging_center'],
+      pendingImagingCount: 0,
+      upcomingAppointmentCount: 0,
+    })).toBeNull();
+  });
+
+  it('requires clinical treatment completion when clinic is enabled, including combined activities', () => {
+    expect(requiresClinicalTreatmentCompletion(['clinic'])).toBe(true);
+    expect(requiresClinicalTreatmentCompletion(['clinic', 'imaging_center'])).toBe(true);
+    expect(patientFileClosureBlocker({
+      ...neutral,
+      enabledActivities: ['clinic', 'imaging_center'],
+      pendingImagingCount: 0,
+      upcomingAppointmentCount: 0,
+    })).toBe('TREATMENT_NOT_COMPLETE');
+  });
+
   it('allows imaging-only closure without a dental treatment plan or invoice', () => {
     expect(patientFileClosureBlocker({
       ...neutral,

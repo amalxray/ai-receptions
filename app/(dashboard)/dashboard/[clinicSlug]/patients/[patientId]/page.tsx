@@ -47,6 +47,7 @@ import {
   type PatientFileTabKey,
 } from '@/lib/services/imagingPatientFile';
 import { imagingTypeLabel } from '@/lib/services/referralWorkflow';
+import { requiresClinicalTreatmentCompletion } from '@/lib/services/patientLifecyclePolicy';
 import SmartPatientProfile, {
   type SmartPatientData,
   type SmartPatientStats,
@@ -130,6 +131,7 @@ export default function PatientDetailPage() {
   const tabs = useMemo(() => patientFileTabs(enabledActivities), [enabledActivities]);
   const imagingMode = isImagingFile(enabledActivities);
   const imagingEnabled = enabledActivities.includes('imaging_center');
+  const requiresClinicalCompletion = requiresClinicalTreatmentCompletion(enabledActivities);
   const studiesTab: PatientFileTabKey = 'studies';
   const profileFilesTab = filesTabKey(enabledActivities);
 
@@ -714,10 +716,10 @@ export default function PatientDetailPage() {
       const blocked =
         mode === 'close'
         && (
-          (treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.treatment_status !== 'completed')
+          (requiresClinicalCompletion && treatmentClosureSummary.treatment_status !== 'completed')
           || outstandingDebt > 0
           || treatmentClosureSummary.balance_missing
-          || (treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.invoice_count === 0)
+          || (requiresClinicalCompletion && treatmentClosureSummary.invoice_count === 0)
           || treatmentClosureSummary.pending_imaging_count > 0
           || treatmentClosureSummary.upcoming_appointment_count > 0
         );
@@ -725,7 +727,7 @@ export default function PatientDetailPage() {
       setTreatmentExceptions({});
       setTreatmentModal({ mode, blocked });
     },
-    [outstandingDebt, patient, treatmentClosureSummary.pending_imaging_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.requires_treatment_completion, treatmentClosureSummary.treatment_status, treatmentClosureSummary.upcoming_appointment_count]
+    [enabledActivities, outstandingDebt, patient, treatmentClosureSummary.pending_imaging_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.treatment_status, treatmentClosureSummary.upcoming_appointment_count]
   );
 
   const confirmTreatmentAction = useCallback(async () => {
@@ -741,10 +743,10 @@ export default function PatientDetailPage() {
       }
     }
     if (treatmentModal?.mode === 'close' && (
-      (treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.treatment_status !== 'completed')
+      (requiresClinicalCompletion && treatmentClosureSummary.treatment_status !== 'completed')
       || outstandingDebt > 0
       || treatmentClosureSummary.balance_missing
-      || (treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.invoice_count === 0)
+      || (requiresClinicalCompletion && treatmentClosureSummary.invoice_count === 0)
       || treatmentClosureSummary.pending_imaging_count > 0
       || treatmentClosureSummary.upcoming_appointment_count > 0
     )) {
@@ -783,7 +785,7 @@ export default function PatientDetailPage() {
     } catch (error) {
       setTreatmentError(error instanceof Error ? error.message : t('patientRecord.treatmentUpdateError'));
     }
-  }, [authHeaders, clinicId, outstandingDebt, patient, t, treatmentClosureSummary.balance_missing, treatmentClosureSummary.invoice_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.pending_items, treatmentClosureSummary.treatment_status, treatmentExceptions, treatmentModal]);
+  }, [authHeaders, clinicId, enabledActivities, outstandingDebt, patient, t, treatmentClosureSummary.balance_missing, treatmentClosureSummary.invoice_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.pending_items, treatmentClosureSummary.pending_imaging_count, treatmentClosureSummary.treatment_status, treatmentClosureSummary.upcoming_appointment_count, treatmentExceptions, treatmentModal]);
 
   const past = useMemo(
     () => appointments.filter((a) => a.status === 'completed' || a.status === 'cancelled' || a.status === 'no_show'),
@@ -906,7 +908,7 @@ export default function PatientDetailPage() {
           {patient && <h1 className="text-lg font-bold text-white">👤 {patient.name}</h1>}
           {patient && (
             <div className="flex flex-wrap gap-2">
-              {treatmentClosureSummary.requires_treatment_completion && <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
+              {requiresClinicalCompletion && <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
                 treatmentClosureSummary.treatment_status === 'completed'
                   ? 'bg-cyan-500/15 text-cyan-200 ring-cyan-500/40'
                   : 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/40'
@@ -932,7 +934,7 @@ export default function PatientDetailPage() {
           )}
           {patient && (
             <div className="flex flex-wrap gap-2">
-              {treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.treatment_status !== 'completed' ? (
+              {requiresClinicalCompletion && treatmentClosureSummary.treatment_status !== 'completed' ? (
                 <button
                   type="button"
                   onClick={() => openTreatmentModal('complete')}
@@ -940,7 +942,7 @@ export default function PatientDetailPage() {
                 >
                   إنهاء العلاج سريرياً
                 </button>
-              ) : treatmentClosureSummary.requires_treatment_completion ? (
+              ) : requiresClinicalCompletion ? (
                 <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200">
                   العلاج مكتمل
                 </span>
@@ -1556,7 +1558,7 @@ export default function PatientDetailPage() {
               ) : treatmentModal.mode === 'close' ? (
                 <>
                   <p className="font-semibold text-amber-200">
-                    {treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.treatment_status !== 'completed'
+                    {requiresClinicalCompletion && treatmentClosureSummary.treatment_status !== 'completed'
                       ? 'لا يمكن إغلاق الملف قبل اكتمال العلاج سريرياً.'
                       : treatmentClosureSummary.pending_imaging_count > 0
                         ? `يوجد ${treatmentClosureSummary.pending_imaging_count} طلبات تصوير غير مكتملة.`
@@ -1566,7 +1568,7 @@ export default function PatientDetailPage() {
                             ? 'لا يوجد سجل رصيد موثوق؛ تلزم مراجعة مالية.'
                       : outstandingDebt > 0
                         ? 'العلاج مكتمل، لكن الملف بانتظار التسوية المالية.'
-                        : treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.invoice_count === 0
+                        : requiresClinicalCompletion && treatmentClosureSummary.invoice_count === 0
                           ? 'لا توجد فاتورة أو مراجعة مالية موثقة؛ راجع الفواتير قبل الإغلاق.'
                         : 'جميع الشروط السريرية والمالية مكتملة.'}
                   </p>
