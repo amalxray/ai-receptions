@@ -14,7 +14,7 @@ function failure(error: unknown) {
   const status = code.includes('NOT_FOUND') ? 404
     : code.includes('PERMISSION') ? 403
       : code.includes('ALREADY') || code.includes('NOT_CLOSED') || code.includes('STATE_CHANGED') ? 409
-        : code.includes('BALANCE') || code.includes('OUTSTANDING') ? 409
+        : code.includes('BALANCE') || code.includes('OUTSTANDING') || code.includes('IMAGING') || code.includes('APPOINTMENT') || code.includes('TREATMENT') ? 409
           : 400;
   return NextResponse.json({ error: code }, { status });
 }
@@ -38,6 +38,12 @@ function readFileStatus(metadata: unknown): 'open' | 'closed' {
   return fileClosure?.status === 'closed' ? 'closed' : 'open';
 }
 
+function readTreatmentStatus(metadata: unknown): string | null {
+  const source = typeof metadata === 'object' && metadata !== null ? (metadata as Record<string, unknown>) : {};
+  const treatmentClosure = source.treatment_closure as Record<string, unknown> | undefined;
+  return (treatmentClosure?.status as string | null) ?? null;
+}
+
 async function currentOutstandingBalance(clinicId: string, patientId: string): Promise<number> {
   const { data, error } = await supabaseAdmin
     .from('patient_balances')
@@ -47,6 +53,60 @@ async function currentOutstandingBalance(clinicId: string, patientId: string): P
     .maybeSingle();
   if (error) throw new Error('PATIENT_BALANCE_LOOKUP_FAILED');
   return Number(data?.outstanding_amount ?? 0);
+}
+
+/**
+ * imagingCompletion — مكافئ المنطق من PR #572.
+ * يعيد قائمة طلبات التصوير المعلقة لهذا المريض في هذه العيادة.
+ * طلب معلق إذا لم يكن ملغى/مرفوض، ولم يكن مكتمل/مسلم، أو لم تكن نتيجته最終ية.
+ */
+async function imagingCompletion(clinicId: string, patientId: string) {
+  const { data: requests, error } = await supabaseAdmin
+    .from('imaging_requests')
+    .select('id,status,imaging_status')
+    .eq('clinic_id', clinicId)
+    .or(`patient_id.eq.${patientId},patient_id_center.eq.${patientId}`)
+    .is('deleted_at', null);
+  if (error) throw new Error('IMAGING_REQUEST_LOOKUP_FAILED');
+  const activeRequests = (requests ?? []).filter((request: { status: string; imaging_status: string | null }) =>
+    !['cancelled', 'rejected'].includes(String(request.status))
+    && !['cancelled', 'no_show'].includes(String(request.imaging_status ?? ''))
+  );
+  const requestIds = activeRequests.map((request: { id: string }) => request.id);
+  let results: { imaging_request_id: string; status: string }[] = [];
+  if (requestIds.length) {
+    const { data: resultsData, error: resultsError } = await supabaseAdmin
+      .from('imaging_results')
+      .select('imaging_request_id,status')
+      .eq('imaging_center_id', clinicId)
+      .in('imaging_request_id', requestIds)
+      .is('deleted_at', null);
+    if (resultsError) throw new Error('IMAGING_RESULT_LOOKUP_FAILED');
+    results = resultsData ?? [];
+  }
+  const finalized = new Set(results
+    .filter((result: { status: string }) => result.status === 'finalized')
+    .map((result: { imaging_request_id: string }) => result.imaging_request_id));
+  const pending = activeRequests.filter((request: { id: string; status: string }) =>
+    !['completed', 'delivered'].includes(String(request.status)) || !finalized.has(request.id)
+  );
+  return pending;
+}
+
+/**
+ * upcomingAppointmentCount — مكافئ المنطق من PR #572.
+ * عدد المواعيد القادمة غير الملغاة/المكتملة/لا يحضر.
+ */
+async function upcomingAppointmentCount(clinicId: string, patientId: string): Promise<number> {
+  const now = new Date();
+  const { count, error } = await supabaseAdmin.from('appointments')
+    .select('id', { count: 'exact', head: true })
+    .eq('clinic_id', clinicId)
+    .eq('patient_id', patientId)
+    .or(`scheduled_at.gte.${now.toISOString()},and(scheduled_at.is.null,appointment_date.gte.${now.toISOString().slice(0, 10)})`)
+    .not('status', 'in', '(cancelled,completed,no_show)');
+  if (error) throw new Error('UPCOMING_APPOINTMENT_LOOKUP_FAILED');
+  return count ?? 0;
 }
 
 async function updateFileClosure(
@@ -80,6 +140,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ pati
     const patient = await requirePatient(clinicId, patientId);
     const metadata = (patient.metadata && typeof patient.metadata === 'object' ? patient.metadata : {}) as Record<string, unknown>;
     const fileClosure = metadata.file_closure as Record<string, unknown> | undefined;
+    const treatmentClosure = metadata.treatment_closure as Record<string, unknown> | undefined;
     const fileStatus = readFileStatus(metadata);
     return NextResponse.json({
       data: {
@@ -88,6 +149,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ pati
         file_closed_by: fileClosure?.closed_by ?? null,
         file_reopened_at: fileClosure?.reopened_at ?? null,
         file_reopened_by: fileClosure?.reopened_by ?? null,
+        treatment_status: readTreatmentStatus(metadata),
+        treatment_completed_at: treatmentClosure?.completed_at ?? null,
       },
     });
   } catch (error) {
@@ -112,6 +175,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     const metadata = (patient.metadata && typeof patient.metadata === 'object' ? patient.metadata : {}) as Record<string, unknown>;
     const now = new Date().toISOString();
     const actorUserId = authorization.user?.id ?? null;
+    const treatmentClosure = metadata.treatment_closure as Record<string, unknown> | undefined;
 
     if (parsed.data.action === 'close_file') {
       const invoiceDenied = await permissionDenied(request, clinicId, 'manage_invoices');
@@ -122,8 +186,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
       const fileClosure = metadata.file_closure as Record<string, unknown> | undefined;
       if (fileClosure?.status === 'closed') throw new Error('PATIENT_FILE_ALREADY_CLOSED');
 
+      // العيادات العلاجية: يشترط اكتمال الإغلاق السريري قبل إغلاق الملف.
+      // يُطبَّق فقط عندما يكون treatment_closure موجوداً في metadata (أي العيادة تُtrack العلاج).
+      // مراكز التصوير التي لا تُset treatment_closure لا تخضع لهذا الشرط.
+      const treatmentClosure = metadata.treatment_closure as Record<string, unknown> | undefined;
+      if (treatmentClosure && treatmentClosure.status !== 'completed') throw new Error('TREATMENT_NOT_COMPLETE');
+
       const outstanding = await currentOutstandingBalance(clinicId, patientId);
       if (outstanding > 0) throw new Error('PATIENT_FILE_CLOSE_BLOCKED_OUTSTANDING');
+
+      // مركز التصوير: لا توجد طلبات تصوير معلقة ولا مواعيد قادمة.
+      const pendingImaging = await imagingCompletion(clinicId, patientId);
+      if (pendingImaging.length > 0) throw new Error('PATIENT_FILE_CLOSE_BLOCKED_IMAGING_PENDING');
+
+      const upcomingCount = await upcomingAppointmentCount(clinicId, patientId);
+      if (upcomingCount > 0) throw new Error('PATIENT_FILE_CLOSE_BLOCKED_UPCOMING_APPOINTMENTS');
 
       const nextMetadata = {
         ...metadata,
