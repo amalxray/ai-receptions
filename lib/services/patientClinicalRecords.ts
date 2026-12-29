@@ -4,6 +4,7 @@ import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { writeAuditLog } from '@/lib/services/auditService';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 import type { TreatmentSessionDraftInput } from '@/lib/patients/clinicalSessions';
 import type { PrescriptionDraftInput } from '@/lib/patients/prescriptions';
 
@@ -80,13 +81,10 @@ export function authorizePrescriptionAction(request: Request, clinicId: string, 
 }
 
 export async function patientInDentalClinic(clinicId: string, patientId: string) {
-  const [patientResult, clinicResult] = await Promise.all([
-    supabaseAdmin.from('patients').select('id').eq('clinic_id', clinicId).eq('id', patientId).is('deleted_at', null).maybeSingle(),
-    supabaseAdmin.from('clinics').select('activity_type').eq('id', clinicId).is('deleted_at', null).maybeSingle(),
-  ]);
-  if (patientResult.error || clinicResult.error) throw new Error('PATIENT_SCOPE_LOOKUP_FAILED');
-  if (!patientResult.data || !clinicResult.data) throw new Error('PATIENT_NOT_FOUND');
-  if (clinicResult.data.activity_type !== 'clinic') throw new Error('CLINICAL_RECORDS_NOT_AVAILABLE_FOR_NON_CLINIC');
+  const patientResult = await supabaseAdmin.from('patients').select('id').eq('clinic_id', clinicId).eq('id', patientId).is('deleted_at', null).maybeSingle();
+  if (patientResult.error) throw new Error('PATIENT_SCOPE_LOOKUP_FAILED');
+  if (!patientResult.data) throw new Error('PATIENT_NOT_FOUND');
+  if (!(await clinicHasActivity(clinicId, 'clinic'))) throw new Error('CLINICAL_RECORDS_NOT_AVAILABLE_FOR_NON_CLINIC');
 }
 
 export async function providerInClinic(clinicId: string, providerId: string, allowedTypes: readonly string[]) {

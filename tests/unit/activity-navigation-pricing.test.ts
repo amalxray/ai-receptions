@@ -13,7 +13,9 @@ describe('ACTIVITY-AWARE navigation (imaging center is not a dental clinic)', ()
   it('imaging center navigation ADDS its workflow modules', () => {
     const mods = getActivityNavigation('imaging_center').map((l) => l.module);
     expect(mods).toContain('imaging-requests');
+    expect(mods).toContain('imaging');
     expect(mods).toContain('referring-clinics');
+    expect(mods).toContain('imaging');
   });
   it('ordering: imaging-requests directly after overview; referring-clinics after it', () => {
     const mods = getActivityNavigation('imaging_center').map((l) => l.module);
@@ -35,6 +37,14 @@ describe('ACTIVITY-AWARE navigation (imaging center is not a dental clinic)', ()
   });
   it('null activityType falls back to clinic navigation (backward compat)', () => {
     expect(getActivityNavigation(null)).toHaveLength(getActivityNavigation('clinic').length);
+  });
+  it('combined clinic and imaging navigation keeps both units enabled', () => {
+    const mods = getActivityNavigation(['clinic', 'imaging_center']).map((link) => link.module);
+    expect(mods).toContain('appointments');
+    expect(mods).toContain('patients');
+    expect(mods).toContain('imaging-requests');
+    expect(mods).toContain('referring-clinics');
+    expect(mods).toContain('imaging');
   });
 });
 

@@ -64,7 +64,7 @@ const REQUEST_STATUS_LABELS: Record<string, string> = {
 
 export default function ActivityOperations({ activityType }: { activityType: ActivityType }) {
   const { isConfigured, checkFailed } = useSupabaseConfig();
-  const { clinicId, authHeaders, loading: clinicLoading, error: clinicError } = useClinicContext();
+  const { clinicId, authHeaders, enabledActivities, loading: clinicLoading, error: clinicError } = useClinicContext();
   const [catalog, setCatalog] = useState<DomainCatalogItem[]>([]);
   const [requests, setRequests] = useState<DomainRequestRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,9 +73,10 @@ export default function ActivityOperations({ activityType }: { activityType: Act
   const catTable = CATALOG_TABLE[activityType];
   const reqTable = REQUEST_TABLE[activityType];
   const typeLabel = ACTIVITY_TYPE_LABELS_AR[activityType];
+  const activityEnabled = enabledActivities.includes(activityType);
 
   async function refresh() {
-    if (!clinicId || !catTable || !reqTable) return;
+    if (!clinicId || !activityEnabled || !catTable || !reqTable) return;
     setLoading(true);
     setError(null);
     try {
@@ -95,17 +96,18 @@ export default function ActivityOperations({ activityType }: { activityType: Act
   }
 
   useEffect(() => {
+    if (!activityEnabled) { setLoading(false); return; }
     if (!isConfigured && !checkFailed) { setLoading(false); return; }
     if (!clinicId) { setLoading(false); return; }
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isConfigured, clinicId, catTable, reqTable]);
+  }, [activityEnabled, isConfigured, clinicId, catTable, reqTable]);
 
   if (!isConfigured && !checkFailed) return null;
   if (loading || clinicLoading) return <Skeleton className="h-56 w-full" />;
   if (clinicError) return <EmptyState title={`تعذر تحميل ${typeLabel}`} description={clinicError} />;
   if (error) return <EmptyState title={`تعذر تحميل ${typeLabel}`} description={error} />;
-  if (!catTable || !reqTable) return null;
+  if (!activityEnabled || !catTable || !reqTable) return null;
 
   const isImaging = activityType === 'imaging_center';
   const colMeta = isImaging

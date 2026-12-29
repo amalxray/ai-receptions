@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { resolveTenantAccess } from '@/lib/services/tenantAccess';
 import { TenantProvider } from '@/lib/tenantContext';
 import SubscriptionBanner from '@/components/dashboard/SubscriptionBanner';
+import { resolveEnabledActivities } from '@/lib/services/activityTypes';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,7 @@ export default async function TenantDashboardLayout({
         clinicName: result.clinic.name,
         role: result.role,
         activityType: result.clinic.activity_type,
+        enabledActivities: resolveEnabledActivities(result.clinic.enabled_activities, result.clinic.activity_type),
       }}
     >
       <SubscriptionBanner>{children}</SubscriptionBanner>

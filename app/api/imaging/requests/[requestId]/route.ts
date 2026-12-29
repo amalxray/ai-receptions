@@ -4,6 +4,7 @@ import { authorizeClinicRequest, DATA_ROLES } from '@/lib/services/clinicAuthori
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { referralDirection } from '@/lib/services/referralWorkflow';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 /**
  * REFERRAL DETAIL (B20) — one read model for BOTH sides of a referral.
@@ -43,6 +44,10 @@ export async function GET(req: Request, { params }: { params: { requestId: strin
     const direction = referralDirection(clinicId, request);
     if (!direction) return NextResponse.json({ error: 'لا تملك صلاحية الاطلاع على هذا التحويل' }, { status: 403 });
 
+    const requiredActivity = direction === 'incoming' ? 'imaging_center' : 'clinic';
+    if (!(await clinicHasActivity(clinicId, requiredActivity))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
     const counterpartId = direction === 'incoming' ? request.referring_clinic_id : request.clinic_id;
 
     const [counterpartRes, patientRes, serviceRes, filesRes, resultRes, timelineRes] = await Promise.all([

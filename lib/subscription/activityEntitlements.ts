@@ -47,7 +47,7 @@ import {
   listClinicEntitlementOverrides,
   type ClinicEntitlementOverride,
 } from './entitlementOverrides';
-import { ACTIVITY_TYPES, isActivityType, type ActivityType } from '../services/activityTypes';
+import { ACTIVITY_TYPES, isActivityType, resolveEnabledActivities, type ActivityType } from '../services/activityTypes';
 
 // ─── Capability registry (mirrors activity_capabilities seed, migration 20260916) ───
 
@@ -190,16 +190,19 @@ export type ActivityEntitlementResolution = {
   activityType: ActivityType | null;
 };
 
-async function loadClinicActivityType(clinicId: string): Promise<ActivityType | null> {
+async function loadClinicActivityType(clinicId: string, requestedActivity?: ActivityType): Promise<ActivityType | null> {
   const { data, error } = await supabaseAdmin
     .from('clinics')
-    .select('activity_type')
+    .select('activity_type,enabled_activities')
     .eq('id', clinicId)
     .limit(1)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  const raw = (data as { activity_type?: unknown } | null)?.activity_type;
-  return isActivityType(raw) ? raw : null;
+  const row = data as { activity_type?: unknown; enabled_activities?: unknown } | null;
+  const primaryActivity = row?.activity_type;
+  if (!isActivityType(primaryActivity)) return null;
+  const enabled = resolveEnabledActivities(row?.enabled_activities, primaryActivity);
+  return requestedActivity ? enabled.includes(requestedActivity) ? requestedActivity : null : primaryActivity;
 }
 
 async function loadPlanActivityCaps(planId: string, activityType: ActivityType): Promise<CapRow[]> {
@@ -218,7 +221,8 @@ async function loadPlanActivityCaps(planId: string, activityType: ActivityType):
  */
 export async function resolveActivityEntitlement(
   clinicId: string,
-  capabilityKey: ActivityCapabilityKey
+  capabilityKey: ActivityCapabilityKey,
+  requestedActivity?: ActivityType,
 ): Promise<ActivityEntitlementResolution> {
   const deny = (reason: ActivityEntitlementDenialReason): ActivityEntitlementResolution => ({
     allowed: false,
@@ -234,7 +238,7 @@ export async function resolveActivityEntitlement(
   if (!isActivityCapabilityKey(capabilityKey)) return deny('unknown_capability');
 
   try {
-    const activityType = await loadClinicActivityType(clinicId);
+    const activityType = await loadClinicActivityType(clinicId, requestedActivity);
     if (!activityType) return deny('clinic_unresolvable');
 
     if (!ACTIVITY_CAPABILITY_REGISTRY[capabilityKey].appliesTo.includes(activityType)) {
@@ -298,7 +302,8 @@ async function callActivityRpc(
 export async function assertActivityEntitlement(
   clinicId: string,
   capabilityKey: ActivityCapabilityKey,
-  increment = 1
+  increment = 1,
+  requestedActivity?: ActivityType,
 ): Promise<{
   allowed: true;
   limit: number | null;
@@ -306,7 +311,7 @@ export async function assertActivityEntitlement(
   planId: string;
   activityType: ActivityType | null;
 }> {
-  const resolution = await resolveActivityEntitlement(clinicId, capabilityKey);
+  const resolution = await resolveActivityEntitlement(clinicId, capabilityKey, requestedActivity);
   if (!resolution.allowed) {
     throw new ActivityEntitlementError(
       capabilityKey,
@@ -462,9 +467,10 @@ export async function getActivityEntitlementState(clinicId: string): Promise<{
 export async function withActivityEntitlement<T>(
   clinicId: string,
   capabilityKey: ActivityCapabilityKey,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
+  requestedActivity?: ActivityType,
 ): Promise<T> {
-  await assertActivityEntitlement(clinicId, capabilityKey);
+  await assertActivityEntitlement(clinicId, capabilityKey, 1, requestedActivity);
   try {
     return await fn();
   } catch (err) {

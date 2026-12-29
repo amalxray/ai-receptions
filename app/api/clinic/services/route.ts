@@ -5,6 +5,8 @@ import { authorizeClinicRequest, roleDenied, ADMIN_ROLES } from '@/lib/services/
 import { createCatalogService, listCatalogServices } from '@/lib/services/clinicServiceCatalog';
 import { loadClinicLocalization } from '@/lib/clinic/localization';
 import { logEvent } from '@/lib/server/logging';
+import { isActivityType } from '@/lib/services/activityTypes';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 const PRICING_TYPES = ['unspecified', 'fixed', 'estimate', 'range', 'case_by_case'] as const;
 
@@ -62,8 +64,16 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
+    const requestedActivity = url.searchParams.get('activity');
+    if (requestedActivity && !isActivityType(requestedActivity)) {
+      return NextResponse.json({ error: 'INVALID_ACTIVITY' }, { status: 400 });
+    }
+    if (requestedActivity && !(await clinicHasActivity(clinicId, requestedActivity))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
+
     const [data, localization] = await Promise.all([
-      listCatalogServices(clinicId),
+      listCatalogServices(clinicId, requestedActivity || undefined),
       loadClinicLocalization(clinicId),
     ]);
     return NextResponse.json({ data, currency: localization.currency.toUpperCase() });
@@ -85,6 +95,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
+    const requestedActivity = url.searchParams.get('activity');
+    if (requestedActivity && !isActivityType(requestedActivity)) {
+      return NextResponse.json({ error: 'INVALID_ACTIVITY' }, { status: 400 });
+    }
+    if (requestedActivity && !(await clinicHasActivity(clinicId, requestedActivity))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
+
     const roleGate = roleDenied(authorization, ADMIN_ROLES);
     if (roleGate) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
@@ -94,7 +112,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid service payload', details: parsed.error.errors }, { status: 400 });
     }
 
-    const data = await createCatalogService(clinicId, parsed.data);
+    const data = await createCatalogService(clinicId, parsed.data, requestedActivity || undefined);
 
     logEvent('clinic_service_created', { clinic_id: clinicId, service_id: data.id });
     revalidatePath('/[slug]', 'page');

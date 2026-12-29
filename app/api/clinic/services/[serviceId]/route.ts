@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { deleteCatalogService, updateCatalogService } from '@/lib/services/clinicServiceCatalog';
 import { logEvent } from '@/lib/server/logging';
+import { isActivityType } from '@/lib/services/activityTypes';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 const PRICING_TYPES = ['unspecified', 'fixed', 'estimate', 'range', 'case_by_case'] as const;
 
@@ -52,13 +54,21 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
+    const requestedActivity = searchParams.get('activity');
+    if (requestedActivity && !isActivityType(requestedActivity)) {
+      return NextResponse.json({ error: 'INVALID_ACTIVITY' }, { status: 400 });
+    }
+    if (requestedActivity && !(await clinicHasActivity(clinicId, requestedActivity))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
+
     const body = await req.json();
     const parsed = serviceUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid service payload', details: parsed.error.errors }, { status: 400 });
     }
 
-    const data = await updateCatalogService(clinicId, serviceId, parsed.data);
+    const data = await updateCatalogService(clinicId, serviceId, parsed.data, requestedActivity || undefined);
 
     logEvent('clinic_service_updated', { clinic_id: clinicId, service_id: serviceId });
     return NextResponse.json({ data });
@@ -85,7 +95,15 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
-    const deleted = await deleteCatalogService(clinicId, serviceId);
+    const requestedActivity = searchParams.get('activity');
+    if (requestedActivity && !isActivityType(requestedActivity)) {
+      return NextResponse.json({ error: 'INVALID_ACTIVITY' }, { status: 400 });
+    }
+    if (requestedActivity && !(await clinicHasActivity(clinicId, requestedActivity))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
+
+    const deleted = await deleteCatalogService(clinicId, serviceId, requestedActivity || undefined);
     if (!deleted) return NextResponse.json({ error: 'Service not found' }, { status: 404 });
 
     logEvent('clinic_service_deleted', { clinic_id: clinicId, service_id: serviceId });

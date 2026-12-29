@@ -5,6 +5,7 @@ import { authorizeClinicRequest, DATA_ROLES } from '@/lib/services/clinicAuthori
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { findOrCreatePatient } from '@/lib/services/bookingService';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 /**
  * ONE-CLICK PATIENT FILE FROM AN IMAGING REQUEST (Phase 7.4).
@@ -48,6 +49,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ requestId: str
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = await permissionDenied(req, centerId, 'manage_patients', { allowedRoles: DATA_ROLES });
     if (gate) return gate;
+    if (!(await clinicHasActivity(centerId, 'imaging_center'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     // The request must be owned by the caller's clinic (the imaging center).
     // patient_id = the REFERRING clinic's patient (set at referral time) —

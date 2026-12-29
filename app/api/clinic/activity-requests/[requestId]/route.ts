@@ -7,6 +7,7 @@ import { issueInvoiceForImagingRequest } from '@/lib/services/imagingBilling';
 import { notifyReferral } from '@/lib/notifications/referralNotifier';
 import { eventForStatusTransition } from '@/lib/services/referralWorkflow';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 /**
  * DHS-OPS + PHASE 1B — activity request/case admin.
@@ -50,6 +51,9 @@ export async function PATCH(req: Request, { params }: { params: { requestId: str
     const gate = roleDenied(auth, ADMIN_ROLES);
     if (gate) return NextResponse.json({ error: 'لا تملك صلاحية إدارة النشاط' }, { status: 403 });
 
+    if (!(await clinicHasActivity(clinicId, t === 'imaging_requests' ? 'imaging_center' : 'dental_lab'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
     const body = await req.json();
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: 'بيانات غير صحيحة', details: parsed.error.errors }, { status: 400 });
@@ -156,6 +160,9 @@ export async function DELETE(req: Request, { params }: { params: { requestId: st
     const gate = roleDenied(auth, ADMIN_ROLES);
     if (gate) return NextResponse.json({ error: 'لا تملك صلاحية إدارة النشاط' }, { status: 403 });
 
+    if (!(await clinicHasActivity(clinicId, t === 'imaging_requests' ? 'imaging_center' : 'dental_lab'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
     const { data, error } = await supabaseAdmin
       .from(t)
       .update({ deleted_at: new Date().toISOString() })

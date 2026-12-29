@@ -9,6 +9,7 @@
 
 export const ACTIVITY_TYPES = ['clinic', 'imaging_center', 'dental_lab'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+export type EnabledActivities = ActivityType[];
 
 export const ACTIVITY_TYPE_LABELS_AR: Record<ActivityType, string> = {
   clinic: 'عيادة / طبيب أسنان',
@@ -34,6 +35,27 @@ export function isActivityType(value: unknown): value is ActivityType {
 
 export function normalizeActivityType(value: unknown): ActivityType {
   return isActivityType(value) ? value : 'clinic';
+}
+
+/** Legacy rows/clients with no list remain active for the primary activity only. */
+export function resolveEnabledActivities(value: unknown, primaryActivity: unknown): EnabledActivities {
+  const primary = normalizeActivityType(primaryActivity);
+  if (!Array.isArray(value) || value.length === 0 || !value.every(isActivityType)) return [primary];
+  const unique = [...new Set(value)];
+  if (unique.length !== value.length || !unique.includes(primary)) return [primary];
+  return unique;
+}
+
+export function validateEnabledActivities(
+  value: unknown,
+  primaryActivity: unknown,
+): value is EnabledActivities {
+  return Array.isArray(value)
+    && value.length > 0
+    && value.every(isActivityType)
+    && new Set(value).size === value.length
+    && isActivityType(primaryActivity)
+    && value.includes(primaryActivity);
 }
 
 /**

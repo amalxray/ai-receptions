@@ -10,6 +10,7 @@ import { recordGrowthMilestoneEvent } from '@/lib/analytics/growthMilestoneEvent
 import { recordGrowthAcquisitionEvent } from '@/lib/analytics/growthAcquisitionEvents';
 import { getAttributableGa4SessionId, normalizeGa4ClientId } from '@/lib/analytics/ga4SessionId';
 import { findUniqueProspectMatch, linkProspectToClinic } from '@/lib/services/prospectIdentity';
+import { validateEnabledActivities, type ActivityType } from '@/lib/services/activityTypes';
 
 const registerSchema = z.object({
   email: z.string().email('A valid email is required'),
@@ -22,6 +23,7 @@ const registerSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'slug must be lowercase letters, numbers, and dashes'),
   phone: z.string().trim().max(30).optional(),
   activity_type: z.enum(['clinic', 'imaging_center', 'dental_lab']).default('clinic'),
+  enabled_activities: z.array(z.enum(['clinic', 'imaging_center', 'dental_lab'])).min(1).max(3).optional(),
   country: z.enum(['PS', 'SA', 'AE', 'JO', 'KW']),
   city: z.string().trim().max(120).nullable().optional(),
   analytics_consent: z.unknown().optional(),
@@ -33,6 +35,11 @@ const registerSchema = z.object({
     utm_campaign: z.string().trim().max(100).optional(),
     utm_content: z.string().trim().max(100).optional(),
   }).optional(),
+}).superRefine((value, context) => {
+  if (!value.enabled_activities) return;
+  if (!validateEnabledActivities(value.enabled_activities, value.activity_type)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['enabled_activities'], message: 'Enabled activities must be unique and include the primary activity' });
+  }
 });
 
 /**
@@ -75,6 +82,7 @@ export async function POST(req: Request) {
       clinic_name,
       clinic_slug,
       activity_type,
+      enabled_activities: submittedActivities,
       country,
       city,
       phone,
@@ -83,6 +91,7 @@ export async function POST(req: Request) {
       ga_session_id,
       attribution: rawAttribution,
     } = parsed.data;
+    const enabledActivities: ActivityType[] = submittedActivities ?? [activity_type];
     const gaClientId = analytics_consent === true
       ? normalizeGa4ClientId(ga_client_id)
       : null;
@@ -200,6 +209,7 @@ export async function POST(req: Request) {
           name: clinic_name,
           slug: clinic_slug,
           activity_type,
+          enabled_activities: enabledActivities,
           country,
           city: city || null,
           ...(phone ? { phone } : {}),
@@ -217,6 +227,7 @@ export async function POST(req: Request) {
             name: clinic_name,
             slug: clinic_slug,
             activity_type,
+            enabled_activities: enabledActivities,
             country,
             city: city || null,
             ...(phone ? { phone } : {}),

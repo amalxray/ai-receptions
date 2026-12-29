@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useSupabaseConfig } from '@/lib/useSupabaseConfig';
 import { useTenantContext } from '@/lib/tenantContext';
+import { resolveEnabledActivities, type ActivityType } from '@/lib/services/activityTypes';
 
 export const CLINIC_CTX_NETWORK_ERROR_AR =
   'تعذّر الاتصال بالخادم — تحقّق من الإنترنت ثم أعد المحاولة';
@@ -19,7 +20,7 @@ export function configErrorMessage(checkFailed: boolean): string {
 export type ClinicMembership = {
   clinic_id: string;
   role: string;
-  clinic: { id: string; name: string; slug: string; activity_type: string | null } | null;
+  clinic: { id: string; name: string; slug: string; activity_type: string | null; enabled_activities?: ActivityType[] | null } | null;
 };
 
 export type ClinicContext = {
@@ -29,6 +30,7 @@ export type ClinicContext = {
   clinicSlug: string | null;
   clinicName: string | null;
   activityType: string | null;
+  enabledActivities: ActivityType[];
   role: string | null;
   memberships: ClinicMembership[];
   authHeaders: () => Promise<Record<string, string>>;
@@ -83,7 +85,7 @@ export function ClinicContextProvider({ children }: { children: React.ReactNode 
 
         const { data, error: membershipError } = await supabase
           .from('clinic_users')
-          .select('clinic_id, role, clinic:clinics(id, name, slug, activity_type)')
+          .select('clinic_id, role, clinic:clinics(id, name, slug, activity_type, enabled_activities)')
           .eq('user_id', sessionData.session.user.id)
           .is('deleted_at', null);
 
@@ -94,7 +96,13 @@ export function ClinicContextProvider({ children }: { children: React.ReactNode 
           .map((row) => ({
             clinic_id: row.clinic_id,
             role: row.role,
-            clinic: Array.isArray(row.clinic) ? (row.clinic[0] ?? null) : (row.clinic ?? null),
+            clinic: (() => {
+              const clinic = Array.isArray(row.clinic) ? (row.clinic[0] ?? null) : (row.clinic ?? null);
+              return clinic ? {
+                ...clinic,
+                enabled_activities: resolveEnabledActivities(clinic.enabled_activities, clinic.activity_type),
+              } : null;
+            })(),
           }));
 
         if (!active) return;
@@ -151,6 +159,7 @@ export function ClinicContextProvider({ children }: { children: React.ReactNode 
       clinicSlug: activeMembership?.clinic?.slug ?? null,
       clinicName: activeMembership?.clinic?.name ?? null,
       activityType: activeMembership?.clinic?.activity_type ?? null,
+      enabledActivities: activeMembership?.clinic?.enabled_activities ?? ['clinic'],
       role: activeMembership?.role ?? null,
       memberships,
       authHeaders,
@@ -180,6 +189,7 @@ export function useClinicContext(): ClinicContext {
     clinicSlug: tenant.clinicSlug,
     clinicName: tenant.clinicName,
     activityType: tenant.activityType ?? sharedContext.activityType,
+    enabledActivities: tenant.enabledActivities ?? sharedContext.enabledActivities,
     role: tenant.role,
   };
 }

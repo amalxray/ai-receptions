@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { authorizeClinicRequest, DATA_ROLES } from '@/lib/services/clinicAuthorization';
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 /**
  * PARTNER IMAGING SERVICES (referral dropdown fix).
@@ -32,6 +33,9 @@ export async function GET(req: Request) {
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = await permissionDenied(req, clinicId, 'view_imaging_requests', { allowedRoles: DATA_ROLES });
     if (gate) return gate;
+    if (!(await clinicHasActivity(clinicId, 'clinic')) || !(await clinicHasActivity(centerId, 'imaging_center'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     // Accepted relationship (either direction) — same gate as referrals POST.
     const { data: rel } = await supabaseAdmin

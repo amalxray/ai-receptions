@@ -18,7 +18,7 @@
  * In particular `dental_lab` is deliberately NOT imaging: its dashboard works
  * on `lab_cases`, not on referrals.
  */
-import { ACTIVITY_TYPE_LABELS_AR, normalizeActivityType } from './activityTypes';
+import { ACTIVITY_TYPE_LABELS_AR, normalizeActivityType, resolveEnabledActivities } from './activityTypes';
 import { isReferralTerminal } from './referralWorkflow';
 
 /* -------------------------------------------------------------------------- */
@@ -65,12 +65,27 @@ export const IMAGING_FILE_TABS: readonly PatientFileTab[] = [
 ] as const;
 
 /** True when the activity works on imaging requests/studies instead of sessions. */
+function activitiesFor(value: unknown) {
+  if (Array.isArray(value)) return resolveEnabledActivities(value, value[0]);
+  return [normalizeActivityType(value)];
+}
+
 export function isImagingFile(activityType: unknown): boolean {
-  return normalizeActivityType(activityType) === 'imaging_center';
+  const activities = activitiesFor(activityType);
+  return activities.includes('imaging_center') && !activities.includes('clinic');
 }
 
 export function patientFileTabs(activityType: unknown): PatientFileTab[] {
-  return [...(isImagingFile(activityType) ? IMAGING_FILE_TABS : DENTAL_FILE_TABS)];
+  const activities = activitiesFor(activityType);
+  if (activities.includes('clinic') && activities.includes('imaging_center')) {
+    const combined = [...DENTAL_FILE_TABS];
+    combined.splice(2, 0, { key: 'requests', label: '🩻 طلبات التصوير' });
+    combined.splice(combined.findIndex((tab) => tab.key === 'files'), 0, {
+      key: 'studies', label: '☢️ الدراسات الشعاعية',
+    });
+    return combined;
+  }
+  return [...(activities.includes('imaging_center') ? IMAGING_FILE_TABS : DENTAL_FILE_TABS)];
 }
 
 export function patientFileTabKeys(activityType: unknown): PatientFileTabKey[] {
@@ -79,12 +94,13 @@ export function patientFileTabKeys(activityType: unknown): PatientFileTabKey[] {
 
 /** The file/studies tab key of this activity (never hard-code 'files' again). */
 export function filesTabKey(activityType: unknown): 'files' | 'studies' {
-  return isImagingFile(activityType) ? 'studies' : 'files';
+  const activities = activitiesFor(activityType);
+  return activities.includes('imaging_center') && !activities.includes('clinic') ? 'studies' : 'files';
 }
 
 /** Where the profile's referral counter should lead this activity. */
 export function referralsTabKey(activityType: unknown): 'requests' | null {
-  return isImagingFile(activityType) ? 'requests' : null;
+  return activitiesFor(activityType).includes('imaging_center') ? 'requests' : null;
 }
 
 /**

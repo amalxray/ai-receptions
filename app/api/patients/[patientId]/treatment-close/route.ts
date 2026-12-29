@@ -5,6 +5,8 @@ import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { authorizeTreatmentSessionAction } from '@/lib/services/patientClinicalRecords';
 import { serializePatientMetadata } from '@/components/dashboard/patients/smartProfile';
+import { getClinicEnabledActivities } from '@/lib/services/clinicActivities';
+import { patientFileClosureBlocker } from '@/lib/services/patientLifecyclePolicy';
 
 const uuidSchema = z.string().uuid();
 const exceptionSchema = z.object({
@@ -19,8 +21,8 @@ const bodySchema = z.object({
 function failure(error: unknown) {
   const code = error instanceof Error ? error.message : 'TREATMENT_CLOSE_FAILED';
   const status = code.includes('NOT_FOUND') ? 404
-    : code.includes('PERMISSION') || code.includes('CLINICAL_PROVIDER') ? 403
-      : code.includes('NOT_COMPLETE') || code.includes('OUTSTANDING') || code.includes('ALREADY') ? 409
+      : code.includes('PERMISSION') || code.includes('CLINICAL_PROVIDER') || code.includes('ACTIVITY_NOT_ENABLED') ? 403
+        : code.includes('NOT_COMPLETE') || code.includes('OUTSTANDING') || code.includes('ALREADY') || code.includes('INCOMPLETE') || code.includes('UPCOMING_APPOINTMENTS') ? 409
         : code.includes('LOOKUP') ? 503 : 400;
   return NextResponse.json({ error: code }, { status });
 }
@@ -159,6 +161,45 @@ async function currentBillingState(clinicId: string, patientId: string) {
   };
 }
 
+async function imagingCompletion(clinicId: string, patientId: string) {
+  const { data: requests, error } = await supabaseAdmin
+    .from('imaging_requests')
+    .select('id,status,imaging_status')
+    .eq('clinic_id', clinicId)
+    .or(`patient_id.eq.${patientId},patient_id_center.eq.${patientId}`)
+    .is('deleted_at', null);
+  if (error) throw new Error('IMAGING_REQUEST_LOOKUP_FAILED');
+  const activeRequests = (requests ?? []).filter((request: { status: string; imaging_status: string | null }) =>
+    !['cancelled', 'rejected'].includes(String(request.status))
+    && !['cancelled', 'no_show'].includes(String(request.imaging_status ?? ''))
+  );
+  const requestIds = activeRequests.map((request: { id: string }) => request.id);
+  const results = requestIds.length
+    ? await supabaseAdmin.from('imaging_results').select('imaging_request_id,status')
+        .eq('imaging_center_id', clinicId).in('imaging_request_id', requestIds).is('deleted_at', null)
+    : { data: [], error: null };
+  if (results.error) throw new Error('IMAGING_RESULT_LOOKUP_FAILED');
+  const finalized = new Set((results.data ?? [])
+    .filter((result: { status: string }) => result.status === 'finalized')
+    .map((result: { imaging_request_id: string }) => result.imaging_request_id));
+  const pending = activeRequests.filter((request: { id: string; status: string }) =>
+    !['completed', 'delivered'].includes(String(request.status)) || !finalized.has(request.id)
+  );
+  return pending;
+}
+
+async function upcomingAppointmentCount(clinicId: string, patientId: string) {
+  const now = new Date();
+  const { count, error } = await supabaseAdmin.from('appointments')
+    .select('id', { count: 'exact', head: true })
+    .eq('clinic_id', clinicId)
+    .eq('patient_id', patientId)
+    .or(`scheduled_at.gte.${now.toISOString()},and(scheduled_at.is.null,appointment_date.gte.${now.toISOString().slice(0, 10)})`)
+    .not('status', 'in', '(cancelled,completed,no_show)');
+  if (error) throw new Error('UPCOMING_APPOINTMENT_LOOKUP_FAILED');
+  return count ?? 0;
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ patientId: string }> }) {
   try {
     const { patientId } = await params;
@@ -169,11 +210,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ pati
     const denied = await permissionDenied(request, clinicId, 'view_patients');
     if (denied) return denied;
     const patient = await requirePatient(clinicId, patientId);
+    const enabledActivities = await getClinicEnabledActivities(clinicId);
     const metadata = (patient.metadata && typeof patient.metadata === 'object' ? patient.metadata : {}) as Record<string, unknown>;
-    const completion = await clinicalCompletion(clinicId, patientId).catch((error: Error) => {
+    const requiresTreatment = enabledActivities.includes('clinic');
+    const requiresImaging = enabledActivities.includes('imaging_center');
+    const completion = requiresTreatment ? await clinicalCompletion(clinicId, patientId).catch((error: Error) => {
       if (error.message === 'NO_APPROVED_TREATMENT_PLAN' || error.message === 'NO_APPROVED_TREATMENT_ITEMS') return null;
       throw error;
-    });
+    }) : null;
     const exceptions = Array.isArray((metadata.treatment_closure as Record<string, unknown> | undefined)?.exceptions)
       ? ((metadata.treatment_closure as Record<string, unknown>).exceptions as Array<{ plan_item_id: string; reason: string }>)
       : [];
@@ -184,13 +228,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ pati
     ) ?? [];
     const pendingItems = [...pending, ...exceptionCandidates];
     const billing = await currentBillingState(clinicId, patientId);
+    const pendingImaging = requiresImaging ? await imagingCompletion(clinicId, patientId) : [];
+    const upcomingCount = requiresImaging ? await upcomingAppointmentCount(clinicId, patientId) : 0;
     const balance = billing.outstanding;
     if (billing.balanceMissing) throw new Error('PATIENT_BALANCE_REVIEW_REQUIRED');
     const treatmentClosure = metadata.treatment_closure as Record<string, unknown> | undefined;
     const fileClosure = metadata.file_closure as Record<string, unknown> | undefined;
     return NextResponse.json({
       data: {
-        treatment_status: treatmentClosure?.status === 'completed' ? 'completed' : 'active',
+        treatment_status: !requiresTreatment || treatmentClosure?.status === 'completed' ? 'completed' : 'active',
+        requires_treatment_completion: requiresTreatment,
+        imaging_workflow_active: requiresImaging,
         treatment_completed_at: treatmentClosure?.completed_at ?? null,
         treatment_completed_by: treatmentClosure?.completed_by ?? null,
         file_status: fileClosure?.status === 'closed' ? 'closed' : 'open',
@@ -201,6 +249,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ pati
         balance_missing: billing.balanceMissing,
         pending_item_count: pending.length,
         pending_items: pendingItems,
+        pending_imaging_count: pendingImaging.length,
+        upcoming_appointment_count: upcomingCount,
         exceptions,
       },
     });
@@ -222,11 +272,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     const authorization = await authorizeClinicRequest(request, clinicId);
     if (!authorization.authorized) return NextResponse.json({ error: 'Forbidden' }, { status: authorization.status });
     const patient = await requirePatient(clinicId, patientId);
+    const enabledActivities = await getClinicEnabledActivities(clinicId);
+    const requiresTreatment = enabledActivities.includes('clinic');
+    const requiresImaging = enabledActivities.includes('imaging_center');
     const metadata = (patient.metadata && typeof patient.metadata === 'object' ? patient.metadata : {}) as Record<string, unknown>;
     const now = new Date().toISOString();
     const actorUserId = authorization.user?.id ?? null;
 
     if (parsed.data.action === 'complete_treatment') {
+      if (!requiresTreatment) throw new Error('CLINICAL_ACTIVITY_NOT_ENABLED');
       const access = await authorizeTreatmentSessionAction(request, clinicId, 'approve_clinical_sessions');
       if (access.response) return access.response;
       const completion = await clinicalCompletion(clinicId, patientId);
@@ -265,19 +319,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
       return NextResponse.json({ data: { treatment_status: 'completed', completed_at: now } });
     }
 
-    const treatmentClosure = metadata.treatment_closure as Record<string, unknown> | undefined;
-    if (treatmentClosure?.status !== 'completed') throw new Error('TREATMENT_NOT_COMPLETE');
-
     if (parsed.data.action === 'close_file') {
       const invoiceDenied = await permissionDenied(request, clinicId, 'manage_invoices');
       if (invoiceDenied) return invoiceDenied;
       const paymentDenied = await permissionDenied(request, clinicId, 'manage_payments');
       if (paymentDenied) return paymentDenied;
       const billing = await currentBillingState(clinicId, patientId);
-      const balance = billing.outstanding;
-      if (billing.balanceMissing) throw new Error('PATIENT_BALANCE_REVIEW_REQUIRED');
-      if (billing.invoiceCount === 0) throw new Error('NO_INVOICE_REVIEW_REQUIRED');
-      if (balance > 0) throw new Error(`OUTSTANDING_BALANCE:${balance.toFixed(2)}`);
+      const treatmentClosure = metadata.treatment_closure as Record<string, unknown> | undefined;
+      const pendingImaging = requiresImaging ? await imagingCompletion(clinicId, patientId) : [];
+      const upcomingCount = requiresImaging ? await upcomingAppointmentCount(clinicId, patientId) : 0;
+      const blocker = patientFileClosureBlocker({
+        enabledActivities,
+        treatmentCompleted: treatmentClosure?.status === 'completed',
+        balanceMissing: billing.balanceMissing,
+        outstandingBalance: billing.outstanding,
+        invoiceCount: billing.invoiceCount,
+        pendingImagingCount: pendingImaging.length,
+        upcomingAppointmentCount: upcomingCount,
+      });
+      if (blocker) throw new Error(blocker);
       const latestMetadata = await requireOpenFileForWrite(clinicId, patientId);
       const nextMetadata = {
         ...latestMetadata,
@@ -293,6 +353,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
         });
       return NextResponse.json({ data: { file_status: 'closed', closed_at: now, closed_by: actorUserId } });
     }
+
+    const treatmentClosure = metadata.treatment_closure as Record<string, unknown> | undefined;
+    if (requiresTreatment && treatmentClosure?.status !== 'completed') throw new Error('TREATMENT_NOT_COMPLETE');
 
     const invoiceDenied = await permissionDenied(request, clinicId, 'manage_invoices');
     if (invoiceDenied) return invoiceDenied;

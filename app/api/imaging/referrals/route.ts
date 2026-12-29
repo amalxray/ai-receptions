@@ -5,6 +5,7 @@ import { authorizeClinicRequest, DATA_ROLES, ADMIN_ROLES } from '@/lib/services/
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { notifyReferral } from '@/lib/notifications/referralNotifier';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity, getClinicEnabledActivities } from '@/lib/services/clinicActivities';
 
 /**
  * CROSS-TENANT IMAGING REFERRALS.
@@ -47,6 +48,9 @@ export async function POST(req: Request) {
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = await permissionDenied(req, referringClinicId, 'manage_imaging_requests', { allowedRoles: DATA_ROLES });
     if (gate) return gate;
+    if (!(await clinicHasActivity(referringClinicId, 'clinic'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     // 2) patient belongs to the referring clinic.
     const { data: patient } = await supabaseAdmin
@@ -93,11 +97,11 @@ export async function POST(req: Request) {
     // 4) target is an imaging center.
     const { data: target } = await supabaseAdmin
       .from('clinics')
-      .select('id, activity_type')
+      .select('id, activity_type, enabled_activities')
       .eq('id', targetId)
       .is('deleted_at', null)
       .maybeSingle();
-    if (!target || target.activity_type !== 'imaging_center') {
+    if (!target || !(await clinicHasActivity(targetId, 'imaging_center'))) {
       return NextResponse.json({ error: 'الجهة المستهدفة ليست مركز تصوير' }, { status: 400 });
     }
 
@@ -190,7 +194,7 @@ export async function GET(req: Request) {
     if (directionParam && !REFERRAL_DIRECTIONS.includes(directionParam as ReferralDirectionFilter)) {
       return NextResponse.json({ error: 'direction غير صحيح' }, { status: 400 });
     }
-    const direction = (directionParam ?? 'outgoing') as ReferralDirectionFilter;
+    const requestedDirection = (directionParam ?? 'outgoing') as ReferralDirectionFilter;
 
     // N30 — optional patient scope for the patient-file tab. Validated (never
     // interpolated raw) and fail-closed like `direction`.
@@ -204,6 +208,17 @@ export async function GET(req: Request) {
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = await permissionDenied(req, clinicId, 'view_imaging_requests', { allowedRoles: DATA_ROLES });
     if (gate) return gate;
+    const enabledActivities = await getClinicEnabledActivities(clinicId);
+    const canViewOutgoing = enabledActivities.includes('clinic');
+    const canViewIncoming = enabledActivities.includes('imaging_center');
+    if ((requestedDirection === 'outgoing' && !canViewOutgoing)
+      || (requestedDirection === 'incoming' && !canViewIncoming)
+      || (requestedDirection === 'all' && !canViewOutgoing && !canViewIncoming)) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
+    const direction = requestedDirection === 'all' && canViewOutgoing !== canViewIncoming
+      ? canViewOutgoing ? 'outgoing' : 'incoming'
+      : requestedDirection;
 
     let query = supabaseAdmin
       .from('imaging_requests')

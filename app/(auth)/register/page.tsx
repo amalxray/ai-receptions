@@ -14,6 +14,7 @@ import type { PublicPlanId } from '@/lib/analytics/marketingAttribution';
 import { trackMarketingEvent } from '@/lib/analytics/marketingEvents';
 import { getGa4ClientId, getGa4SessionId, hasAnalyticsConsent } from '@/lib/analytics/ga4SessionId';
 import { registrationLoginHref } from '@/lib/analytics/registrationFlow';
+import { ACTIVITY_TYPES, type ActivityType } from '@/lib/services/activityTypes';
 
 function normalizeSlug(value: string) {
   return value
@@ -101,7 +102,8 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState('');
-  const [activityType, setActivityType] = useState('clinic');
+  const [enabledActivities, setEnabledActivities] = useState<ActivityType[]>(['clinic']);
+  const [activityType, setActivityType] = useState<ActivityType>('clinic');
   const [country, setCountry] = useState('PS');
   const [city, setCity] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<PublicPlanId | null>(null);
@@ -126,6 +128,17 @@ export default function RegisterPage() {
     { id: 'imaging_center', icon: '🩻', label: t('imagingCenter') },
     { id: 'dental_lab', icon: '🦿', label: t('dentalLab') },
   ];
+
+  function toggleActivity(activity: ActivityType) {
+    if (enabledActivities.includes(activity)) {
+      if (enabledActivities.length === 1) return;
+      const next = enabledActivities.filter((item) => item !== activity);
+      if (activityType === activity) setActivityType(next[0]);
+      setEnabledActivities(next);
+      return;
+    }
+    setEnabledActivities([...ACTIVITY_TYPES.filter((item) => enabledActivities.includes(item) || item === activity)]);
+  }
 
   const entityLabel =
     activityType === 'imaging_center' ? t('imagingCenter') : activityType === 'dental_lab' ? t('lab') : t('clinic');
@@ -184,6 +197,7 @@ export default function RegisterPage() {
           clinic_name: clinicName,
           clinic_slug: slug,
           activity_type: activityType,
+          enabled_activities: enabledActivities,
           ...(phone.trim() ? { phone: phone.trim() } : {}),
           country,
           city: city || null,
@@ -242,16 +256,16 @@ export default function RegisterPage() {
         ) : null}
 
         <fieldset className="mt-6 space-y-2">
-          <legend className="text-sm font-medium text-slate-300">{t('activityType')}</legend>
+          <legend className="text-sm font-medium text-slate-300">{locale === 'en' ? 'Enabled activities' : 'الأنشطة المفعّلة'}</legend>
           <div className="grid grid-cols-3 gap-2">
             {ACTIVITY_OPTIONS.map((option) => (
               <button
                 key={option.id}
                 type="button"
-                onClick={() => setActivityType(option.id)}
-                aria-pressed={activityType === option.id}
+                onClick={() => toggleActivity(option.id as ActivityType)}
+                aria-pressed={enabledActivities.includes(option.id as ActivityType)}
                 className={`rounded-2xl border px-2 py-3 text-xs font-semibold transition ${
-                  activityType === option.id
+                  enabledActivities.includes(option.id as ActivityType)
                     ? 'border-cyan-500 bg-cyan-500/15 text-cyan-100'
                     : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-600'
                 }`}
@@ -260,6 +274,26 @@ export default function RegisterPage() {
                 <span className="mt-1 block">{option.label}</span>
               </button>
             ))}
+          </div>
+          <p className="pt-2 text-xs font-medium text-slate-300">
+            {locale === 'en' ? 'Choose the primary activity:' : 'اختر النشاط الأساسي:'}
+          </p>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {enabledActivities.map((activity) => {
+              const option = ACTIVITY_OPTIONS.find((item) => item.id === activity);
+              return (
+                <label key={activity} className="flex items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="radio"
+                    name="primary_activity"
+                    value={activity}
+                    checked={activityType === activity}
+                    onChange={() => setActivityType(activity)}
+                  />
+                  {option?.label}
+                </label>
+              );
+            })}
           </div>
         </fieldset>
 

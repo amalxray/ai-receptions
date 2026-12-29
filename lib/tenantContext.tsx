@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
+import type { ActivityType } from '@/lib/services/activityTypes';
 
 /**
  * TENTEN-ISOLATED DASHBOARD — tenant context.
@@ -17,6 +18,7 @@ export type TenantContextValue = {
   clinicName: string;
   role: string;
   activityType?: string;
+  enabledActivities?: ActivityType[];
 };
 
 const TenantContext = createContext<TenantContextValue | null>(null);

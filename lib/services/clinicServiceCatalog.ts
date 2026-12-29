@@ -128,7 +128,11 @@ function toIntOrNull(value: unknown): number | null {
  * be read for any reason, the canonical table is used (the historical behaviour)
  * and the failure is logged — a lookup problem must never block the owner's save.
  */
-export async function resolveServiceCatalogTarget(clinicId: string): Promise<ServiceCatalogTarget> {
+export async function resolveServiceCatalogTarget(
+  clinicId: string,
+  selectedActivity?: ActivityType,
+): Promise<ServiceCatalogTarget> {
+  if (selectedActivity) return targetForActivity(selectedActivity);
   try {
     const { data, error } = await supabaseAdmin
       .from('clinics')
@@ -192,8 +196,8 @@ function normalizeRow(table: ServiceCatalogTable, row: Record<string, unknown>):
 }
 
 /** All catalog rows for a tenant — INCLUDING inactive ones (the UI shows them as Inactive). */
-export async function listCatalogServices(clinicId: string): Promise<ServiceCatalogRow[]> {
-  const { table } = await resolveServiceCatalogTarget(clinicId);
+export async function listCatalogServices(clinicId: string, selectedActivity?: ActivityType): Promise<ServiceCatalogRow[]> {
+  const { table } = await resolveServiceCatalogTarget(clinicId, selectedActivity);
   const query = supabaseAdmin
     .from(table)
     .select(table === 'clinic_services' ? CANONICAL_COLUMNS : domainColumnsFor(table))
@@ -290,9 +294,10 @@ async function findDomainRowByName(
 
 export async function createCatalogService(
   clinicId: string,
-  input: ServiceCatalogInput
+  input: ServiceCatalogInput,
+  selectedActivity?: ActivityType,
 ): Promise<ServiceCatalogRow> {
-  const target = await resolveServiceCatalogTarget(clinicId);
+  const target = await resolveServiceCatalogTarget(clinicId, selectedActivity);
   const name = (input.name ?? '').trim();
   const pricingType = input.pricing_type ?? 'unspecified';
   const price = toNumberOrNull(input.price);
@@ -357,9 +362,10 @@ export async function createCatalogService(
 export async function updateCatalogService(
   clinicId: string,
   serviceId: string,
-  input: ServiceCatalogInput
+  input: ServiceCatalogInput,
+  selectedActivity?: ActivityType,
 ): Promise<ServiceCatalogRow | null> {
-  const target = await resolveServiceCatalogTarget(clinicId);
+  const target = await resolveServiceCatalogTarget(clinicId, selectedActivity);
 
   if (target.table === 'clinic_services') {
     const update: Record<string, unknown> = {};
@@ -429,8 +435,12 @@ export async function updateCatalogService(
   return row;
 }
 
-export async function deleteCatalogService(clinicId: string, serviceId: string): Promise<boolean> {
-  const target = await resolveServiceCatalogTarget(clinicId);
+export async function deleteCatalogService(
+  clinicId: string,
+  serviceId: string,
+  selectedActivity?: ActivityType,
+): Promise<boolean> {
+  const target = await resolveServiceCatalogTarget(clinicId, selectedActivity);
   const now = new Date().toISOString();
 
   if (target.table === 'clinic_services') {
