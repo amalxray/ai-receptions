@@ -27,6 +27,8 @@ type PatientSearchResultProps = {
   clinicSlug?: string | null;
   /** True for the row currently open in the panel underneath. */
   active?: boolean;
+  /** Authoritative file open/closed status (separate from patient record status). */
+  fileStatus?: 'open' | 'closed' | null;
   onSelect: (patient: PatientSearchRecord) => void;
 };
 
@@ -36,11 +38,12 @@ export default function PatientSearchResult({
   query,
   clinicSlug,
   active = false,
+  fileStatus = null,
   onSelect,
 }: PatientSearchResultProps) {
   const locale = useLocale();
   const t = useTranslations('dashboard');
-  const tone = patientStatusTone(patient.status);
+  const tone = patientStatusTone(fileStatus ?? patient.status);
   const { spawn, layer } = usePressRipple();
   const segments = highlightSegments(patient.name, query);
   const ageYears = parseManualAge(readManualAge(patient.metadata));

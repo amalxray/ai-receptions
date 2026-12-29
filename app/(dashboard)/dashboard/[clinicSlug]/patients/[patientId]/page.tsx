@@ -192,6 +192,8 @@ export default function PatientDetailPage() {
   const [error, setError] = useState<string | null>(null);
   /** B37 — bump to re-run the patient load from the error state. */
   const [reloadKey, setReloadKey] = useState(0);
+  /** Authoritative file open/closed status fetched from the treatment-close API. */
+  const [fileStatus, setFileStatus] = useState<'open' | 'closed' | null>(null);
 
   const [appointments, setAppointments] = useState<PatientAppointment[]>([]);
   const [apptsLoading, setApptsLoading] = useState(false);
@@ -313,6 +315,23 @@ export default function PatientDetailPage() {
       active = false;
     };
   }, [authHeaders, clinicId, patient, patientId, reloadKey]);
+
+  /** Re-fetch the authoritative file status from the server before mutating it. */
+  const reverifyFileStatus = useCallback(async (): Promise<'open' | 'closed' | null> => {
+    if (!clinicId || !patientId) return null;
+    try {
+      const headers = await authHeaders();
+      const response = await fetch(
+        `/api/patients/${encodeURIComponent(patientId)}/treatment-close?clinic_id=${encodeURIComponent(clinicId)}`,
+        { headers, cache: 'no-store' },
+      );
+      if (!response.ok) return null;
+      const body = await response.json().catch(() => null);
+      return body?.data?.file_status ?? null;
+    } catch {
+      return null;
+    }
+  }, [authHeaders, clinicId, patientId]);
 
   useEffect(() => {
     // The smart profile (overview) renders the appointment timeline, so the
@@ -755,6 +774,20 @@ export default function PatientDetailPage() {
     }
 
     setTreatmentError(null);
+
+    // Re-verify the authoritative file status from the server before POSTing (race guard).
+    const serverFileStatus = await reverifyFileStatus();
+    const expectedStatus = treatmentModal?.mode === 'close' ? 'open' : 'closed';
+    if (serverFileStatus !== null && serverFileStatus !== expectedStatus) {
+      setTreatmentError(
+        treatmentModal?.mode === 'close'
+          ? 'الملف مغلق بالفعل على الخادم — لا يمكن إغلاقه مرة أخرى'
+          : 'الملف مفتوح بالفعل على الخادم — لا يمكن إعادة فتحه'
+      );
+      setTreatmentModal(null);
+      return;
+    }
+
     try {
       const action =
         treatmentModal?.mode === 'complete' ? 'complete_treatment'
@@ -785,7 +818,7 @@ export default function PatientDetailPage() {
     } catch (error) {
       setTreatmentError(error instanceof Error ? error.message : t('patientRecord.treatmentUpdateError'));
     }
-  }, [authHeaders, clinicId, enabledActivities, outstandingDebt, patient, t, treatmentClosureSummary.balance_missing, treatmentClosureSummary.invoice_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.pending_items, treatmentClosureSummary.pending_imaging_count, treatmentClosureSummary.treatment_status, treatmentClosureSummary.upcoming_appointment_count, treatmentExceptions, treatmentModal]);
+  }, [authHeaders, clinicId, enabledActivities, outstandingDebt, patient, t, treatmentClosureSummary.balance_missing, treatmentClosureSummary.invoice_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.pending_items, treatmentClosureSummary.pending_imaging_count, treatmentClosureSummary.treatment_status, treatmentClosureSummary.upcoming_appointment_count, treatmentExceptions, treatmentModal, reverifyFileStatus]);
 
   const past = useMemo(
     () => appointments.filter((a) => a.status === 'completed' || a.status === 'cancelled' || a.status === 'no_show'),
