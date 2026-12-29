@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FilePlus2, Printer, Plus, Save, Send, X } from 'lucide-react';
+import { FilePlus2, FileText, Image as ImageIcon, Printer, Plus, Save, Send, X } from 'lucide-react';
 import {
   FdiToothPlanChart,
   inferDentitionFromFdiAssignment,
@@ -9,6 +9,8 @@ import {
 } from '@/components/dashboard/patients/FdiToothPlanChart';
 import type { FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
+import SignedImagePreviewButton from '@/components/dashboard/clinic/SignedImagePreviewButton';
+import PatientPdfPreviewButton from '@/components/dashboard/patients/PatientPdfPreviewButton';
 
 type PlanItem = {
   id: string;
@@ -21,6 +23,7 @@ type PlanItem = {
 type PlanVersion = { id: string; version_number: number; status: string; items: PlanItem[] };
 type Plan = { id: string; title: string; versions: PlanVersion[] };
 type Provider = { id: string; name: string; title?: string | null; provider_type?: string; active?: boolean };
+type ExistingPatientFile = { id: string; file_type: string; mime_type: string; original_filename: string | null; created_at: string | null };
 type ToothExecution = { tooth_number: number; execution_status: 'partial' | 'completed'; note: string };
 type ProcedureDraft = {
   key: string;
@@ -51,6 +54,14 @@ type Session = Record<string, any> & {
 const blankAssignment: FdiToothAssignment = { system: 'FDI', scope: 'teeth', tooth_numbers: [] };
 
 const sessionErrorAr: Record<string, string> = {
+  PROVIDER_LINK_AMBIGUOUS: 'يوجد أكثر من ربط للطبيب المسؤول. اختر الطبيب المسؤول صراحةً ثم أعد الحفظ.',
+  CLINICAL_PROVIDER_REQUIRED: 'الحساب الحالي غير مرتبط بالطبيب المسؤول المختار في هذه العيادة أو ليس مخولاً.',
+  CLINICAL_PROVIDER_LOOKUP_FAILED: 'تعذر التحقق من ربط الطبيب. بقيت المدخلات محفوظة في الشاشة؛ حاول مجدداً.',
+  TREATMENT_SESSION_SAVE_FAILED: 'تعذر حفظ المسودة في قاعدة البيانات. بقيت المدخلات في الشاشة؛ راجع الإجراء والأسنان المرتبطة.',
+  PLAN_ITEM_LOOKUP_FAILED: 'تعذر التحقق من عنصر الخطة. بقيت المدخلات في الشاشة؛ حاول مجدداً.',
+  PLAN_ITEM_NOT_FOUND: 'عنصر الخطة غير موجود أو لا يطابق الإصدار المحدد.',
+  TREATMENT_PLAN_VERSION_NOT_APPROVED: 'إصدار الخطة المحدد غير معتمد.',
+  EXECUTED_TEETH_OUTSIDE_APPROVED_PLAN_ITEM: 'الأسنان المحددة تتجاوز نطاق الإجراء المعتمد.',
   TREATMENT_SESSION_NOT_FOUND: 'لم يُعثر على الجلسة المطلوبة.',
   TREATMENT_SESSION_PROVIDER_AND_TIME_REQUIRED: 'يلزم تحديد الطبيب وتاريخ الجلسة قبل الاعتماد.',
   TREATMENT_SESSION_PROCEDURE_REQUIRED: 'أضف إجراءً واحداً على الأقل قبل الاعتماد.',
@@ -61,7 +72,6 @@ const sessionErrorAr: Record<string, string> = {
   TREATMENT_SESSION_IMMUTABLE: 'الجلسة المعتمدة غير قابلة للتعديل؛ أنشئ تصحيحاً موثقاً.',
   FINALIZED_SESSION_IMMUTABLE: 'لا يمكن تعديل سجل الجلسة بهذه الحالة.',
   SESSION_FILE_NOT_FOUND: 'لم يُعثر على الملف الطبي ضمن ملف هذا المريض.',
-  EXECUTED_TEETH_OUTSIDE_APPROVED_PLAN_ITEM: 'السن المحدد خارج نطاق الأسنان المعتمد لهذا الإجراء.',
   FULL_MOUTH_PLAN_ITEM_REQUIRES_FULL_MOUTH_EXECUTION: 'هذا الإجراء المعتمد يشمل كامل الفم.',
 };
 
@@ -129,6 +139,9 @@ export default function PatientClinicalSessionsPanel({
   const [progress, setProgress] = useState<Array<Record<string, any>>>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [existingFiles, setExistingFiles] = useState<ExistingPatientFile[]>([]);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [filesError, setFilesError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -149,6 +162,14 @@ export default function PatientClinicalSessionsPanel({
   const [procedure, setProcedure] = useState<ProcedureDraft>(emptyProcedure);
   const [procedures, setProcedures] = useState<ProcedureDraft[]>([]);
   const [printSession, setPrintSession] = useState<Session | null>(null);
+  const sessionAttachedFileIds = useMemo(
+    () => new Set(sessions.flatMap((session) => session.files ?? []).map((file) => String(file.medical_file_id ?? file.id ?? ''))),
+    [sessions],
+  );
+  const previewableFiles = useMemo(
+    () => existingFiles.filter((file) => !sessionAttachedFileIds.has(file.id)),
+    [existingFiles, sessionAttachedFileIds],
+  );
 
   const load = useCallback(async () => {
     if (!clinicId) return;
@@ -177,7 +198,29 @@ export default function PatientClinicalSessionsPanel({
       ? providerBody.data.filter((provider: Provider) => provider.active !== false)
       : [];
     setProviders(activeProviders);
-    setProviderId((current) => current || activeProviders.find((provider: Provider) => ['dentist', 'hygienist'].includes(provider.provider_type ?? ''))?.id || '');
+    const responsibleProviders = activeProviders.filter((provider: Provider) => ['dentist', 'hygienist'].includes(provider.provider_type ?? ''));
+    setProviderId((current) => current && responsibleProviders.some((provider: Provider) => provider.id === current)
+      ? current
+      : responsibleProviders.length === 1 ? responsibleProviders[0].id : '');
+  }, [authHeaders, clinicId, patientId]);
+
+  useEffect(() => {
+    if (!clinicId) return;
+    let active = true;
+    setFilesLoading(true);
+    setFilesError('');
+    void authHeaders().then(async (headers) => {
+      const params = new URLSearchParams({ clinic_id: clinicId, patient_id: patientId, limit: '8' });
+      const response = await fetch(`/api/clinic/medical-files/list?${params.toString()}`, { headers, cache: 'no-store' });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error('PATIENT_FILES_PREVIEW_FAILED');
+      if (active) setExistingFiles(Array.isArray(body?.data) ? body.data : []);
+    }).catch(() => {
+      if (active) setFilesError('ØªØ¹Ø°Ø± ØªØ­Ù…ÙŠÙ„ Ù…Ø¹Ø§ÙŠÙ†Ø© Ø§Ù„Ù…Ù„ÙØ§Øª. ÙŠÙ…ÙƒÙ†Ùƒ Ù…ØªØ§Ø¨Ø¹Ø© Ø­ÙØ¸ Ø§Ù„Ø¬Ù„Ø³Ø©.');
+    }).finally(() => {
+      if (active) setFilesLoading(false);
+    });
+    return () => { active = false; };
   }, [authHeaders, clinicId, patientId]);
 
   useEffect(() => {
@@ -384,7 +427,8 @@ export default function PatientClinicalSessionsPanel({
         : editingId
           ? `/api/patients/${patientId}/clinical-sessions/${editingId}?clinic_id=${clinicId}`
           : `/api/patients/${patientId}/clinical-sessions?clinic_id=${clinicId}`;
-      const response = await fetch(url, {
+      const requestUrl = `${url}&provider_id=${encodeURIComponent(providerId)}`;
+      const response = await fetch(requestUrl, {
         method: correctionTarget ? 'POST' : editingId ? 'PATCH' : 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload()),
@@ -692,22 +736,18 @@ export default function PatientClinicalSessionsPanel({
       )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <p className="mb-3 rounded-lg bg-indigo-50 p-2 text-xs leading-5 text-indigo-950">
+          الحقول الإلزامية: الطبيب المسؤول، تاريخ ووقت الجلسة، وإجراء واحد مضاف على الأقل. بيانات الشكوى والفحص والتشخيص والمتابعة اختيارية؛ اختيار إجراء من الخطة لا يضيفه قبل الضغط على زر الإضافة.
+        </p>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="font-bold">{correctionTarget ? 'تصحيح جلسة معتمدة' : 'مسودة جلسة جديدة'}</h3>
           {(editingId || correctionTarget) && <button onClick={resetDraft} className="text-xs text-rose-700">إلغاء التحرير</button>}
         </div>
 
-        {correctionTarget && (
-          <label className="mb-3 block text-xs font-semibold">
-            سبب التصحيح
-            <input value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
-          </label>
-        )}
-
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs font-semibold">
             الطبيب المسؤول
-            <select value={providerId} onChange={(event) => setProviderId(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-2">
+            <select required aria-required="true" value={providerId} onChange={(event) => setProviderId(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-2">
               <option value="">اختر الطبيب المسؤول</option>
               {providers.filter((provider) => ['dentist', 'hygienist'].includes(provider.provider_type ?? '')).map((provider) => (
                 <option key={provider.id} value={provider.id}>{provider.name}{provider.title ? ` · ${provider.title}` : ''}</option>
@@ -716,7 +756,7 @@ export default function PatientClinicalSessionsPanel({
           </label>
           <label className="text-xs font-semibold">
             تاريخ ووقت الجلسة
-            <input type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-2" />
+            <input required aria-required="true" type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-2" />
           </label>
           <label className="text-xs font-semibold">
             شكوى المريض
@@ -728,7 +768,14 @@ export default function PatientClinicalSessionsPanel({
           </label>
         </div>
 
-        <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        {correctionTarget && (
+          <label className="mt-3 block text-xs font-semibold">
+            سبب التصحيح <span className="text-rose-700">(مطلوب للتصحيح فقط)</span>
+            <input required aria-required="true" value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
+          </label>
+        )}
+
+        <details open className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <summary className="cursor-pointer text-xs font-bold text-slate-700">تفاصيل سريرية إضافية</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold">
@@ -751,6 +798,38 @@ export default function PatientClinicalSessionsPanel({
               ملاحظة المتابعة
               <input value={followUpNote} onChange={(event) => setFollowUpNote(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
             </label>
+          </div>
+        </details>
+
+        <details className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3">
+          <summary className="cursor-pointer text-xs font-bold text-sky-950">معاينة ملفات المريض غير المرفقة بجلسة ({previewableFiles.length})</summary>
+          <p className="mt-1 text-xs text-sky-900">تُفتح معاينة الملف الأصلي عند الطلب؛ لا تُنسخ الصور إلى الجلسة ولا تُرفع مرة أخرى.</p>
+          {filesLoading ? <p className="mt-3 text-xs text-slate-600">جارٍ تحميل الملفات…</p> : null}
+          {filesError ? <p className="mt-3 text-xs text-amber-800" role="status">{filesError}</p> : null}
+          {!filesLoading && !filesError && previewableFiles.length === 0 ? (
+            <p className="mt-3 text-xs text-slate-600">لا توجد ملفات محفوظة للمريض.</p>
+          ) : null}
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {previewableFiles.map((file) => {
+              const filename = file.original_filename || 'ملف طبي';
+              const isImage = file.file_type === 'image' || file.file_type === 'medical_image' || file.mime_type.startsWith('image/');
+              const isPdf = file.file_type === 'pdf' || file.mime_type === 'application/pdf';
+              return (
+                <div key={file.id} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border bg-white p-2 text-xs">
+                  <span className="flex min-w-0 items-center gap-2">
+                    {isImage ? <ImageIcon size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
+                    <span className="truncate" title={filename}>{filename}</span>
+                  </span>
+                  {isImage ? (
+                    <SignedImagePreviewButton fileId={file.id} clinicId={clinicId ?? ''} filename={filename} authHeaders={authHeaders} />
+                  ) : isPdf ? (
+                    <PatientPdfPreviewButton fileId={file.id} clinicId={clinicId ?? ''} filename={filename} authHeaders={authHeaders} />
+                  ) : (
+                    <button type="button" onClick={() => void openMedicalFile(file.id)} className="shrink-0 rounded border px-2 py-1 font-semibold">فتح</button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </details>
 
@@ -777,6 +856,7 @@ export default function PatientClinicalSessionsPanel({
                     ),
                 )}
               </select>
+              <span className="mt-1 block text-[11px] font-normal text-slate-600">ربط الخطة اختياري للمسودة؛ اختر «إجراء مخصص» إذا لم يكن الإجراء من عنصر معتمد.</span>
             </label>
             {procedure.itemId ? (
               <div className="sm:col-span-2 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-950">
@@ -784,12 +864,13 @@ export default function PatientClinicalSessionsPanel({
                 <p className="mt-1">{arabicPatientDisplay(procedure.description)}</p>
                 {procedure.diagnosis && <p className="mt-1">التشخيص: {arabicPatientDisplay(procedure.diagnosis)}</p>}
                 <p className="mt-1">المرحلة {procedure.stageNumber} · {assignmentLabel(procedure.assignment)}</p>
+                <p className="mt-2 rounded bg-white/70 p-2 font-semibold text-indigo-900" role="status">الإجراء محدد من الخطة داخل المحرر فقط؛ لا يُحفظ ضمن الجلسة حتى تضغط «إضافة الإجراء إلى الجلسة».</p>
               </div>
             ) : (
               <>
                 <label className="text-xs font-semibold">
                   اسم الإجراء
-                  <input value={procedure.name} onChange={(event) => setProcedure((current) => ({ ...current, name: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
+                  <input required aria-required="true" value={procedure.name} onChange={(event) => setProcedure((current) => ({ ...current, name: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
                 </label>
                 <label className="text-xs font-semibold">
                   التشخيص المرتبط
@@ -797,7 +878,7 @@ export default function PatientClinicalSessionsPanel({
                 </label>
                 <label className="text-xs font-semibold sm:col-span-2">
                   وصف التنفيذ الفعلي
-                  <input value={procedure.description} onChange={(event) => setProcedure((current) => ({ ...current, description: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
+                  <input required aria-required="true" value={procedure.description} onChange={(event) => setProcedure((current) => ({ ...current, description: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
                 </label>
               </>
             )}
@@ -827,6 +908,8 @@ export default function PatientClinicalSessionsPanel({
             <label className="text-xs font-semibold">
               حالة تنفيذ الإجراء
               <select
+                required
+                aria-required="true"
                 value={procedure.status}
                 onChange={(event) => setProcedureExecutionStatus(event.target.value as ProcedureDraft['status'])}
                 className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"
@@ -897,8 +980,8 @@ export default function PatientClinicalSessionsPanel({
             </div>
           </details>
 
-          <button type="button" onClick={addProcedure} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-bold text-white">
-            <Plus size={14} /> إضافة الإجراء
+            <button type="button" onClick={addProcedure} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-xs font-bold text-white">
+            <Plus size={14} /> إضافة الإجراء إلى الجلسة
           </button>
 
           {procedures.length > 0 && (

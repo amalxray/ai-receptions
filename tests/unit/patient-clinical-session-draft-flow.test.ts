@@ -1,0 +1,71 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { treatmentSessionDraftSchema } from '@/lib/patients/clinicalSessions';
+
+const baseProcedure = {
+  service_name_snapshot: 'Clinical exam',
+  description: 'Documented procedure',
+  tooth_assignment: { system: 'FDI', scope: 'teeth', tooth_numbers: [11] },
+  execution_status: 'not_performed',
+};
+const baseSession = {
+  provider_id: '11111111-1111-4111-8111-111111111111',
+  occurred_at: '2026-12-29T10:00:00.000Z',
+  procedures: [baseProcedure],
+};
+
+describe('clinical session draft flow', () => {
+  it('requires provider, visit time and one described procedure; clinical narrative stays optional', () => {
+    const parsed = treatmentSessionDraftSchema.safeParse(baseSession);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.complaint).toBe('');
+      expect(parsed.data.examination).toBe('');
+      expect(parsed.data.diagnosis).toBe('');
+      expect(parsed.data.procedures).toHaveLength(1);
+    }
+    expect(treatmentSessionDraftSchema.safeParse({ ...baseSession, provider_id: undefined }).success).toBe(false);
+    expect(treatmentSessionDraftSchema.safeParse({ ...baseSession, occurred_at: undefined }).success).toBe(false);
+    expect(treatmentSessionDraftSchema.safeParse({ ...baseSession, procedures: [] }).success).toBe(false);
+    expect(treatmentSessionDraftSchema.safeParse({ ...baseSession, procedures: [{ ...baseProcedure, description: '' }] }).success).toBe(false);
+  });
+
+  it('accepts a linked approved plan item only with the full link triple and matching FDI results', () => {
+    const link = {
+      plan_id: '22222222-2222-4222-8222-222222222222',
+      plan_version_id: '33333333-3333-4333-8333-333333333333',
+      plan_item_id: '44444444-4444-4444-8444-444444444444',
+    };
+    expect(treatmentSessionDraftSchema.safeParse({ ...baseSession, procedures: [{ ...baseProcedure, ...link }] }).success).toBe(true);
+    expect(treatmentSessionDraftSchema.safeParse({ ...baseSession, procedures: [{ ...baseProcedure, plan_item_id: link.plan_item_id }] }).success).toBe(false);
+    expect(treatmentSessionDraftSchema.safeParse({
+      ...baseSession,
+      procedures: [{ ...baseProcedure, execution_status: 'partial', tooth_executions: [] }],
+    }).success).toBe(false);
+  });
+
+  it('keeps selected plan actions separate until added and retains draft inputs when save fails', () => {
+    const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
+    expect(panel).toContain('procedures: procedures.map');
+    expect(panel).toContain('setProcedures((current) => [...current, { ...procedure');
+    expect(panel).toContain('إضافة الإجراء إلى الجلسة');
+    expect(panel).toContain('provider_id=${encodeURIComponent(providerId)}');
+    expect(panel).toContain('setError(cause instanceof Error ? cause.message');
+    expect(panel).toContain('TREATMENT_PLAN_VERSION_NOT_APPROVED');
+    expect(panel).toContain('await load()');
+  });
+
+  it('previews the same patient files on demand without duplicate attachments and adapts to narrow screens', () => {
+    const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
+    const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261228000200_patient_clinical_sessions.sql'), 'utf8');
+    expect(panel).toContain('sessionAttachedFileIds');
+    expect(panel).toContain('<SignedImagePreviewButton');
+    expect(panel).toContain('<PatientPdfPreviewButton');
+    expect(panel).toContain('grid gap-2 sm:grid-cols-2');
+    expect(panel).toContain('flex flex-wrap gap-2');
+    expect(panel).toContain('onClick={() => void saveDraft()}');
+    expect(panel).toContain('onClick={() => void finalize(editingId || correctionTarget)}');
+    expect(sql).toContain("s.status='finalized'");
+  });
+});

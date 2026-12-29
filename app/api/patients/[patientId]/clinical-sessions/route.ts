@@ -33,7 +33,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     if (!uuid.safeParse(patientId).success) return NextResponse.json({ error: 'PATIENT_NOT_FOUND' }, { status: 404 });
     const clinicId = new URL(request.url).searchParams.get('clinic_id') ?? '';
     if (!uuid.safeParse(clinicId).success) return NextResponse.json({ error: 'INVALID_CLINIC_ID' }, { status: 400 });
-    const access = await authorizeTreatmentSessionAction(request, clinicId, 'manage_clinical_sessions');
+    const selectedProviderId = new URL(request.url).searchParams.get('provider_id') ?? undefined;
+    const access = await authorizeTreatmentSessionAction(request, clinicId, 'manage_clinical_sessions', selectedProviderId);
     if (access.response) return access.response;
     await patientInDentalClinic(clinicId, patientId);
     const parsed = treatmentSessionDraftSchema.safeParse(await request.json().catch(() => null));
