@@ -22,14 +22,9 @@ import {
   appendPatientSession,
   appendQuickNote,
   buildWhatsAppHref,
-  closePatientTreatment,
-  getPatientOutstandingDebt,
-  getPatientTreatmentStatus,
   parsePatientSessions,
   patientTreatmentStatusLabel,
-  reopenPatientTreatment,
   resolvePatientAgeLabel,
-  serializePatientMetadata,
   updatePatientSession,
   type PatientSession,
   type PatientSessionDraft,
@@ -158,9 +153,27 @@ export default function PatientDetailPage() {
   const [savingPatient, setSavingPatient] = useState(false);
   const [transferMsg, setTransferMsg] = useState<string | null>(null);
   const [treatmentError, setTreatmentError] = useState<string | null>(null);
+  const [treatmentExceptions, setTreatmentExceptions] = useState<Record<string, string>>({});
+  const [treatmentClosureSummary, setTreatmentClosureSummary] = useState<{
+    treatment_status: 'active' | 'completed';
+    file_status: 'open' | 'closed';
+    outstanding_balance: number;
+    invoice_count: number;
+    balance_missing: boolean;
+    pending_item_count: number;
+    pending_items: Array<Record<string, unknown>>;
+  }>({
+    treatment_status: 'active',
+    file_status: 'open',
+    outstanding_balance: 0,
+    invoice_count: 0,
+    balance_missing: false,
+    pending_item_count: 0,
+    pending_items: [],
+  });
   const [patient, setPatient] = useState<PatientRecord | null>(null);
   const [treatmentModal, setTreatmentModal] = useState<{
-    mode: 'close' | 'reopen';
+    mode: 'complete' | 'close' | 'reopen';
     blocked: boolean;
   } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -266,6 +279,28 @@ export default function PatientDetailPage() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicId, patientId, clinicLoading, reloadKey]);
+
+  useEffect(() => {
+    if (!clinicId || !patientId || !patient) return;
+    let active = true;
+    void (async () => {
+      try {
+        const headers = await authHeaders();
+        const response = await fetch(
+          `/api/patients/${encodeURIComponent(patientId)}/treatment-close?clinic_id=${encodeURIComponent(clinicId)}`,
+          { headers, cache: 'no-store' },
+        );
+        if (!response.ok) return;
+        const body = await response.json().catch(() => null);
+        if (active && body?.data) setTreatmentClosureSummary(body.data);
+      } catch {
+        // The existing UI remains available; the server remains authoritative.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authHeaders, clinicId, patient, patientId, reloadKey]);
 
   useEffect(() => {
     // The smart profile (overview) renders the appointment timeline, so the
@@ -661,74 +696,79 @@ export default function PatientDetailPage() {
     [patient, persistSessions]
   );
 
-  const outstandingDebt = useMemo(
-    () => (patient ? getPatientOutstandingDebt(patient.metadata) : 0),
-    [patient?.metadata]
-  );
-
-  const persistPatientMetadata = useCallback(
-    async (nextMetadata: Record<string, unknown>, failureMessage: string) => {
-      if (!clinicId || !patient) throw new Error(t('patientRecord.selectPatient'));
-      const headers = await authHeaders();
-      const res = await fetch(
-        `/api/patients/${encodeURIComponent(patient.id)}?clinic_id=${encodeURIComponent(clinicId)}`,
-        {
-          method: 'PUT',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ metadata: serializePatientMetadata(nextMetadata) }),
-        }
-      );
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || failureMessage);
-      }
-      const saved = (await res.json()) as Partial<PatientRecord>;
-      setPatient((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...saved,
-              metadata: {
-                ...(prev.metadata ?? {}),
-                ...(saved.metadata ?? {}),
-                ...serializePatientMetadata(nextMetadata),
-              },
-            }
-          : prev
-      );
-    },
-    [authHeaders, clinicId, patient]
-  );
+  const outstandingDebt = treatmentClosureSummary.outstanding_balance;
 
   const openTreatmentModal = useCallback(
-    (mode: 'close' | 'reopen') => {
+    (mode: 'complete' | 'close' | 'reopen') => {
       if (!patient) return;
-      const blocked = mode === 'close' && outstandingDebt > 0;
+      const blocked =
+        mode === 'close'
+        && (
+          treatmentClosureSummary.treatment_status !== 'completed'
+          || outstandingDebt > 0
+          || treatmentClosureSummary.balance_missing
+          || treatmentClosureSummary.invoice_count === 0
+        );
       setTreatmentError(null);
+      setTreatmentExceptions({});
       setTreatmentModal({ mode, blocked });
     },
-    [outstandingDebt, patient]
+    [outstandingDebt, patient, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.treatment_status]
   );
 
   const confirmTreatmentAction = useCallback(async () => {
     if (!patient) return;
-    if (treatmentModal?.mode === 'close' && outstandingDebt > 0) {
+    if (treatmentModal?.mode === 'complete' && treatmentClosureSummary.pending_item_count > 0) {
+      const missingReason = treatmentClosureSummary.pending_items.some((item) =>
+        (item.status === 'deferred' || item.status === 'cancelled')
+        && !(treatmentExceptions[String(item.id ?? item.plan_item_id ?? '')] ?? '').trim()
+      );
+      if (missingReason) {
+        setTreatmentError('يجب توثيق سبب التأجيل أو الإلغاء لكل إجراء معلّق.');
+        return;
+      }
+    }
+    if (treatmentModal?.mode === 'close' && (
+      treatmentClosureSummary.treatment_status !== 'completed'
+      || outstandingDebt > 0
+      || treatmentClosureSummary.invoice_count === 0
+    )) {
       setTreatmentModal({ mode: 'close', blocked: true });
       return;
     }
 
     setTreatmentError(null);
     try {
-      const nextMetadata =
-        treatmentModal?.mode === 'close'
-          ? closePatientTreatment(patient.metadata, { reason: t('patientRecord.treatmentCloseReason') })
-          : reopenPatientTreatment(patient.metadata, { note: t('patientRecord.treatmentReopenNote') });
-      await persistPatientMetadata(nextMetadata, treatmentModal?.mode === 'close' ? t('patientRecord.treatmentCloseError') : t('patientRecord.treatmentReopenError'));
+      const action =
+        treatmentModal?.mode === 'complete' ? 'complete_treatment'
+          : treatmentModal?.mode === 'close' ? 'close_file'
+            : 'reopen_file';
+      const headers = await authHeaders();
+      const exceptions = treatmentModal.mode === 'complete'
+        ? treatmentClosureSummary.pending_items
+            .filter((item) => item.status === 'deferred' || item.status === 'cancelled')
+            .map((item) => ({
+              plan_item_id: String(item.id ?? item.plan_item_id ?? ''),
+              reason: treatmentExceptions[String(item.id ?? item.plan_item_id ?? '')] ?? '',
+            }))
+            .filter((item) => item.plan_item_id && item.reason.trim().length > 0)
+        : [];
+      const response = await fetch(
+        `/api/patients/${encodeURIComponent(patient.id)}/treatment-close?clinic_id=${encodeURIComponent(clinicId ?? '')}`,
+        {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, exceptions }),
+        },
+      );
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.error || t('patientRecord.treatmentUpdateError'));
+      setReloadKey((key) => key + 1);
       setTreatmentModal(null);
     } catch (error) {
       setTreatmentError(error instanceof Error ? error.message : t('patientRecord.treatmentUpdateError'));
     }
-  }, [outstandingDebt, patient, persistPatientMetadata, treatmentModal]);
+  }, [authHeaders, clinicId, outstandingDebt, patient, t, treatmentClosureSummary.balance_missing, treatmentClosureSummary.invoice_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.pending_items, treatmentClosureSummary.treatment_status, treatmentExceptions, treatmentModal]);
 
   const past = useMemo(
     () => appointments.filter((a) => a.status === 'completed' || a.status === 'cancelled' || a.status === 'no_show'),
@@ -741,10 +781,6 @@ export default function PatientDetailPage() {
     [appointments, overviewCounts]
   );
 
-  const treatmentStatus = useMemo(
-    () => (patient ? getPatientTreatmentStatus(patient.metadata) : 'active'),
-    [patient?.metadata]
-  );
   const upcomingAppointmentsCount = useMemo(
     () => appointments.filter((item) => ['scheduled', 'confirmed', 'pending'].includes(item.status)).length,
     [appointments]
@@ -854,28 +890,64 @@ export default function PatientDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           {patient && <h1 className="text-lg font-bold text-white">👤 {patient.name}</h1>}
           {patient && (
-            <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
-                treatmentStatus === 'closed'
-                  ? 'bg-slate-700/80 text-slate-200 ring-slate-600'
+            <div className="flex flex-wrap gap-2">
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
+                treatmentClosureSummary.treatment_status === 'completed'
+                  ? 'bg-cyan-500/15 text-cyan-200 ring-cyan-500/40'
                   : 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/40'
-              }`}
-            >
-              {treatmentStatus === 'closed' ? `⚫ ${t('patientRecord.treatmentClosed')}` : `🟢 ${t('patientRecord.treatmentActive')}`}
-            </span>
+              }`}>
+                {treatmentClosureSummary.treatment_status === 'completed' ? 'العلاج مكتمل' : 'العلاج نشط'}
+              </span>
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
+                treatmentClosureSummary.file_status === 'closed'
+                  ? 'bg-slate-700/80 text-slate-200 ring-slate-600'
+                  : treatmentClosureSummary.balance_missing
+                    ? 'لا يوجد سجل رصيد موثوق للمريض؛ يلزم مراجعة مالية.'
+                  : outstandingDebt > 0
+                    ? 'bg-amber-500/15 text-amber-200 ring-amber-500/40'
+                    : 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/40'
+              }`}>
+                {treatmentClosureSummary.file_status === 'closed'
+                  ? 'الملف مغلق'
+                  : outstandingDebt > 0
+                    ? `حساب مديون · ${outstandingDebt.toFixed(2)}`
+                    : 'الحساب مسوى'}
+              </span>
+            </div>
           )}
           {patient && (
-            <button
-              type="button"
-              onClick={() => (treatmentStatus === 'closed' ? openTreatmentModal('reopen') : openTreatmentModal('close'))}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                treatmentStatus === 'closed'
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
-                  : 'border-amber-500/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
-              }`}
-            >
-              {treatmentStatus === 'closed' ? `🔓 ${t('patientRecord.reopenAccount')}` : `🛑 ${t('patientRecord.closeTreatment')}`}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {treatmentClosureSummary.treatment_status !== 'completed' ? (
+                <button
+                  type="button"
+                  onClick={() => openTreatmentModal('complete')}
+                  className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                >
+                  إنهاء العلاج سريرياً
+                </button>
+              ) : (
+                <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200">
+                  العلاج مكتمل
+                </span>
+              )}
+              {treatmentClosureSummary.file_status === 'closed' ? (
+                <button
+                  type="button"
+                  onClick={() => openTreatmentModal('reopen')}
+                  className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200"
+                >
+                  إعادة فتح الملف
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openTreatmentModal('close')}
+                  className="rounded-full border border-amber-500/50 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
+                >
+                  إغلاق ملف المريض
+                </button>
+              )}
+            </div>
           )}
           {patient && clinicId && canSendManualPush && (
             <button
@@ -1412,7 +1484,11 @@ export default function PatientDetailPage() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">{t('patientRecord.confirm')}</p>
                 <h3 className="mt-1 text-xl font-black text-white">
-                  {treatmentModal.mode === 'close' ? t('patientRecord.closeTreatment') : t('patientRecord.reopenAccount')}
+                  {treatmentModal.mode === 'complete'
+                    ? 'تأكيد إنهاء العلاج سريرياً'
+                    : treatmentModal.mode === 'close'
+                      ? 'تأكيد إغلاق ملف المريض'
+                      : 'تأكيد إعادة فتح الملف'}
                 </h3>
               </div>
               <button
@@ -1425,12 +1501,58 @@ export default function PatientDetailPage() {
             </div>
 
             <div className="mt-4 space-y-3 rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-100">
-              {treatmentModal.mode === 'close' ? (
+              {treatmentModal.mode === 'complete' ? (
                 <>
-                  <p className="font-semibold text-amber-200">⚠️ {t('patientRecord.treatmentCloseWarning')}</p>
+                  <p className="font-semibold text-cyan-200">راجع الإجراءات المنفذة قبل الاعتماد السريري.</p>
+                  <ul className="space-y-2 text-cyan-100/90">
+                    <li>• إجراءات معلقة: {treatmentClosureSummary.pending_item_count}</li>
+                    <li>• ستُسجل هوية المستخدم الذي اعتمد الإنهاء وتاريخ الاعتماد.</li>
+                  </ul>
+                  {treatmentClosureSummary.pending_items.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      {treatmentClosureSummary.pending_items.map((item) => {
+                        const itemId = String(item.id ?? item.plan_item_id ?? '');
+                        const canDocumentException = item.status === 'deferred' || item.status === 'cancelled';
+                        if (!canDocumentException) {
+                          return (
+                            <div key={itemId} className="rounded-lg border border-cyan-500/20 p-2 text-xs text-cyan-100">
+                              إجراء معلّق: {itemId} — يجب إتمامه قبل الاعتماد السريري.
+                            </div>
+                          );
+                        }
+                        return (
+                          <label key={itemId} className="block text-xs text-cyan-100">
+                            سبب التأجيل أو الإلغاء للإجراء {itemId}
+                            <textarea
+                              value={treatmentExceptions[itemId] ?? ''}
+                              onChange={(event) => setTreatmentExceptions((current) => ({
+                                ...current,
+                                [itemId]: event.target.value,
+                              }))}
+                              className="mt-1 min-h-16 w-full rounded-lg border border-cyan-500/30 bg-slate-950 p-2 text-sm text-white"
+                              placeholder="اكتب سبباً معتمداً للإجراء المؤجل أو الملغى"
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              ) : treatmentModal.mode === 'close' ? (
+                <>
+                  <p className="font-semibold text-amber-200">
+                    {treatmentClosureSummary.treatment_status !== 'completed'
+                      ? 'لا يمكن إغلاق الملف قبل اكتمال العلاج سريرياً.'
+                      : outstandingDebt > 0
+                        ? 'العلاج مكتمل، لكن الملف بانتظار التسوية المالية.'
+                        : treatmentClosureSummary.invoice_count === 0
+                          ? 'لا توجد فاتورة أو مراجعة مالية موثقة؛ راجع الفواتير قبل الإغلاق.'
+                        : 'جميع الشروط السريرية والمالية مكتملة.'}
+                  </p>
                   <ul className="space-y-2 text-amber-100/90">
-                    <li>• {t('patientRecord.outstandingInvoices', { amount: outstandingDebt.toFixed(2) })}</li>
-                    <li>• {t('patientRecord.upcomingAppointments', { count: upcomingAppointmentsCount })}</li>
+                    <li>• الرصيد المستحق: {outstandingDebt.toFixed(2)}</li>
+                    <li>• الفواتير غير الملغاة: {treatmentClosureSummary.invoice_count}</li>
+                    <li>• المواعيد القادمة: {upcomingAppointmentsCount}</li>
                   </ul>
                 </>
               ) : (
@@ -1460,12 +1582,18 @@ export default function PatientDetailPage() {
                 onClick={() => void confirmTreatmentAction()}
                 disabled={treatmentModal.blocked}
                 className={`rounded-xl px-4 py-2 text-sm font-bold text-slate-950 ${
-                  treatmentModal.mode === 'close'
-                    ? 'bg-amber-400 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50'
-                    : 'bg-emerald-400 hover:bg-emerald-300'
+                  treatmentModal.mode === 'reopen'
+                    ? 'bg-emerald-400 hover:bg-emerald-300'
+                    : treatmentModal.mode === 'complete'
+                      ? 'bg-cyan-400 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50'
+                      : 'bg-amber-400 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50'
                 }`}
               >
-                {treatmentModal.mode === 'close' ? t('patientRecord.confirmClose') : t('patientRecord.confirmReopen')}
+                {treatmentModal.mode === 'complete'
+                  ? 'اعتماد إنهاء العلاج'
+                  : treatmentModal.mode === 'close'
+                    ? 'تأكيد إغلاق الملف'
+                    : 'تأكيد إعادة الفتح'}
               </button>
             </div>
           </motion.div>

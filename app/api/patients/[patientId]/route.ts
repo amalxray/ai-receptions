@@ -131,6 +131,18 @@ export async function PUT(request: Request) {
         { status: 409 },
       );
     }
+    const hasTreatmentLifecycleWrite =
+      body.metadata &&
+      typeof body.metadata === 'object' &&
+      ['episodes', 'current_episode_id', 'treatment_closure', 'file_closure'].some((key) =>
+        Object.prototype.hasOwnProperty.call(body.metadata, key)
+      );
+    if (hasTreatmentLifecycleWrite) {
+      return NextResponse.json(
+        { error: 'PATIENT_TREATMENT_LIFECYCLE_USE_CLOSE_API' },
+        { status: 409 },
+      );
+    }
     const mergedMeta = {
       ...existingMeta,
       source: body.source ?? existingMeta.source ?? 'موقع الويب',
@@ -191,6 +203,18 @@ export async function PUT(request: Request) {
     return NextResponse.json(
       { error: 'LEGACY_PATIENT_SESSIONS_READ_ONLY' },
       { status: 409 },
+    );
+  }
+  const hasTreatmentLifecycleWrite =
+    body.metadata &&
+    typeof body.metadata === 'object' &&
+    ['episodes', 'current_episode_id', 'treatment_closure', 'file_closure'].some((key) =>
+    Object.prototype.hasOwnProperty.call(body.metadata, key)
+    );
+  if (hasTreatmentLifecycleWrite) {
+    return NextResponse.json(
+    { error: 'PATIENT_TREATMENT_LIFECYCLE_USE_CLOSE_API' },
+    { status: 409 },
     );
   }
   const mergedMeta = {
