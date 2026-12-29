@@ -27,6 +27,8 @@ type PatientSearchResultProps = {
   /** True for the row currently open in the panel underneath. */
   active?: boolean;
   onSelect: (patient: PatientSearchRecord) => void;
+  /** Authoritative file open/closed status (separate from patient record status). */
+  fileStatus?: 'open' | 'closed' | null;
 };
 
 export default function PatientSearchResult({
@@ -36,8 +38,9 @@ export default function PatientSearchResult({
   clinicSlug,
   active = false,
   onSelect,
+  fileStatus = null,
 }: PatientSearchResultProps) {
-  const tone = patientStatusTone(patient.status);
+  const tone = patientStatusTone(fileStatus ?? patient.status);
   const { spawn, layer } = usePressRipple();
   const segments = highlightSegments(patient.name, query);
   const ageLabel = formatManualAgeAr(readManualAge(patient.metadata));

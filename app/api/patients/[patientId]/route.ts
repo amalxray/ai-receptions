@@ -121,11 +121,15 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Patient not found' }, { status: 404 });
     }
     const existingMeta = (existing.metadata as Record<string, unknown> | undefined) ?? {};
+    const incomingMetadata = body.metadata && typeof body.metadata === 'object' ? body.metadata : {};
+    if (Object.prototype.hasOwnProperty.call(incomingMetadata, 'file_closure') || Object.prototype.hasOwnProperty.call(incomingMetadata, 'treatment_closure')) {
+      return NextResponse.json({ error: 'PATIENT_TREATMENT_LIFECYCLE_USE_CLOSE_API' }, { status: 409 });
+    }
     const mergedMeta = {
       ...existingMeta,
       source: body.source ?? existingMeta.source ?? 'موقع الويب',
       status: body.status ?? existingMeta.status ?? 'جديد',
-      ...(body.metadata && typeof body.metadata === 'object' ? body.metadata : {}),
+      ...incomingMetadata,
       ...(body.date_of_birth !== undefined ? { date_of_birth: body.date_of_birth } : {}),
     };
 
@@ -173,11 +177,15 @@ export async function PUT(request: Request) {
   }
 
   const existingMeta = (currentPatient?.metadata as Record<string, unknown> | undefined) ?? {};
+  const incomingMetadata = body.metadata && typeof body.metadata === 'object' ? body.metadata : {};
+  if (Object.prototype.hasOwnProperty.call(incomingMetadata, 'file_closure') || Object.prototype.hasOwnProperty.call(incomingMetadata, 'treatment_closure')) {
+    return NextResponse.json({ error: 'PATIENT_TREATMENT_LIFECYCLE_USE_CLOSE_API' }, { status: 409 });
+  }
   const mergedMeta = {
     ...existingMeta,
     source: body.source ?? existingMeta.source ?? 'موقع الويب',
     status: body.status ?? existingMeta.status ?? 'جديد',
-    ...(body.metadata && typeof body.metadata === 'object' ? body.metadata : {}),
+    ...incomingMetadata,
     ...(body.date_of_birth !== undefined ? { date_of_birth: body.date_of_birth } : {}),
   };
 

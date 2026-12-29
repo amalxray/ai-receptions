@@ -21,9 +21,7 @@ import {
   appendPatientSession,
   appendQuickNote,
   buildWhatsAppHref,
-  closePatientTreatment,
   getPatientOutstandingDebt,
-  getPatientTreatmentStatus,
   parsePatientSessions,
   patientTreatmentStatusLabel,
   reopenPatientTreatment,
@@ -159,6 +157,9 @@ export default function PatientDetailPage() {
   const [error, setError] = useState<string | null>(null);
   /** B37 — bump to re-run the patient load from the error state. */
   const [reloadKey, setReloadKey] = useState(0);
+  /** File open/closed status loaded from the server (source of truth). */
+  const [fileStatus, setFileStatus] = useState<'open' | 'closed' | null>(null);
+  const [fileLoading, setFileLoading] = useState(false);
 
   const [appointments, setAppointments] = useState<PatientAppointment[]>([]);
   const [apptsLoading, setApptsLoading] = useState(false);
@@ -184,6 +185,44 @@ export default function PatientDetailPage() {
     patient?.phone ??
     (typeof patient?.metadata?.phone === 'string' ? patient.metadata.phone : null);
   const reviewWhatsAppHref = buildWhatsAppHref(reviewPhone, REVIEW_REQUEST_MESSAGE);
+
+  const loadFileStatus = useCallback(async () => {
+    if (!clinicId || !patientId) return;
+    setFileLoading(true);
+    try {
+      const headers = await authHeaders();
+      const res = await fetch(
+        `/api/patients/${encodeURIComponent(patientId)}/treatment-close?clinic_id=${encodeURIComponent(clinicId)}`,
+        { headers }
+      );
+      if (!res.ok) {
+        setFileStatus(null);
+        return;
+      }
+      const body = await res.json();
+      setFileStatus(body?.data?.file_status ?? null);
+    } catch {
+      setFileStatus(null);
+    } finally {
+      setFileLoading(false);
+    }
+  }, [authHeaders, clinicId, patientId]);
+
+  const reverifyFileStatus = useCallback(async (): Promise<'open' | 'closed' | null> => {
+    if (!clinicId || !patientId) return null;
+    try {
+      const headers = await authHeaders();
+      const res = await fetch(
+        `/api/patients/${encodeURIComponent(patientId)}/treatment-close?clinic_id=${encodeURIComponent(clinicId)}`,
+        { headers }
+      );
+      if (!res.ok) return null;
+      const body = await res.json();
+      return body?.data?.file_status ?? null;
+    } catch {
+      return null;
+    }
+  }, [authHeaders, clinicId, patientId]);
 
 
   useEffect(() => {
@@ -213,6 +252,8 @@ export default function PatientDetailPage() {
         const found = (await res.json()) as PatientRecord;
         if (!found || typeof found !== 'object' || !found.id) throw new Error('بيانات المريض غير متاحة');
         setPatient(found);
+        // Load the authoritative file status from the server before allowing close/reopen.
+        void loadFileStatus();
       } catch (e) {
         setError(e instanceof Error ? e.message : 'حدث خطأ');
       } finally {
@@ -672,18 +713,55 @@ export default function PatientDetailPage() {
       return;
     }
 
+    // Re-verify the authoritative file status from the server before POSTing.
+    const serverFileStatus = await reverifyFileStatus();
+    const expectedStatus = treatmentModal?.mode === 'close' ? 'open' : 'closed';
+    if (serverFileStatus !== null && serverFileStatus !== expectedStatus) {
+      setTreatmentError(
+        treatmentModal?.mode === 'close'
+          ? 'الملف مغلق بالفعل على الخادم — لا يمكن إغلاقه مرة أخرى'
+          : 'الملف مفتوح بالفعل على الخادم — لا يمكن إعادة فتحه'
+      );
+      setTreatmentModal(null);
+      return;
+    }
+
     setTreatmentError(null);
     try {
-      const nextMetadata =
-        treatmentModal?.mode === 'close'
-          ? closePatientTreatment(patient.metadata, { reason: 'إغلاق العلاج' })
-          : reopenPatientTreatment(patient.metadata, { note: 'إعادة فتح الحساب' });
-      await persistPatientMetadata(nextMetadata, treatmentModal?.mode === 'close' ? 'تعذر إنهاء العلاج' : 'تعذر إعادة فتح الحساب');
+      const headers = await authHeaders();
+      const res = await fetch(
+        `/api/patients/${encodeURIComponent(patient.id)}/treatment-close?clinic_id=${encodeURIComponent(clinicId)}`,
+        {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: treatmentModal?.mode === 'close' ? 'close_file' : 'reopen_file',
+          }),
+        }
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error || 'تعذر تحديث حالة الملف');
+      }
       setTreatmentModal(null);
+      // Refresh the local file status from the server.
+      void loadFileStatus();
+      // Refresh the patient record so the UI reflects the latest metadata.
+      void (async () => {
+        const h = await authHeaders();
+        const r = await fetch(
+          `/api/patients/${encodeURIComponent(patientId)}?clinic_id=${encodeURIComponent(clinicId)}`,
+          { headers: h }
+        );
+        if (r.ok) {
+          const updated = (await r.json()) as PatientRecord;
+          setPatient(updated);
+        }
+      })();
     } catch (error) {
-      setTreatmentError(error instanceof Error ? error.message : 'تعذر تحديث حالة العلاج');
+      setTreatmentError(error instanceof Error ? error.message : 'تعذر تحديث حالة الملف');
     }
-  }, [outstandingDebt, patient, persistPatientMetadata, treatmentModal]);
+  }, [outstandingDebt, patient, persistPatientMetadata, treatmentModal, clinicId, patientId, authHeaders, reverifyFileStatus, loadFileStatus]);
 
   const past = useMemo(
     () => appointments.filter((a) => a.status === 'completed' || a.status === 'cancelled' || a.status === 'no_show'),
@@ -696,10 +774,6 @@ export default function PatientDetailPage() {
     [appointments, overviewCounts]
   );
 
-  const treatmentStatus = useMemo(
-    () => (patient ? getPatientTreatmentStatus(patient.metadata) : 'active'),
-    [patient?.metadata]
-  );
   const upcomingAppointmentsCount = useMemo(
     () => appointments.filter((item) => ['scheduled', 'confirmed', 'pending'].includes(item.status)).length,
     [appointments]
@@ -739,25 +813,25 @@ export default function PatientDetailPage() {
           {patient && (
             <span
               className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
-                treatmentStatus === 'closed'
+                fileStatus === 'closed'
                   ? 'bg-slate-700/80 text-slate-200 ring-slate-600'
                   : 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/40'
               }`}
             >
-              {treatmentStatus === 'closed' ? '⚫ منتهي' : '🟢 نشط'}
+              {fileStatus === 'closed' ? '⚫ الملف مغلق' : '🟢 نشط'}
             </span>
           )}
           {patient && (
             <button
               type="button"
-              onClick={() => (treatmentStatus === 'closed' ? openTreatmentModal('reopen') : openTreatmentModal('close'))}
+              onClick={() => (fileStatus === 'closed' ? openTreatmentModal('reopen') : openTreatmentModal('close'))}
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                treatmentStatus === 'closed'
+                fileStatus === 'closed'
                   ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
                   : 'border-amber-500/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
               }`}
             >
-              {treatmentStatus === 'closed' ? '🔓 إعادة فتح حساب جديد' : '🛑 إنهاء العلاج'}
+              {fileStatus === 'closed' ? '🔓 إعادة فتح ملف المريض' : '🛑 إغلاق ملف المريض'}
             </button>
           )}
           {patient && clinicId && !clinicLoading && activityType === 'clinic' && (
