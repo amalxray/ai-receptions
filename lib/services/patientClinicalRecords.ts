@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { writeAuditLog } from '@/lib/services/auditService';
+import { logEvent } from '@/lib/server/logging';
 import type { TreatmentSessionDraftInput } from '@/lib/patients/clinicalSessions';
 import type { PrescriptionDraftInput } from '@/lib/patients/prescriptions';
 
@@ -25,12 +26,47 @@ async function authorizeProviderAction(request: Request, clinicId: string, permi
   };
   const denied = await permissionDenied(request, clinicId, permission as never);
   if (denied) return { response: denied, userId: null, providerId: null, providerType: null };
-  const { data, error } = await supabaseAdmin.from('providers').select('id,provider_type').eq('clinic_id', clinicId).eq('user_id', authorization.user.id).is('deleted_at', null).maybeSingle();
-  if (error) return { response: NextResponse.json({ error: 'CLINICAL_PROVIDER_LOOKUP_FAILED' }, { status: 503 }), userId: null, providerId: null, providerType: null };
-  if (!data || !allowedProviderTypes.includes(String(data.provider_type))) return {
-    response: NextResponse.json({ error: 'CLINICAL_PROVIDER_REQUIRED' }, { status: 403 }), userId: null, providerId: null, providerType: null,
+  const { data, error } = await supabaseAdmin
+    .from('providers')
+    .select('id,provider_type')
+    .eq('clinic_id', clinicId)
+    .eq('user_id', authorization.user.id)
+    .is('deleted_at', null)
+    .order('id', { ascending: true });
+  if (error) {
+    logEvent('clinical_provider_lookup_failed', {
+      clinic_id: clinicId,
+      user_id: authorization.user.id,
+      permission,
+      error: error.message,
+    }, 'error');
+    return {
+      response: NextResponse.json({
+        error: 'تعذر التحقق من ربط حسابك بمقدم خدمة سريري في هذه العيادة. راجع إعدادات الفريق أو اتصل بالدعم.',
+        code: 'CLINICAL_PROVIDER_LOOKUP_FAILED',
+      }, { status: 503 }),
+      userId: null, providerId: null, providerType: null,
+    };
+  }
+  const providers = (Array.isArray(data) ? data : data ? [data] : []).filter((provider: { provider_type: string }) =>
+    allowedProviderTypes.includes(String(provider.provider_type))
+  );
+  if (providers.length === 0) return {
+    response: NextResponse.json({
+      error: 'حسابك غير مرتبط بمقدم خدمة سريري نشط في هذه العيادة. اطلب من مسؤول العيادة ربط حسابك بطبيب أو ممارس سريري مخول.',
+      code: 'CLINICAL_PROVIDER_REQUIRED',
+    }, { status: 403 }),
+    userId: null, providerId: null, providerType: null,
   };
-  return { response: null, userId: authorization.user.id, providerId: String(data.id), providerType: String(data.provider_type) };
+  if (providers.length > 1) return {
+    response: NextResponse.json({
+      error: 'يوجد أكثر من ربط سريري لحسابك في هذه العيادة. راجع إعدادات الفريق وحدد الربط النشط الصحيح.',
+      code: 'PROVIDER_LINK_AMBIGUOUS',
+    }, { status: 409 }),
+    userId: null, providerId: null, providerType: null,
+  };
+  const provider = providers[0] as { id: string; provider_type: string };
+  return { response: null, userId: authorization.user.id, providerId: String(provider.id), providerType: String(provider.provider_type) };
 }
 
 export function authorizeTreatmentSessionAction(request: Request, clinicId: string, permission: SessionPermission) {

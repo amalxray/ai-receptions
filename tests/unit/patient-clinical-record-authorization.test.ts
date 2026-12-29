@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   authorizeClinicRequest: vi.fn(),
   permissionDenied: vi.fn(),
   maybeSingle: vi.fn(),
+  rows: vi.fn(),
   rpc: vi.fn(),
   activeTable: '',
   filters: [] as Array<[string, ...unknown[]]>,
@@ -19,6 +20,8 @@ vi.mock('@/lib/supabase/admin', () => ({
       query.select = (...args: unknown[]) => { mocks.filters.push(['select', ...args]); return query; };
       query.eq = (...args: unknown[]) => { mocks.filters.push(['eq', ...args]); return query; };
       query.is = (...args: unknown[]) => { mocks.filters.push(['is', ...args]); return query; };
+      query.order = (...args: unknown[]) => { mocks.filters.push(['order', ...args]); return query; };
+      query.then = (resolve: (value: unknown) => unknown) => resolve(mocks.rows());
       query.maybeSingle = mocks.maybeSingle;
       return query;
     }),
@@ -39,6 +42,7 @@ describe('clinical-record API authorization boundary', () => {
     mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'doctor', user: { id: 'doctor-a' } });
     mocks.permissionDenied.mockResolvedValue(null);
     mocks.maybeSingle.mockResolvedValue({ data: { id: 'provider-a', provider_type: 'dentist' }, error: null });
+    mocks.rows.mockResolvedValue({ data: [{ id: 'provider-a', provider_type: 'dentist' }], error: null });
     mocks.rpc.mockReset();
   });
 
@@ -73,11 +77,26 @@ describe('clinical-record API authorization boundary', () => {
   it('denies a clinic member without a matching active clinician provider row', async () => {
     mocks.permissionDenied.mockResolvedValue(null);
     mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+    mocks.rows.mockResolvedValue({ data: [], error: null });
 
     const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
 
     expect(result.response?.status).toBe(403);
     expect(result.userId).toBeNull();
+  });
+
+  it('returns a provider-link ambiguity instead of choosing a provider arbitrarily', async () => {
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({
+      data: [
+        { id: 'provider-a', provider_type: 'dentist' },
+        { id: 'provider-b', provider_type: 'dentist' },
+      ],
+      error: null,
+    });
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
+    expect(result.response?.status).toBe(409);
+    expect(result.response && (await result.response.clone().json()).code).toBe('PROVIDER_LINK_AMBIGUOUS');
   });
 
   it('denies a user without membership before evaluating clinical permissions', async () => {
