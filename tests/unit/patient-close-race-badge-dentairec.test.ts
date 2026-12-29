@@ -233,7 +233,10 @@ describe('PatientSearchResult fileStatus badge', () => {
       'utf8'
     );
     expect(src).toContain('fileStatus?:');
-    expect(src).toContain('patientStatusTone(fileStatus ?? patient.status)');
+    expect(src).toContain('FILE_CLOSED_TONE');
+    expect(src).toContain('FILE_OPEN_TONE');
+    // Does NOT fall back to patient.status when fileStatus is unknown
+    expect(src).not.toContain('fileStatus ?? patient.status');
   });
 
   it('patient list page passes fileStatus computed from metadata.file_closure', () => {
@@ -298,6 +301,20 @@ describe('unknown / missing file_closure handling', () => {
       'utf8'
     );
     expect(src).toContain('fileStatus?:');
-    expect(src).toContain('patientStatusTone(fileStatus ?? patient.status)');
+    expect(src).toContain('FILE_CLOSED_TONE');
+    expect(src).toContain('الملف مغلق');
+    expect(src).toContain('FILE_OPEN_TONE');
+    expect(src).toContain('الملف مفتوح');
+    // Does NOT fall back to patient.status when fileStatus is unknown
+    expect(src).not.toContain('fileStatus ?? patient.status');
+  });
+
+  it('patient list does not fall back to treatment status when file_closure is missing', () => {
+    const src = require('fs').readFileSync(
+      require('path').join(process.cwd(), 'app/(dashboard)/dashboard/[clinicSlug]/patients/page.tsx'),
+      'utf8'
+    );
+    // fileStatus = null when file_closure missing → unknown, not 'open'
+    expect(src).toContain("fileClosure ? 'open' : null");
   });
 });

@@ -613,8 +613,8 @@ describe('N28 — SSR scenarios', () => {
     expect(rowHtml).toContain('<mark');
     expect(rowHtml).toContain('ابو خليل');
     expect(rowHtml).toContain('dir="ltr"');
-    expect(rowHtml).toContain('قيد المتابعة');
-    expect(rowHtml).toContain('🟡');
+    expect(rowHtml).toContain('غير محدّد');
+    expect(rowHtml).toContain('⚪');
     const linkedRowHtml = renderWithIntl(
       createElement(PatientSearchResult, {
         patient: SSR_PATIENT,

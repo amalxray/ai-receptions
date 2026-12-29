@@ -9,6 +9,7 @@ import {
   patientInitials,
   patientStatusTone,
   type PatientSearchRecord,
+  type PatientStatusTone,
 } from '@/lib/services/patientSearch';
 import { formatManualAgeAr, parseManualAge, readManualAge } from '@/components/dashboard/patients/smartProfile';
 import { usePressRipple } from '@/components/dashboard/patients/PatientSearchBar';
@@ -43,7 +44,28 @@ export default function PatientSearchResult({
 }: PatientSearchResultProps) {
   const locale = useLocale();
   const t = useTranslations('dashboard');
-  const tone = patientStatusTone(fileStatus ?? patient.status);
+
+  /** File open/closed badge: authoritative status from metadata.file_closure.
+   *  Never falls back to the patient's treatment status when unknown. */
+  const FILE_CLOSED_TONE: PatientStatusTone = {
+    emoji: '⚫',
+    label: 'الملف مغلق',
+    chip: 'bg-slate-900 text-slate-400 ring-slate-600/60',
+    dot: 'bg-slate-600',
+    wash: 'from-slate-600 to-slate-800',
+  };
+  const FILE_OPEN_TONE: PatientStatusTone = {
+    emoji: '🟢',
+    label: 'الملف مفتوح',
+    chip: 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/30',
+    dot: 'bg-emerald-400',
+    wash: 'from-emerald-400/80 to-teal-500/80',
+  };
+  const tone = fileStatus === 'closed'
+    ? FILE_CLOSED_TONE
+    : fileStatus === 'open'
+      ? FILE_OPEN_TONE
+      : patientStatusTone(null);
   const { spawn, layer } = usePressRipple();
   const segments = highlightSegments(patient.name, query);
   const ageYears = parseManualAge(readManualAge(patient.metadata));
