@@ -121,6 +121,16 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Patient not found' }, { status: 404 });
     }
     const existingMeta = (existing.metadata as Record<string, unknown> | undefined) ?? {};
+    const hasLegacySessionsUpdate =
+      body.metadata &&
+      typeof body.metadata === 'object' &&
+      Object.prototype.hasOwnProperty.call(body.metadata, 'sessions');
+    if (hasLegacySessionsUpdate) {
+      return NextResponse.json(
+        { error: 'LEGACY_PATIENT_SESSIONS_READ_ONLY' },
+        { status: 409 },
+      );
+    }
     const mergedMeta = {
       ...existingMeta,
       source: body.source ?? existingMeta.source ?? 'موقع الويب',
@@ -173,6 +183,16 @@ export async function PUT(request: Request) {
   }
 
   const existingMeta = (currentPatient?.metadata as Record<string, unknown> | undefined) ?? {};
+  const hasLegacySessionsUpdate =
+    body.metadata &&
+    typeof body.metadata === 'object' &&
+    Object.prototype.hasOwnProperty.call(body.metadata, 'sessions');
+  if (hasLegacySessionsUpdate) {
+    return NextResponse.json(
+      { error: 'LEGACY_PATIENT_SESSIONS_READ_ONLY' },
+      { status: 409 },
+    );
+  }
   const mergedMeta = {
     ...existingMeta,
     source: body.source ?? existingMeta.source ?? 'موقع الويب',

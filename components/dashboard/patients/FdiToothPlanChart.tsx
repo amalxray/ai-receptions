@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ScanLine } from 'lucide-react';
 import type { FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 
@@ -12,6 +12,18 @@ export type FdiToothPlanItem = {
 
 type ToothState = 'none' | 'watch' | 'planned' | 'completed';
 type Quadrant = { label: string; arch: 'upper' | 'lower'; side: 'right' | 'left'; numbers: number[] };
+
+export function inferDentitionFromFdiAssignment(
+  assignment: FdiToothAssignment,
+  fallback: 'permanent' | 'primary' = 'permanent',
+): 'permanent' | 'primary' {
+  if (assignment.scope !== 'teeth' || assignment.tooth_numbers.length === 0) return fallback;
+  const quadrants = assignment.tooth_numbers.map((number) => Math.floor(number / 10));
+  const hasPermanent = quadrants.some((quadrant) => quadrant >= 1 && quadrant <= 4);
+  const hasPrimary = quadrants.some((quadrant) => quadrant >= 5 && quadrant <= 8);
+  if (hasPrimary && !hasPermanent) return 'primary';
+  return 'permanent';
+}
 
 const PERMANENT_QUADRANTS: Quadrant[] = [
   { label: 'الفك العلوي الأيمن · 18→11', arch: 'upper', side: 'right', numbers: [18, 17, 16, 15, 14, 13, 12, 11] },
@@ -114,20 +126,21 @@ function ToothSvg({
   );
 }
 
-function ToothButton({ number, arch, side, dentition, status, selected, onSelect }: {
+function ToothButton({ number, arch, side, dentition, status, selected, readOnly, onSelect }: {
   number: number;
   arch: Quadrant['arch'];
   side: Quadrant['side'];
   dentition: 'permanent' | 'primary';
   status: ToothState;
   selected: boolean;
+  readOnly: boolean;
   onSelect: (number: number, additive: boolean) => void;
 }) {
   const kind = kindFor(number, dentition);
   const kindLabel = kind === 'central-incisor' ? 'قاطع مركزي' : kind === 'lateral-incisor' ? 'قاطع جانبي' : kind === 'canine' ? 'ناب' : kind === 'premolar' ? 'ضاحك' : kind === 'primary-molar' ? 'ضرس لبني' : 'ضرس دائم';
   const stateRing = status === 'planned' ? 'ring-1 ring-blue-200' : status === 'watch' ? 'ring-1 ring-amber-300' : status === 'completed' ? 'ring-1 ring-green-300' : '';
   return (
-    <button type="button" data-fdi-tooth={number} data-tooth-state={status} aria-label={`اختيار السن FDI ${number} · ${kindLabel}`} aria-pressed={selected} onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'bg-indigo-50 ring-2 ring-indigo-500' : `${stateRing} hover:bg-slate-50`}`}>
+    <button type="button" data-fdi-tooth={number} data-tooth-state={status} aria-label={`اختيار السن FDI ${number} · ${kindLabel}`} aria-pressed={selected} disabled={readOnly} onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'bg-indigo-50 ring-2 ring-indigo-500' : `${stateRing} ${readOnly ? '' : 'hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : ''}`}>
       <ToothSvg number={number} arch={arch} side={side} dentition={dentition} status={status} selected={selected} />
       <span className={`text-[10px] font-extrabold tabular-nums sm:text-[11px] ${selected ? 'text-indigo-800' : 'text-slate-700'}`}>{number}</span>
     </button>
@@ -139,11 +152,13 @@ export function FdiToothPlanChart({
   assignment,
   items,
   onAssignmentChange,
+  readOnly = false,
 }: {
   dentition: 'permanent' | 'primary';
   assignment: FdiToothAssignment;
   items: readonly FdiToothPlanItem[];
   onAssignmentChange: (assignment: FdiToothAssignment) => void;
+  readOnly?: boolean;
 }) {
   const [multiSelect, setMultiSelect] = useState(false);
   const quadrants = dentition === 'permanent' ? PERMANENT_QUADRANTS : PRIMARY_QUADRANTS;
@@ -151,6 +166,7 @@ export function FdiToothPlanChart({
     ? quadrants.flatMap((quadrant) => quadrant.numbers)
     : assignment.tooth_numbers;
   const onSelect = (number: number, additive: boolean) => {
+    if (readOnly) return;
     const next = !multiSelect && !additive
       ? [number]
       : selected.includes(number)
@@ -163,15 +179,16 @@ export function FdiToothPlanChart({
     <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" aria-label="مخطط الأسنان FDI">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-800"><ScanLine className="h-3.5 w-3.5" /> FDI / ISO 3950</span>
-        <button type="button" aria-pressed={assignment.scope === 'full_mouth'} onClick={() => onAssignmentChange(assignment.scope === 'full_mouth' ? { system: 'FDI', scope: 'teeth', tooth_numbers: [] } : { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] })} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${assignment.scope === 'full_mouth' ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>كامل الفم</button>
-        <button type="button" aria-pressed={multiSelect} onClick={() => setMultiSelect((value) => !value)} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${multiSelect ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{multiSelect ? 'إنهاء التعدد' : 'اختيار عدة أسنان'}</button>
+        {!readOnly && <button type="button" aria-pressed={assignment.scope === 'full_mouth'} onClick={() => onAssignmentChange(assignment.scope === 'full_mouth' ? { system: 'FDI', scope: 'teeth', tooth_numbers: [] } : { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] })} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${assignment.scope === 'full_mouth' ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>كامل الفم</button>}
+        {!readOnly && <button type="button" aria-pressed={multiSelect} onClick={() => setMultiSelect((value) => !value)} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${multiSelect ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{multiSelect ? 'إنهاء التعدد' : 'اختيار عدة أسنان'}</button>}
+        {readOnly && <span className="text-[10px] font-bold text-slate-500">نطاق الخطة المعتمدة</span>}
       </div>
       <div dir="ltr" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {quadrants.map((quadrant) => (
           <div key={quadrant.label} dir="ltr" className="min-w-0">
             <p dir="rtl" className="mb-1 text-right text-[10px] font-bold text-slate-700 sm:text-[11px]">{quadrant.label}</p>
             <div className="grid grid-cols-8 gap-0.5">
-              {quadrant.numbers.map((number) => <ToothButton key={number} number={number} arch={quadrant.arch} side={quadrant.side} dentition={dentition} status={toothState(number, items)} selected={selected.includes(number)} onSelect={onSelect} />)}
+              {quadrant.numbers.map((number) => <ToothButton key={number} number={number} arch={quadrant.arch} side={quadrant.side} dentition={dentition} status={toothState(number, items)} selected={selected.includes(number)} readOnly={readOnly} onSelect={onSelect} />)}
             </div>
           </div>
         ))}

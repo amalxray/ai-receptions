@@ -146,6 +146,7 @@ export default function PatientDetailPage() {
   const [showTransfer, setShowTransfer] = useState(false);
   const [showReverseTransfer, setShowReverseTransfer] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [dentalChartContext, setDentalChartContext] = useState<'plan' | 'session'>('plan');
   const [editForm, setEditForm] = useState({
     name: '',
     phone: '',
@@ -1124,8 +1125,23 @@ export default function PatientDetailPage() {
                 'sessions' inside an imaging center (the tab does not exist). */}
             {effectiveTab === 'sessions' && !imagingMode && (
               <div className="space-y-6">
-                <PatientTreatmentPlansPanel clinicId={clinicId} patientId={patient.id} authHeaders={authHeaders} />
-                {clinicId && <PatientClinicalSessionsPanel clinicId={clinicId} patientId={patient.id} authHeaders={authHeaders} patientName={patient.name} />}
+                <PatientTreatmentPlansPanel
+                  clinicId={clinicId}
+                  patientId={patient.id}
+                  authHeaders={authHeaders}
+                  chartContext={dentalChartContext}
+                  onChartContextChange={setDentalChartContext}
+                />
+                {clinicId && (
+                  <PatientClinicalSessionsPanel
+                    clinicId={clinicId}
+                    patientId={patient.id}
+                    authHeaders={authHeaders}
+                    patientName={patient.name}
+                    chartContext={dentalChartContext}
+                    onChartContextChange={setDentalChartContext}
+                  />
+                )}
                 <details className="rounded-2xl border border-slate-200 bg-white p-4">
                   <summary className="cursor-pointer text-sm font-bold text-slate-800">سجل الجلسات الحالي (بيانات محفوظة كما هي)</summary>
                   <div className="mt-4">
@@ -1134,6 +1150,7 @@ export default function PatientDetailPage() {
                       clinicId={clinicId}
                       authHeaders={authHeaders}
                       sessions={sessions}
+                      readOnly
                     />
                   </div>
                 </details>

@@ -39,6 +39,8 @@ export type PatientSessionsPanelProps = {
   onAdd?: (draft: PatientSessionDraft) => Promise<void>;
   /** Persists a session status change. */
   onStatusChange?: (session: PatientSession, status: PatientSessionStatus) => Promise<void>;
+  /** Legacy metadata sessions are archived read-only. */
+  readOnly?: boolean;
 };
 
 const QUICK_PROCEDURES = ['حشوة', 'علاج عصب', 'خلع', 'تلبيس', 'تنظيف'] as const;
@@ -332,6 +334,7 @@ export default function PatientSessionsPanel({
   authHeaders,
   onAdd,
   onStatusChange,
+  readOnly = false,
 }: PatientSessionsPanelProps) {
   const locale = useLocale();
   const t = useTranslations('dashboard');
@@ -455,7 +458,7 @@ export default function PatientSessionsPanel({
           </p>
           <p className="text-[11px] text-slate-500">{t('patientSessions.panelSubtitle')}</p>
         </div>
-        <button
+        {!readOnly && <button
           type="button"
           onClick={() => {
             setOpen((current) => !current);
@@ -466,7 +469,7 @@ export default function PatientSessionsPanel({
         >
           {open ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
           {open ? t('patientSessions.close') : t('patientSessions.addSession')}
-        </button>
+        </button>}
       </div>
 
       {feedback && (
@@ -513,7 +516,7 @@ export default function PatientSessionsPanel({
       )}
 
       <AnimatePresence>
-        {open && (
+        {open && !readOnly && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
