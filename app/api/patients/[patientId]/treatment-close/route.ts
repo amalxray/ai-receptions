@@ -6,7 +6,7 @@ import { permissionDenied } from '@/lib/services/permissionGate';
 import { authorizeTreatmentSessionAction } from '@/lib/services/patientClinicalRecords';
 import { serializePatientMetadata } from '@/components/dashboard/patients/smartProfile';
 import { getClinicEnabledActivities } from '@/lib/services/clinicActivities';
-import { patientFileClosureBlocker } from '@/lib/services/patientLifecyclePolicy';
+import { patientFileClosureBlocker, requiresClinicalTreatmentCompletion } from '@/lib/services/patientLifecyclePolicy';
 
 const uuidSchema = z.string().uuid();
 const exceptionSchema = z.object({
@@ -212,7 +212,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ pati
     const patient = await requirePatient(clinicId, patientId);
     const enabledActivities = await getClinicEnabledActivities(clinicId);
     const metadata = (patient.metadata && typeof patient.metadata === 'object' ? patient.metadata : {}) as Record<string, unknown>;
-    const requiresTreatment = enabledActivities.includes('clinic');
+    const requiresTreatment = requiresClinicalTreatmentCompletion(enabledActivities);
     const requiresImaging = enabledActivities.includes('imaging_center');
     const completion = requiresTreatment ? await clinicalCompletion(clinicId, patientId).catch((error: Error) => {
       if (error.message === 'NO_APPROVED_TREATMENT_PLAN' || error.message === 'NO_APPROVED_TREATMENT_ITEMS') return null;
@@ -273,7 +273,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     if (!authorization.authorized) return NextResponse.json({ error: 'Forbidden' }, { status: authorization.status });
     const patient = await requirePatient(clinicId, patientId);
     const enabledActivities = await getClinicEnabledActivities(clinicId);
-    const requiresTreatment = enabledActivities.includes('clinic');
+    const requiresTreatment = requiresClinicalTreatmentCompletion(enabledActivities);
     const requiresImaging = enabledActivities.includes('imaging_center');
     const metadata = (patient.metadata && typeof patient.metadata === 'object' ? patient.metadata : {}) as Record<string, unknown>;
     const now = new Date().toISOString();
