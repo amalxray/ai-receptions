@@ -89,6 +89,29 @@ describe('clinical-record API authorization boundary', () => {
     expect(mocks.activeTable).toBe('');
   });
 
+  it('reproduces draft-save ambiguity when the responsible provider is not selected for authorization', async () => {
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [
+      { id: 'provider-a', provider_type: 'dentist' },
+      { id: 'provider-b', provider_type: 'dentist' },
+    ], error: null });
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'manage_clinical_sessions');
+    expect(result.response?.status).toBe(409);
+    expect(result.response && (await result.response.clone().json()).code).toBe('PROVIDER_LINK_AMBIGUOUS');
+  });
+
+  it('authorizes a draft against the explicitly selected linked provider without choosing the first match', async () => {
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [
+      { id: 'provider-a', provider_type: 'dentist' },
+      { id: 'provider-b', provider_type: 'dentist' },
+    ], error: null });
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'manage_clinical_sessions', 'provider-b');
+    expect(result).toEqual({ response: null, userId: 'doctor-a', providerId: 'provider-b', providerType: 'dentist' });
+    expect(mocks.authorizeClinicRequest).toHaveBeenCalledWith(expect.any(Request), 'clinic-a');
+    expect(mocks.permissionDenied).toHaveBeenCalledWith(expect.any(Request), 'clinic-a', 'manage_clinical_sessions');
+  });
+
   it('denies a non-doctor even when the approval permission gate would allow access', async () => {
     mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'receptionist', user: { id: 'front-desk-a' } });
     mocks.permissionDenied.mockResolvedValue(null);

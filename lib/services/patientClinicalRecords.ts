@@ -12,7 +12,7 @@ export type SessionPermission = 'manage_clinical_sessions' | 'approve_clinical_s
 export type PrescriptionPermission = 'manage_prescriptions' | 'issue_prescriptions' | 'discontinue_prescriptions';
 type PermissionAccess = { response: NextResponse | null; userId: string | null; providerId: string | null; providerType: string | null };
 
-async function authorizeProviderAction(request: Request, clinicId: string, permission: string, allowedProviderTypes: readonly string[]): Promise<PermissionAccess> {
+async function authorizeProviderAction(request: Request, clinicId: string, permission: string, allowedProviderTypes: readonly string[], selectedProviderId?: string): Promise<PermissionAccess> {
   const authorization = await authorizeClinicRequest(request, clinicId);
   if (!authorization.authorized) return {
     response: NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status }),
@@ -63,6 +63,7 @@ async function authorizeProviderAction(request: Request, clinicId: string, permi
   }
   const providers = (Array.isArray(data) ? data : data ? [data] : []).filter((provider: { provider_type: string }) =>
     allowedProviderTypes.includes(String(provider.provider_type))
+    && (!selectedProviderId || String((provider as unknown as { id: string }).id) === selectedProviderId)
   );
   if (providers.length === 0) return {
     response: NextResponse.json({
@@ -82,9 +83,9 @@ async function authorizeProviderAction(request: Request, clinicId: string, permi
   return { response: null, userId: authorization.user.id, providerId: String(provider.id), providerType: String(provider.provider_type) };
 }
 
-export function authorizeTreatmentSessionAction(request: Request, clinicId: string, permission: SessionPermission) {
+export function authorizeTreatmentSessionAction(request: Request, clinicId: string, permission: SessionPermission, selectedProviderId?: string) {
   const types = permission === 'manage_clinical_sessions' ? ['dentist', 'hygienist', 'staff'] : ['dentist', 'hygienist'];
-  return authorizeProviderAction(request, clinicId, permission, types);
+  return authorizeProviderAction(request, clinicId, permission, types, selectedProviderId);
 }
 
 export function authorizePrescriptionAction(request: Request, clinicId: string, permission: PrescriptionPermission) {

@@ -29,7 +29,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ pa
     const { patientId, sessionId } = await params;
     const clinicId = new URL(request.url).searchParams.get('clinic_id') ?? '';
     if (![patientId, sessionId, clinicId].every((value) => uuid.safeParse(value).success)) return NextResponse.json({ error: 'TREATMENT_SESSION_NOT_FOUND' }, { status: 404 });
-    const access = await authorizeTreatmentSessionAction(request, clinicId, 'manage_clinical_sessions'); if (access.response) return access.response;
+    const selectedProviderId = new URL(request.url).searchParams.get('provider_id') ?? undefined;
+    const access = await authorizeTreatmentSessionAction(request, clinicId, 'manage_clinical_sessions', selectedProviderId); if (access.response) return access.response;
     await patientInDentalClinic(clinicId, patientId);
     const parsed = treatmentSessionDraftSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'INVALID_TREATMENT_SESSION_DRAFT', details: parsed.error.flatten() }, { status: 400 });
