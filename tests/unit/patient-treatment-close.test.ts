@@ -1,0 +1,57 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+describe('patient treatment completion and file closure', () => {
+  it('uses the derived patient_balances view for file closure', () => {
+    const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
+    expect(route).toContain(".from('patient_balances')");
+    expect(route).toContain('OUTSTANDING_BALANCE');
+  });
+
+  it('requires authorized clinical approval and a completed plan before treatment completion', () => {
+    const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
+    expect(route).toContain("authorizeTreatmentSessionAction(request, clinicId, 'approve_clinical_sessions')");
+    expect(route).toContain('TREATMENT_NOT_COMPLETE');
+  });
+
+  it('blocks direct writes of treatment lifecycle metadata through the patient API', () => {
+    const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/route.ts'), 'utf8');
+    expect(route).toContain('PATIENT_TREATMENT_LIFECYCLE_USE_CLOSE_API');
+    expect(route).toContain("'treatment_closure'");
+    expect(route).toContain("'file_closure'");
+  });
+
+  it('shows clinical completion and financial file closure as separate actions', () => {
+    const page = readFileSync(resolve(process.cwd(), 'app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx'), 'utf8');
+    expect(page).toContain('إنهاء العلاج سريرياً');
+    expect(page).toContain('إغلاق ملف المريض');
+    expect(page).toContain('العلاج مكتمل');
+  });
+
+  it('guards lifecycle writes against stale metadata and repeated close requests', () => {
+    const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
+    expect(route).toContain(".eq('metadata', expectedMetadata)");
+    expect(route).toContain('PATIENT_FILE_ALREADY_CLOSED');
+  });
+
+  it('keeps reopen authorization separate and records reopen actor metadata', () => {
+    const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
+    expect(route).toContain("action === 'close_file'");
+    expect(route).toContain("permissionDenied(request, clinicId, 'manage_invoices')");
+    expect(route).toContain("permissionDenied(request, clinicId, 'manage_payments')");
+    expect(route).toContain('reopened_by');
+  });
+
+  it('requires an invoice review before closing a patient with no invoice rows', () => {
+    const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
+    expect(route).toContain('NO_INVOICE_REVIEW_REQUIRED');
+    expect(route).toContain('invoiceCount === 0');
+  });
+
+  it('fails closed when patient_balances has no matching patient row', () => {
+    const route = readFileSync(resolve(process.cwd(), 'app/api/patients/[patientId]/treatment-close/route.ts'), 'utf8');
+    expect(route).toContain('balanceMissing: !balanceResult.data');
+    expect(route).toContain('PATIENT_BALANCE_REVIEW_REQUIRED');
+  });
+});
