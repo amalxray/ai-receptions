@@ -3,10 +3,15 @@ import { z } from 'zod';
 import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { deleteCatalogService, updateCatalogService } from '@/lib/services/clinicServiceCatalog';
 import { logEvent } from '@/lib/server/logging';
-import { isActivityType } from '@/lib/services/activityTypes';
+import { isActivityType, type ActivityType } from '@/lib/services/activityTypes';
 import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 const PRICING_TYPES = ['unspecified', 'fixed', 'estimate', 'range', 'case_by_case'] as const;
+
+function parseRequestedActivity(value: string | null): ActivityType | undefined {
+  if (!value) return undefined;
+  return isActivityType(value) ? value : undefined;
+}
 
 const serviceUpdateSchema = z
   .object({
@@ -54,8 +59,9 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
-    const requestedActivity = searchParams.get('activity');
-    if (requestedActivity && !isActivityType(requestedActivity)) {
+    const requestedActivityParam = searchParams.get('activity');
+    const requestedActivity: ActivityType | undefined = parseRequestedActivity(requestedActivityParam);
+    if (requestedActivityParam && !requestedActivity) {
       return NextResponse.json({ error: 'INVALID_ACTIVITY' }, { status: 400 });
     }
     if (requestedActivity && !(await clinicHasActivity(clinicId, requestedActivity))) {
@@ -95,8 +101,9 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
-    const requestedActivity = searchParams.get('activity');
-    if (requestedActivity && !isActivityType(requestedActivity)) {
+    const requestedActivityParam = searchParams.get('activity');
+    const requestedActivity: ActivityType | undefined = parseRequestedActivity(requestedActivityParam);
+    if (requestedActivityParam && !requestedActivity) {
       return NextResponse.json({ error: 'INVALID_ACTIVITY' }, { status: 400 });
     }
     if (requestedActivity && !(await clinicHasActivity(clinicId, requestedActivity))) {

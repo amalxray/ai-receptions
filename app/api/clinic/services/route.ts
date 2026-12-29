@@ -5,10 +5,15 @@ import { authorizeClinicRequest, roleDenied, ADMIN_ROLES } from '@/lib/services/
 import { createCatalogService, listCatalogServices } from '@/lib/services/clinicServiceCatalog';
 import { loadClinicLocalization } from '@/lib/clinic/localization';
 import { logEvent } from '@/lib/server/logging';
-import { isActivityType } from '@/lib/services/activityTypes';
+import { isActivityType, type ActivityType } from '@/lib/services/activityTypes';
 import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 const PRICING_TYPES = ['unspecified', 'fixed', 'estimate', 'range', 'case_by_case'] as const;
+
+function parseRequestedActivity(value: string | null): ActivityType | undefined {
+  if (!value) return undefined;
+  return isActivityType(value) ? value : undefined;
+}
 
 /**
  * B18 — this endpoint is ACTIVITY-AWARE: it reads and writes the catalog that
@@ -64,8 +69,9 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
-    const requestedActivity = url.searchParams.get('activity');
-    if (requestedActivity && !isActivityType(requestedActivity)) {
+    const requestedActivityParam = url.searchParams.get('activity');
+    const requestedActivity: ActivityType | undefined = parseRequestedActivity(requestedActivityParam);
+    if (requestedActivityParam && !requestedActivity) {
       return NextResponse.json({ error: 'INVALID_ACTIVITY' }, { status: 400 });
     }
     if (requestedActivity && !(await clinicHasActivity(clinicId, requestedActivity))) {
@@ -95,8 +101,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' }, { status: authorization.status });
     }
 
-    const requestedActivity = url.searchParams.get('activity');
-    if (requestedActivity && !isActivityType(requestedActivity)) {
+    const requestedActivityParam = url.searchParams.get('activity');
+    const requestedActivity: ActivityType | undefined = parseRequestedActivity(requestedActivityParam);
+    if (requestedActivityParam && !requestedActivity) {
       return NextResponse.json({ error: 'INVALID_ACTIVITY' }, { status: 400 });
     }
     if (requestedActivity && !(await clinicHasActivity(clinicId, requestedActivity))) {
