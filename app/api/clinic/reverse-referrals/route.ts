@@ -12,6 +12,7 @@ import { authorizeClinicRequest, DATA_ROLES, roleDenied } from '@/lib/services/c
 import { authorizeReverseReferral } from '@/lib/services/reverseReferrals';
 import { normalizeArabic } from '@/lib/services/patientSearch';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity, getClinicEnabledActivities } from '@/lib/services/clinicActivities';
 
 export const runtime = 'nodejs';
 
@@ -145,6 +146,9 @@ export async function POST(req: Request) {
 
     const access = await authorizeReverseReferral(req, fromClinicId, toClinicId);
     if (!access.ok) return NextResponse.json({ error: 'Forbidden' }, { status: access.status });
+    if (!(await clinicHasActivity(fromClinicId, 'imaging_center')) || !(await clinicHasActivity(toClinicId, 'clinic'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     const { data: sourcePatient, error: sourcePatientError } = await supabaseAdmin
       .from('patients')
@@ -209,6 +213,10 @@ export async function GET(req: Request) {
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = roleDenied(auth, DATA_ROLES);
     if (gate) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const enabledActivities = await getClinicEnabledActivities(clinicId);
+    if (!enabledActivities.includes('clinic') && !enabledActivities.includes('imaging_center')) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     const { data, error } = await supabaseAdmin
       .from('reverse_referrals')
@@ -390,6 +398,9 @@ export async function PATCH(req: Request) {
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = roleDenied(auth, DATA_ROLES);
     if (gate) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!(await clinicHasActivity(clinicId, 'clinic'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     const { data: current, error: currentError } = await supabaseAdmin
       .from('reverse_referrals')

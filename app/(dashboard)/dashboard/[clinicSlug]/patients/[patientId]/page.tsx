@@ -124,12 +124,14 @@ function statusPill(status: string): string {
 export default function PatientDetailPage() {
   const t = useTranslations('dashboard');
   const { patientId, clinicSlug } = useParams<{ patientId: string; clinicSlug: string }>();
-  const { clinicId, authHeaders, role, activityType, loading: clinicLoading } = useClinicContext();
+  const { clinicId, authHeaders, role, enabledActivities, loading: clinicLoading } = useClinicContext();
 
   /** N30 — activity-aware tabs + derived shortcuts (single source: the model). */
-  const tabs = useMemo(() => patientFileTabs(activityType), [activityType]);
-  const imagingMode = isImagingFile(activityType);
-  const studiesTab = filesTabKey(activityType);
+  const tabs = useMemo(() => patientFileTabs(enabledActivities), [enabledActivities]);
+  const imagingMode = isImagingFile(enabledActivities);
+  const imagingEnabled = enabledActivities.includes('imaging_center');
+  const studiesTab: PatientFileTabKey = 'studies';
+  const profileFilesTab = filesTabKey(enabledActivities);
 
   const [tab, setTab] = useState<PatientFileTabKey>('overview');
   /**
@@ -137,7 +139,7 @@ export default function PatientDetailPage() {
    * one this activity does not have (e.g. 'sessions' inside an imaging center).
    * Everything renders from the clamped value instead of a blank body.
    */
-  const effectiveTab = resolvePatientFileTab(activityType, tab);
+  const effectiveTab = resolvePatientFileTab(enabledActivities, tab);
   const [showTransfer, setShowTransfer] = useState(false);
   const [showReverseTransfer, setShowReverseTransfer] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -162,6 +164,10 @@ export default function PatientDetailPage() {
     balance_missing: boolean;
     pending_item_count: number;
     pending_items: Array<Record<string, unknown>>;
+    requires_treatment_completion: boolean;
+    imaging_workflow_active: boolean;
+    pending_imaging_count: number;
+    upcoming_appointment_count: number;
   }>({
     treatment_status: 'active',
     file_status: 'open',
@@ -170,6 +176,10 @@ export default function PatientDetailPage() {
     balance_missing: false,
     pending_item_count: 0,
     pending_items: [],
+    requires_treatment_completion: true,
+    imaging_workflow_active: false,
+    pending_imaging_count: 0,
+    upcoming_appointment_count: 0,
   });
   const [patient, setPatient] = useState<PatientRecord | null>(null);
   const [treatmentModal, setTreatmentModal] = useState<{
@@ -387,7 +397,7 @@ export default function PatientDetailPage() {
           // counter must accept either link; clinics keep the exact old rule.
           referralsCount: referralsRes.ok
             ? rows(referralsJson).filter((r) =>
-                imagingMode
+                imagingEnabled
                   ? belongsToPatient(
                       {
                         patient_id: (r.patient_id as string | null) ?? null,
@@ -450,7 +460,7 @@ export default function PatientDetailPage() {
    * two tabs from ever fetching the same list in the same view.
    */
   useEffect(() => {
-    if (!imagingMode || effectiveTab !== studiesTab || !clinicId || !patientId) return;
+    if (!imagingEnabled || effectiveTab !== studiesTab || !clinicId || !patientId) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -480,7 +490,7 @@ export default function PatientDetailPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imagingMode, effectiveTab, studiesTab, clinicId, patientId]);
+  }, [imagingEnabled, effectiveTab, studiesTab, clinicId, patientId]);
 
   /**
    * B39 — the quick-note button only toggled a collapsed block, so nothing was ever
@@ -704,16 +714,18 @@ export default function PatientDetailPage() {
       const blocked =
         mode === 'close'
         && (
-          treatmentClosureSummary.treatment_status !== 'completed'
+          (treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.treatment_status !== 'completed')
           || outstandingDebt > 0
           || treatmentClosureSummary.balance_missing
-          || treatmentClosureSummary.invoice_count === 0
+          || (treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.invoice_count === 0)
+          || treatmentClosureSummary.pending_imaging_count > 0
+          || treatmentClosureSummary.upcoming_appointment_count > 0
         );
       setTreatmentError(null);
       setTreatmentExceptions({});
       setTreatmentModal({ mode, blocked });
     },
-    [outstandingDebt, patient, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.treatment_status]
+    [outstandingDebt, patient, treatmentClosureSummary.pending_imaging_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.requires_treatment_completion, treatmentClosureSummary.treatment_status, treatmentClosureSummary.upcoming_appointment_count]
   );
 
   const confirmTreatmentAction = useCallback(async () => {
@@ -729,9 +741,12 @@ export default function PatientDetailPage() {
       }
     }
     if (treatmentModal?.mode === 'close' && (
-      treatmentClosureSummary.treatment_status !== 'completed'
+      (treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.treatment_status !== 'completed')
       || outstandingDebt > 0
-      || treatmentClosureSummary.invoice_count === 0
+      || treatmentClosureSummary.balance_missing
+      || (treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.invoice_count === 0)
+      || treatmentClosureSummary.pending_imaging_count > 0
+      || treatmentClosureSummary.upcoming_appointment_count > 0
     )) {
       setTreatmentModal({ mode: 'close', blocked: true });
       return;
@@ -891,13 +906,13 @@ export default function PatientDetailPage() {
           {patient && <h1 className="text-lg font-bold text-white">👤 {patient.name}</h1>}
           {patient && (
             <div className="flex flex-wrap gap-2">
-              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
+              {treatmentClosureSummary.requires_treatment_completion && <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
                 treatmentClosureSummary.treatment_status === 'completed'
                   ? 'bg-cyan-500/15 text-cyan-200 ring-cyan-500/40'
                   : 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/40'
               }`}>
                 {treatmentClosureSummary.treatment_status === 'completed' ? 'العلاج مكتمل' : 'العلاج نشط'}
-              </span>
+              </span>}
               <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
                 treatmentClosureSummary.file_status === 'closed'
                   ? 'bg-slate-700/80 text-slate-200 ring-slate-600'
@@ -917,7 +932,7 @@ export default function PatientDetailPage() {
           )}
           {patient && (
             <div className="flex flex-wrap gap-2">
-              {treatmentClosureSummary.treatment_status !== 'completed' ? (
+              {treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.treatment_status !== 'completed' ? (
                 <button
                   type="button"
                   onClick={() => openTreatmentModal('complete')}
@@ -925,11 +940,11 @@ export default function PatientDetailPage() {
                 >
                   إنهاء العلاج سريرياً
                 </button>
-              ) : (
+              ) : treatmentClosureSummary.requires_treatment_completion ? (
                 <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200">
                   العلاج مكتمل
                 </span>
-              )}
+              ) : null}
               {treatmentClosureSummary.file_status === 'closed' ? (
                 <button
                   type="button"
@@ -959,7 +974,7 @@ export default function PatientDetailPage() {
               {manualPushLoading ? 'جارٍ الإرسال…' : 'إرسال إشعار'}
             </button>
           )}
-          {patient && clinicId && !clinicLoading && activityType === 'clinic' && (
+          {patient && clinicId && !clinicLoading && enabledActivities.includes('clinic') && (
             <button
               type="button"
               onClick={() => setShowTransfer(true)}
@@ -968,7 +983,7 @@ export default function PatientDetailPage() {
               🩻 {t('patientRecord.transferToImaging')}
             </button>
           )}
-          {patient && clinicId && !clinicLoading && activityType === 'imaging_center' && (
+          {patient && clinicId && !clinicLoading && imagingEnabled && (
             <button
               type="button"
               onClick={() => setShowReverseTransfer(true)}
@@ -1064,15 +1079,15 @@ export default function PatientDetailPage() {
                   appointments={smartAppointments}
                   additionalTimelineItems={clinicalTimelineItems}
                   onOpenVisits={() => setTab('appointments')}
-                  onOpenFiles={() => setTab(studiesTab)}
+                  onOpenFiles={() => setTab(profileFilesTab)}
                   onOpenInvoices={() => setTab('financial')}
-                  onOpenReferrals={() => (imagingMode ? setTab('requests') : setShowTransfer(true))}
+                  onOpenReferrals={() => (imagingEnabled ? setTab('requests') : setShowTransfer(true))}
                   onEditPatient={openPatientEdit}
                   onOpenTimelineDetail={(item) => {
                     if (item.iconType === 'session') setTab(imagingMode ? 'requests' : 'sessions');
                     else if (item.iconType === 'medical') setTab(imagingMode ? 'studies' : 'prescriptions');
                     else if (item.iconType === 'invoice') setTab('financial');
-                    else if (item.iconType === 'file') setTab(studiesTab);
+                    else if (item.iconType === 'file') setTab(profileFilesTab);
                     else if (item.iconType === 'referral') setTab('requests');
                     else setTab('appointments');
                   }}
@@ -1184,7 +1199,7 @@ export default function PatientDetailPage() {
                 patientId={patient.id}
                 clinicSlug={clinicSlug}
                 authHeaders={authHeaders}
-                onOpenStudies={() => setTab(studiesTab)}
+                onOpenStudies={() => setTab(imagingEnabled ? 'studies' : profileFilesTab)}
                 onCountChange={(count) =>
                   setOverviewCounts((prev) =>
                     prev.referralsCount === count ? prev : { ...prev, referralsCount: count }
@@ -1343,7 +1358,7 @@ export default function PatientDetailPage() {
           onDone={(r) => setTransferMsg(r.ok ? r.message : null)}
         />
       )}
-      {showReverseTransfer && patient && clinicId && !clinicLoading && activityType === 'imaging_center' && (
+      {showReverseTransfer && patient && clinicId && !clinicLoading && imagingEnabled && (
         <ReverseTransferDialog
           clinicId={clinicId}
           sourcePatientId={patient.id}
@@ -1541,11 +1556,17 @@ export default function PatientDetailPage() {
               ) : treatmentModal.mode === 'close' ? (
                 <>
                   <p className="font-semibold text-amber-200">
-                    {treatmentClosureSummary.treatment_status !== 'completed'
+                    {treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.treatment_status !== 'completed'
                       ? 'لا يمكن إغلاق الملف قبل اكتمال العلاج سريرياً.'
+                      : treatmentClosureSummary.pending_imaging_count > 0
+                        ? `يوجد ${treatmentClosureSummary.pending_imaging_count} طلبات تصوير غير مكتملة.`
+                        : treatmentClosureSummary.upcoming_appointment_count > 0
+                          ? `توجد ${treatmentClosureSummary.upcoming_appointment_count} مواعيد قادمة.`
+                          : treatmentClosureSummary.balance_missing
+                            ? 'لا يوجد سجل رصيد موثوق؛ تلزم مراجعة مالية.'
                       : outstandingDebt > 0
                         ? 'العلاج مكتمل، لكن الملف بانتظار التسوية المالية.'
-                        : treatmentClosureSummary.invoice_count === 0
+                        : treatmentClosureSummary.requires_treatment_completion && treatmentClosureSummary.invoice_count === 0
                           ? 'لا توجد فاتورة أو مراجعة مالية موثقة؛ راجع الفواتير قبل الإغلاق.'
                         : 'جميع الشروط السريرية والمالية مكتملة.'}
                   </p>

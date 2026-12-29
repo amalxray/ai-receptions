@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { authorizeClinicRequest, roleDenied, ADMIN_ROLES } from '@/lib/services/clinicAuthorization';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 /**
  * DHS-OPS — activity catalog item admin (PUT/DELETE).
@@ -53,6 +54,9 @@ export async function PUT(req: Request, { params }: { params: { itemId: string }
     const gate = roleDenied(auth, ADMIN_ROLES);
     if (gate) return NextResponse.json({ error: 'لا تملك صلاحية إدارة النشاط' }, { status: 403 });
 
+    if (!(await clinicHasActivity(clinicId, t === 'imaging_services' ? 'imaging_center' : 'dental_lab'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
     const body = await req.json();
     const parsed = parseFor(t, body);
     if (!parsed.success) return NextResponse.json({ error: 'بيانات غير صحيحة', details: parsed.error.errors }, { status: 400 });
@@ -88,6 +92,9 @@ export async function DELETE(req: Request, { params }: { params: { itemId: strin
     const gate = roleDenied(auth, ADMIN_ROLES);
     if (gate) return NextResponse.json({ error: 'لا تملك صلاحية إدارة النشاط' }, { status: 403 });
 
+    if (!(await clinicHasActivity(clinicId, t === 'imaging_services' ? 'imaging_center' : 'dental_lab'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
     const { data, error } = await supabaseAdmin
       .from(t)
       .update({ deleted_at: new Date().toISOString(), active: false })

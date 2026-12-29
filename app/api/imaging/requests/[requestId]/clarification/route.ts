@@ -6,6 +6,7 @@ import { permissionDenied } from '@/lib/services/permissionGate';
 import { appendClarificationNote, isReferralTerminal, REFERRAL_NOTES_MAX } from '@/lib/services/referralWorkflow';
 import { notifyReferral } from '@/lib/notifications/referralNotifier';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 /**
  * REFERRAL CLARIFICATION — «طلب استكمال» (B20, reverse leg).
@@ -43,6 +44,9 @@ export async function POST(req: Request, { params }: { params: { requestId: stri
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = await permissionDenied(req, clinicId, 'manage_imaging_requests', { allowedRoles: DATA_ROLES });
     if (gate) return gate;
+    if (!(await clinicHasActivity(clinicId, 'clinic'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     const { data: request } = await supabaseAdmin
       .from('imaging_requests')

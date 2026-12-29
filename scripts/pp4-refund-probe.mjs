@@ -123,9 +123,9 @@ declare
   v_key_1         uuid := gen_random_uuid();
 begin
   -- two tenants + patients
-  insert into public.clinics (id, name, slug)
-    values (v_clinic_a, 'PP4 Probe A', 'pp4-probe-a-' || v_suffix),
-           (v_clinic_b, 'PP4 Probe B', 'pp4-probe-b-' || v_suffix);
+  insert into public.clinics (id, name, slug, activity_type, enabled_activities)
+    values (v_clinic_a, 'PP4 Probe A', 'pp4-probe-a-' || v_suffix, 'clinic', array['clinic']::public.activity_type[]),
+           (v_clinic_b, 'PP4 Probe B', 'pp4-probe-b-' || v_suffix, 'clinic', array['clinic']::public.activity_type[]);
   insert into public.patients (id, clinic_id, full_name, email)
     values (v_patient_a, v_clinic_a, 'PP4 Probe Patient', 'pp4-' || v_suffix || '@probe.local');
 

@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { authorizeClinicRequest, roleDenied, ADMIN_ROLES, DATA_ROLES } from '@/lib/services/clinicAuthorization';
 import { withActivityEntitlement, activityEntitlementErrorResponse, type ActivityCapabilityKey } from '@/lib/subscription/activityEntitlements';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 /**
  * DHS-OPS — activity requests (imaging_requests / lab_cases).
@@ -55,12 +56,16 @@ export async function GET(req: Request) {
     if (!clinicId) return NextResponse.json({ error: 'clinic_id is required' }, { status: 400 });
     if (!TABLE_ALLOWLIST.includes(table as RequestTable)) return NextResponse.json({ error: 'Invalid table' }, { status: 400 });
     const t = table as RequestTable;
+    const requiredActivity = t === 'imaging_requests' ? 'imaging_center' : 'dental_lab';
 
     const auth = await authorizeClinicRequest(req, clinicId);
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = roleDenied(auth, DATA_ROLES);
     if (gate) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
+    if (!(await clinicHasActivity(clinicId, requiredActivity))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
     const { data, error } = await supabaseAdmin
       .from(t)
       .select(SELECT_COLS[t])
@@ -87,12 +92,16 @@ export async function POST(req: Request) {
     if (!clinicId) return NextResponse.json({ error: 'clinic_id is required' }, { status: 400 });
     if (!TABLE_ALLOWLIST.includes(table as RequestTable)) return NextResponse.json({ error: 'Invalid table' }, { status: 400 });
     const t = table as RequestTable;
+    const requiredActivity = t === 'imaging_requests' ? 'imaging_center' : 'dental_lab';
 
     const auth = await authorizeClinicRequest(req, clinicId);
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = roleDenied(auth, ADMIN_ROLES);
     if (gate) return NextResponse.json({ error: 'لا تملك صلاحية إدارة النشاط' }, { status: 403 });
 
+    if (!(await clinicHasActivity(clinicId, requiredActivity))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
     const body = await req.json();
     const parsed = parseFor(t, body);
     if (!parsed.success) return NextResponse.json({ error: 'بيانات غير صحيحة', details: parsed.error.errors }, { status: 400 });
@@ -106,7 +115,7 @@ export async function POST(req: Request) {
           .single();
         if (error) throw new Error(error.message);
         return data;
-      });
+      }, requiredActivity);
       return NextResponse.json({ data }, { status: 201 });
     } catch (err) {
       const entRes = activityEntitlementErrorResponse(err);

@@ -53,7 +53,7 @@ export default function OverviewPage() {
   const locale = useLocale();
   const t = useTranslations('dashboard');
   const { isConfigured: isSupabaseConfigured, checkFailed } = useSupabaseConfig();
-  const { clinicId, clinicSlug, authHeaders, loading: clinicLoading, error: clinicError, activityType } = useClinicContext();
+  const { clinicId, clinicSlug, authHeaders, loading: clinicLoading, error: clinicError, activityType, enabledActivities } = useClinicContext();
   const labels = getActivityLabels(activityType);
   const todayAppointmentsLabel = locale === 'en' ? t('overviewPage.todayAppointments') : labels.appointmentsToday;
   const upcomingAppointmentsLabel = locale === 'en' ? t('overviewPage.upcomingAppointments') : labels.appointmentsUpcoming;
@@ -65,7 +65,7 @@ export default function OverviewPage() {
 
   useEffect(() => {
     let mounted = true;
-    if (!clinicId || activityType !== 'clinic') {
+    if (!clinicId || !enabledActivities.includes('clinic')) {
       setGoogleReviewUrl(null);
       setGoogleReviewError(null);
       return;
@@ -89,7 +89,7 @@ export default function OverviewPage() {
     }
     void loadGoogleReviewUrl();
     return () => { mounted = false; };
-  }, [activityType, authHeaders, clinicId, t]);
+  }, [enabledActivities, authHeaders, clinicId, t]);
 
   useEffect(() => {
     let mounted = true;
@@ -206,7 +206,7 @@ export default function OverviewPage() {
                 { label: t('overviewPage.openPatients'), href: '/dashboard/patients' },
                 { label: t('overviewPage.aiConversations'), href: '/dashboard/conversations' },
                 { label: t('overviewPage.knowledgeBase'), href: '/dashboard/knowledge-base' },
-                ...(activityType === 'clinic'
+                ...(enabledActivities.includes('clinic')
                   ? [{
                       label: t('overviewPage.requestGoogleReview'),
                       href: googleReviewUrl ?? (clinicSlug ? tenantDashboardUrl(clinicSlug, 'public-page') : '/dashboard/public-page'),
@@ -219,7 +219,7 @@ export default function OverviewPage() {
                 </a>
               ))}
             </div>
-            {activityType === 'clinic' && googleReviewError && (
+            {enabledActivities.includes('clinic') && googleReviewError && (
               <p role="status" className="mt-3 text-sm text-amber-300">{googleReviewError}</p>
             )}
           </section>

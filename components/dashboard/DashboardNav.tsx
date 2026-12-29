@@ -12,6 +12,7 @@ import {
 } from '@/lib/dashboard/dashboardData';
 import { groupNavLinks, hasNavModulePermission, type NavGroupId, type NavModule } from '@/lib/services/dashboardNavModel';
 import { tenantDashboardUrl } from '@/lib/services/dashboardPaths';
+import { addEnabledActivityWorkflows } from '@/lib/services/activityNavigation';
 import {
   moduleFromPathname,
   navTone,
@@ -82,6 +83,7 @@ const BASE_NAV: NavModule[] = [
 
 /** Imaging-center workflow modules — inserted right after `overview`. */
 const IMAGING_WORKFLOW: NavModule[] = [
+  { module: 'imaging', label: 'إدارة مركز التصوير' },
   { module: 'imaging-requests', label: 'طلبات الأشعة' },
   { module: 'referring-clinics', label: 'العيادات المحوِّلة' },
 ];
@@ -91,8 +93,12 @@ const IMAGING_WORKFLOW: NavModule[] = [
  * lab are different businesses — they must not share one flat nav list.
  * `null` falls back to clinic navigation (backward compatible).
  */
-export function getActivityNavigation(activity?: string | null): NavModule[] {
-  const type = activity ?? 'clinic';
+export function getActivityNavigation(activity?: string | readonly string[] | null): NavModule[] {
+  const activities: readonly string[] = typeof activity === 'string' ? [activity] : activity ?? ['clinic'];
+  const hasClinic = activities.includes('clinic');
+  const hasImaging = activities.includes('imaging_center');
+  const hasLab = activities.includes('dental_lab');
+  const type = hasClinic ? 'clinic' : hasImaging ? 'imaging_center' : hasLab ? 'dental_lab' : 'clinic';
   let modules = [...BASE_NAV];
 
   if (type === 'imaging_center') {
@@ -122,7 +128,13 @@ export function getActivityNavigation(activity?: string | null): NavModule[] {
     modules.splice(overviewIdx + 1, 0, { module: 'referring-clinics', label: 'العيادات المحوِّلة' });
   }
 
-  return modules;
+  return addEnabledActivityWorkflows(modules, activities, {
+    imaging_center: IMAGING_WORKFLOW,
+    dental_lab: [
+      { module: 'referring-clinics', label: 'عيادات محوّلة' },
+      { module: 'lab', label: 'إدارة حالات المختبر' },
+    ],
+  });
 }
 
 // Role-gated modules. UI gating is convenience only — real enforcement happens
@@ -156,12 +168,12 @@ const MODULE_FEATURES: Partial<Record<string, FeatureKey>> = {
 
 export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' | 'drawer' }) {
   const pathname = usePathname();
-  const { role, clinicId, clinicSlug, activityType, authHeaders } = useClinicContext();
+  const { role, clinicId, clinicSlug, activityType, enabledActivities, authHeaders } = useClinicContext();
   const locale = useLocale();
   const t = useTranslations('dashboard');
   const isAdmin = role === 'owner' || role === 'manager';
   const groups = useMemo(() => {
-    const modules = getActivityNavigation(activityType);
+    const modules = getActivityNavigation(enabledActivities);
     const grouped = groupNavLinks(modules);
     const marketing = modules.find((item) => item.module === 'marketing');
     const positioned = marketing ? grouped.map((group) => ({
@@ -179,7 +191,7 @@ export default function DashboardNav({ surface = 'drawer' }: { surface?: 'bar' |
         label: t.has(`nav.${item.module}`) ? t(`nav.${item.module}`) : item.label,
       })),
     }));
-  }, [activityType, clinicSlug, locale, t]);
+  }, [enabledActivities, clinicSlug, locale, t]);
   const firstGroupId = groups.length > 0 ? groups[0].id : undefined;
   /** The module the user is looking at right now — drives tab + card highlight. */
   const activeModule = moduleFromPathname(pathname);

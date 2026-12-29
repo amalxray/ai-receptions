@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 import { ADMIN_ROLES, authorizeClinicRequest, roleDenied } from '@/lib/services/clinicAuthorization';
 import { MEDICAL_BUCKET, validateMedicalFile } from '@/lib/services/medicalFiles';
 import { logEvent } from '@/lib/server/logging';
@@ -43,6 +44,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     }
     const gate = roleDenied(auth, ADMIN_ROLES);
     if (gate) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!(await clinicHasActivity(clinicId, 'clinic'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     const body = await req.json().catch(() => null);
     const parsed = bodySchema.safeParse(body);

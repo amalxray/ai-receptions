@@ -8,7 +8,7 @@ import {
   type PublicThemeSettings,
 } from '@/lib/services/clinicPublicConfig';
 import { resolveGoogleReviewSettings } from '@/lib/services/googleReviewSettings';
-import { normalizeActivityType, type ActivityType } from '@/lib/services/activityTypes';
+import { normalizeActivityType, resolveEnabledActivities, type ActivityType } from '@/lib/services/activityTypes';
 import { clinicSpaceUrl } from '@/lib/vercel/domains';
 import {
   resolveTenantPublicUrl,
@@ -53,6 +53,7 @@ export type ActivityPublicSpace = {
   slug: string;
   clinicId: string;
   activityType: ActivityType;
+  enabledActivities: ActivityType[];
   name: string;
   logo: string | null;
   logoSourceUrl: string | null;
@@ -221,7 +222,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     getPublicClinicProfile({ slug }, clinic),
     supabaseAdmin
       .from('clinics')
-      .select('activity_type, settings')
+      .select('activity_type, enabled_activities, settings')
       .eq('id', clinic.id)
       .is('deleted_at', null)
       .maybeSingle(),
@@ -229,21 +230,25 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
   if (!profile) return null;
 
   const activityType = normalizeActivityType(activityRow.data?.activity_type ?? 'clinic');
+  const enabledActivities = resolveEnabledActivities(activityRow.data?.enabled_activities, activityType);
   const publicProfile = readPublicProfile(activityRow.data?.settings, activityType);
   const googleReviewSettings = resolveGoogleReviewSettings(activityRow.data?.settings, activityType, slug);
   const settings = activityRow.data?.settings as { public_profile?: { sections_order?: unknown; social_share?: unknown } | null } | null;
   const savedOrder = settings?.public_profile?.sections_order;
   const sectionOrder = publicProfile.sections_order ?? normalizePublicSectionOrder(savedOrder);
 
-  const domainCatalogPromise = activityType === 'imaging_center'
-    ? readDomainCatalog(clinic.id, 'imaging_services')
-    : activityType === 'dental_lab'
+  const domainCatalogPromises = [
+    enabledActivities.includes('imaging_center')
+      ? readDomainCatalog(clinic.id, 'imaging_services')
+      : Promise.resolve([] as ActivityDomainService[]),
+    enabledActivities.includes('dental_lab')
       ? readDomainCatalog(clinic.id, 'lab_services')
-      : Promise.resolve([] as ActivityDomainService[]);
+      : Promise.resolve([] as ActivityDomainService[]),
+  ];
   // The public content tables are independent once the tenant id is known.
   // Resolve them together so one slow table no longer holds up every later read.
-  const [domainCatalog, mediaResult, contentResults, beforeAfterResult, badgesResult] = await Promise.all([
-    domainCatalogPromise,
+  const [[imagingCatalog, labCatalog], mediaResult, contentResults, beforeAfterResult, badgesResult] = await Promise.all([
+    Promise.all(domainCatalogPromises),
     supabaseAdmin
       .from('clinic_public_media')
       .select('id, media_type, public_url, cover_url, title, caption, alt_text, category')
@@ -276,8 +281,8 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
       .order('display_order', { ascending: true })
       .limit(24),
   ]);
-  const imagingServices = activityType === 'imaging_center' ? domainCatalog : [];
-  const labServices = activityType === 'dental_lab' ? domainCatalog : [];
+  const imagingServices = imagingCatalog;
+  const labServices = labCatalog;
 
   // Owner-managed public gallery — enabled rows only (presentation-only).
   const { data: mediaRows } = mediaResult;
@@ -352,6 +357,7 @@ export async function getActivityPublicSpace(slug: string): Promise<ActivityPubl
     slug: profile.slug,
     clinicId: clinic.id,
     activityType,
+    enabledActivities,
     name: profile.name,
     logo: profile.logo,
     logoSourceUrl: profile.logoSourceUrl,
@@ -420,6 +426,7 @@ type SpaceRow = {
   slug: string;
   name: string;
   activity_type: ActivityType;
+  enabled_activities: unknown;
   city: string | null;
   area: string | null;
   settings: unknown;
@@ -436,7 +443,7 @@ export async function getActivitySpaceEntries(
 ): Promise<ActivitySpaceSeoEntry[]> {
   const { data, error } = await supabaseAdmin
     .from('clinics')
-    .select('id, slug, name, activity_type, city, area, settings')
+    .select('id, slug, name, activity_type, enabled_activities, city, area, settings')
     .is('deleted_at', null)
     .limit(400);
   if (error) throw new Error(error.message);
@@ -463,14 +470,16 @@ export async function getActivitySpaceEntries(
     }
   }
 
-  return eligibleRows.map((r) => ({
-      kind: normalizeActivityType(r.activity_type),
+  return eligibleRows.flatMap((r) =>
+    resolveEnabledActivities(r.enabled_activities, r.activity_type).map((kind) => ({
+      kind,
       slug: r.slug,
       name: r.name,
       city: r.city ?? null,
       area: r.area ?? null,
       ...(options.includeArticles ? { articles: articlesByClinic.get(r.id) ?? [] } : {}),
-    }));
+    }))
+  );
 }
 
 export type EligibleCenter = {
@@ -494,6 +503,7 @@ type EligibleActivitySpaceRow = {
   name: string;
   slug: string;
   activity_type: ActivityType;
+  enabled_activities: unknown;
   city: string | null;
   area: string | null;
   address_detail: string | null;
@@ -512,17 +522,20 @@ async function getEligibleActivitySpaces<T extends ActivityType>(
 ): Promise<Array<Omit<EligibleCenter, 'activityType'> & { activityType: T }>> {
   const { data, error } = await supabaseAdmin
     .from('clinics')
-    .select('id, name, slug, activity_type, city, area, address_detail, phone, settings')
+    .select('id, name, slug, activity_type, enabled_activities, city, area, address_detail, phone, settings')
     .is('deleted_at', null)
     .limit(400);
   if (error) throw new Error(error.message);
 
   const rows = (data ?? []) as unknown as EligibleActivitySpaceRow[];
-  const spaces = rows.filter(
-    (row): row is EligibleActivitySpaceRow & { activity_type: T } =>
-      activityTypes.includes(normalizeActivityType(row.activity_type) as T) &&
-      readDiscoveryFlag(row.settings)
-  );
+  const spaces = rows.flatMap((row) => {
+    const requestedActivity = activityTypes.find((activity) =>
+      resolveEnabledActivities(row.enabled_activities, row.activity_type).includes(activity)
+    );
+    return requestedActivity && readDiscoveryFlag(row.settings)
+      ? [{ ...row, selected_activity_type: requestedActivity }]
+      : [];
+  });
   if (spaces.length === 0) return [];
 
   const clinicIds = spaces.map((space) => space.id);
@@ -558,7 +571,7 @@ async function getEligibleActivitySpaces<T extends ActivityType>(
       id: space.id,
       name: space.name,
       slug: space.slug,
-      activityType: normalizeActivityType(space.activity_type),
+      activityType: space.selected_activity_type,
       city: space.city ?? null,
       area: space.area ?? null,
       address: space.address_detail ?? null,

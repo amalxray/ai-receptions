@@ -50,7 +50,13 @@ async function registerClinic(email, password, clinicName, slug) {
     // 2. Create clinic
     const { data: clinic, error: clinicErr } = await admin
       .from('clinics')
-      .insert({ name: clinicName, slug, settings: { timezone: 'Asia/Jerusalem', default_appointment_duration_minutes: 30 } })
+      .insert({
+        name: clinicName,
+        slug,
+        activity_type: 'clinic',
+        enabled_activities: ['clinic'],
+        settings: { timezone: 'Asia/Jerusalem', default_appointment_duration_minutes: 30 },
+      })
       .select('id, name, slug')
       .single();
     if (clinicErr) throw new Error(clinicErr.message);

@@ -36,11 +36,14 @@ export async function POST(req: Request) {
 
     const { data: clinicActivity, error: clinicActivityError } = await supabaseAdmin
       .from('clinics')
-      .select('activity_type')
+      .select('activity_type, enabled_activities')
       .eq('id', clinicId)
       .maybeSingle();
     if (clinicActivityError) throw clinicActivityError;
-    if (!clinicActivity || normalizeActivityType(clinicActivity.activity_type) !== activityType) {
+    const enabledActivities = Array.isArray(clinicActivity?.enabled_activities)
+      ? clinicActivity.enabled_activities
+      : [normalizeActivityType(clinicActivity?.activity_type)];
+    if (!clinicActivity || !enabledActivities.includes(activityType)) {
       return NextResponse.json({ error: 'نوع الخدمة لا يطابق العيادة' }, { status: 400 });
     }
 

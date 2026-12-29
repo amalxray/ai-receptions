@@ -209,28 +209,30 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
   }
   const locale = 'ar';
   const displayName = getPublicClinicName(space);
-  const servicesTable =
-    space.activityType === 'imaging_center' ? 'imaging_services' :
-    space.activityType === 'dental_lab' ? 'lab_services' :
-    'clinic_services';
+  const serviceTables = space.enabledActivities.map((activity) =>
+    activity === 'imaging_center' ? 'imaging_services' :
+    activity === 'dental_lab' ? 'lab_services' :
+    'clinic_services'
+  );
 
-  const [reviews, servicesResult, subscriptionAccess] = await Promise.all([
+  const [reviews, serviceResults, subscriptionAccess] = await Promise.all([
     loadReviews(space.clinicId),
-    supabaseAdmin
-      .from(servicesTable)
+    Promise.all(serviceTables.map((table) => supabaseAdmin
+      .from(table)
       .select('id, name, price, price_min, price_max, duration_minutes, description')
       .eq('clinic_id', space.clinicId)
       .eq('active', true)
       .order('name', { ascending: true })
-      .limit(6),
+      .limit(6))),
     getClinicSubscriptionAccess(space.clinicId),
   ]);
-  const { data: services, error: servicesError } = servicesResult;
+  const servicesError = serviceResults.find((result) => result.error)?.error;
+  const services = serviceResults.flatMap((result) => result.data ?? []);
   if (servicesError) {
     logEvent('public_clinic_services_load_failed', {
       clinic_id: space.clinicId,
       activity_type: space.activityType,
-      table: servicesTable,
+      tables: serviceTables,
       error: servicesError.message,
     }, 'error');
     throw new Error('PUBLIC_CLINIC_SERVICES_LOAD_FAILED');
@@ -262,7 +264,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
     <PublicServicesCard
       sectionKey="clinic_services"
       clinicId={space.clinicId}
-      services={services ?? []}
+      services={services}
       activityType={space.activityType}
       currency={currency}
     />
@@ -273,7 +275,7 @@ export default async function ActivitySpacePage({ params }: ActivitySpacePagePro
     <ReviewsSection
       clinicName={displayName}
       clinicSlug={params.slug}
-      showReviewerCategory={space.activityType === 'imaging_center'}
+      showReviewerCategory={space.enabledActivities.includes('imaging_center')}
       googleReviewUrl={shouldShowGoogleReviewButton(space.activityType, space.googleReviewEnabled, space.googleReviewUrl)
         ? space.googleReviewUrl
         : null}

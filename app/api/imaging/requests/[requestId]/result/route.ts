@@ -5,6 +5,7 @@ import { authorizeClinicRequest, ADMIN_ROLES, DATA_ROLES } from '@/lib/services/
 import { permissionDenied } from '@/lib/services/permissionGate';
 import { notifyReferral } from '@/lib/notifications/referralNotifier';
 import { logEvent } from '@/lib/server/logging';
+import { clinicHasActivity } from '@/lib/services/clinicActivities';
 
 /**
  * IMAGING RESULT — the completed study (images) + report finalized by the
@@ -31,6 +32,9 @@ export async function POST(req: Request, { params }: { params: { requestId: stri
     if (!auth.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: auth.status });
     const gate = await permissionDenied(req, clinicId, 'manage_imaging_requests', { allowedRoles: ADMIN_ROLES });
     if (gate) return gate;
+    if (!(await clinicHasActivity(clinicId, 'imaging_center'))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
 
     const { data: request } = await supabaseAdmin
       .from('imaging_requests')
@@ -125,6 +129,10 @@ export async function GET(req: Request, { params }: { params: { requestId: strin
       return NextResponse.json({ error: 'لا تملك صلاحية الاطلاع على هذه النتيجة' }, { status: 403 });
     }
 
+    const requiredActivity = request.clinic_id === clinicId ? 'imaging_center' : 'clinic';
+    if (!(await clinicHasActivity(clinicId, requiredActivity))) {
+      return NextResponse.json({ error: 'ACTIVITY_NOT_ENABLED' }, { status: 403 });
+    }
     const { data: result, error } = await supabaseAdmin
       .from('imaging_results')
       .select('*')
