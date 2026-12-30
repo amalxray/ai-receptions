@@ -14,6 +14,7 @@
  */
 
 import { calculatePatientAge, formatAgeAr } from '@/lib/patientAge';
+import { formatDateOnlyAr, formatTimeOnlyAr } from '@/lib/clinic/formatting';
 import { normalizePhoneForWhatsApp } from '@/lib/utils/whatsapp';
 export { buildWhatsAppHref, normalizePhoneForWhatsApp } from '@/lib/utils/whatsapp';
 
@@ -929,16 +930,7 @@ export const CHANNEL_AR: Record<ReminderChannel, string> = {
 
 export function formatDateAr(iso?: string | null): string {
   if (!iso) return 'بدون تاريخ';
-  const day = iso.slice(0, 10);
-  try {
-    return new Date(`${day}T00:00:00`).toLocaleDateString('ar', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-  } catch {
-    return day;
-  }
+  return formatDateOnlyAr(iso);
 }
 
 /** Reminder card body — sent over WhatsApp directly or queued as SMS/email. */
@@ -951,7 +943,7 @@ export function buildReminderMessage(params: {
 }): string {
   const lines = [`مرحبًا ${params.patientName} 👋`];
   if (params.date) {
-    const when = `${formatDateAr(params.date)}${params.time ? ` الساعة ${params.time.slice(0, 5)}` : ''}`;
+    const when = `${formatDateAr(params.date)}${params.time ? ` الساعة ${formatTimeOnlyAr(params.time) ?? params.time.slice(0, 5)}` : ''}`;
     lines.push(`تذكير بموعدك${params.service ? ` (${params.service})` : ''} يوم ${when}.`);
   } else {
     lines.push('تذكير بموعدك القادم في العيادة.');

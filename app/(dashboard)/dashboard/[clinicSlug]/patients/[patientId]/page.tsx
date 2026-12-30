@@ -37,6 +37,7 @@ import PatientPrescriptionsPanel from '@/components/dashboard/patients/PatientPr
 import PatientTreatmentPlansPanel from '@/components/dashboard/patients/PatientTreatmentPlansPanel';
 import PatientImagingRequestsPanel from '@/components/dashboard/patients/PatientImagingRequestsPanel';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
+import { formatDateOnlyAr, formatTimeOnlyAr, formatDateTimeAr } from '@/lib/clinic/formatting';
 import {
   belongsToPatient,
   filesTabKey,
@@ -887,8 +888,8 @@ export default function PatientDetailPage() {
             id: `clinical-session:${String(session.id)}`,
             title: status === 'superseded' ? 'تصحيح جلسة علاجية موثق' : 'جلسة علاجية منظمة',
             subtitle: arabicPatientDisplay(String(session.diagnosis || session.visit_reason || procedureLabel || 'تفاصيل الجلسة')),
-            date: stamp.slice(0, 10),
-            time: stamp.length > 15 ? stamp.slice(11, 16) : undefined,
+            date: formatDateOnlyAr(stamp),
+            time: formatTimeOnlyAr(stamp),
             status: status === 'finalized' ? 'completed' : status === 'superseded' || status === 'voided' ? 'cancelled' : 'in_progress',
             iconType: 'session',
             sessionStatus: status === 'finalized' || status === 'superseded' ? 'done' : status === 'voided' ? 'cancelled' : 'planned',
@@ -905,8 +906,8 @@ export default function PatientDetailPage() {
               id: `prescription-version:${String(version.id)}`,
               title: version.supersedes_version_id ? 'إصدار وصفة طبية معدّل' : 'إصدار وصفة طبية',
               subtitle: medicationNames || `الإصدار ${String(version.version_number ?? '')}`,
-              date: stamp.slice(0, 10),
-              time: stamp.length > 15 ? stamp.slice(11, 16) : undefined,
+              date: formatDateOnlyAr(stamp),
+              time: formatTimeOnlyAr(stamp),
               status: 'completed',
               iconType: 'medical',
             });
@@ -918,8 +919,8 @@ export default function PatientDetailPage() {
               id: `prescription-event:${String(event.id)}`,
               title: 'توثيق إيقاف دواء',
               subtitle: String(event.reason || 'سبب الإيقاف محفوظ في الوصفة'),
-              date: stamp.slice(0, 10),
-              time: stamp.length > 15 ? stamp.slice(11, 16) : undefined,
+              date: formatDateOnlyAr(stamp),
+              time: formatTimeOnlyAr(stamp),
               status: 'completed',
               iconType: 'medical',
             });
@@ -1367,7 +1368,7 @@ export default function PatientDetailPage() {
                         </div>
                         <div className="mt-1 text-xs text-slate-400">
                           <span>{COMMUNICATION_CHANNEL_AR[comm.channel] ?? comm.channel}</span>
-                          {comm.sent_at ? ` • ${t('patientRecord.sent')}: ${comm.sent_at.slice(0, 16).replace('T', ' ')}` : ''}
+                          {comm.sent_at ? ` • ${t('patientRecord.sent')}: ${formatDateTimeAr(comm.sent_at)}` : ''}
                           {comm.attempt_count > 0 ? ` • ${t('patientRecord.attempts')}: ${comm.attempt_count}` : ''}
                         </div>
                         {comm.last_error && <div className="mt-1 text-xs text-red-400">{t('patientRecord.error')} {comm.last_error}</div>}

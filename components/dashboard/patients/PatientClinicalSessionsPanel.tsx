@@ -93,7 +93,7 @@ function sessionErrorMessage(code: unknown, fallback: string) {
 
 function localDateTime() {
   const date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
-  return date.toISOString().slice(0, 16);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 function assignmentLabel(assignment: FdiToothAssignment) {
@@ -478,13 +478,13 @@ export default function PatientClinicalSessionsPanel({
     setCorrectionReason('');
     setEditingId('');
     setProviderId(String(session.provider_id ?? ''));
-    setOccurredAt(String(session.occurred_at ?? localDateTime()).slice(0, 16));
+    setOccurredAt(String(session.occurred_at ?? localDateTime()));
     setComplaint(String(session.complaint ?? ''));
     setVisitReason(String(session.visit_reason ?? ''));
     setExamination(String(session.examination ?? ''));
     setDiagnosis(String(session.diagnosis ?? ''));
     setClinicalNote(String(session.clinical_note ?? ''));
-    setFollowUpAt(String(session.follow_up_at ?? '').slice(0, 16));
+    setFollowUpAt(String(session.follow_up_at ?? ''));
     setFollowUpNote(String(session.follow_up_note ?? ''));
     setProcedures(session.procedures.map((item: any) => ({
       key: crypto.randomUUID(),
@@ -640,13 +640,13 @@ export default function PatientClinicalSessionsPanel({
                     setEditingId(session.id);
                     setCorrectionTarget('');
                     setProviderId(String(session.provider_id ?? ''));
-                    setOccurredAt(String(session.occurred_at ?? localDateTime()).slice(0, 16));
+    setOccurredAt(String(session.occurred_at ?? localDateTime()));
                     setComplaint(String(session.complaint ?? ''));
                     setVisitReason(String(session.visit_reason ?? ''));
                     setExamination(String(session.examination ?? ''));
                     setDiagnosis(String(session.diagnosis ?? ''));
                     setClinicalNote(String(session.clinical_note ?? ''));
-                    setFollowUpAt(String(session.follow_up_at ?? '').slice(0, 16));
+    setFollowUpAt(String(session.follow_up_at ?? ''));
                     setFollowUpNote(String(session.follow_up_note ?? ''));
                     setProcedures(session.procedures.map((item: any) => ({
                       key: crypto.randomUUID(),
