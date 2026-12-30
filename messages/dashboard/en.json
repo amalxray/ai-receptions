@@ -1168,7 +1168,7 @@
     "preview": "Preview",
     "preparingPreview": "Preparing preview...",
     "closePreview": "Close preview",
-    "panoramaAnalysis": "Panorama image analysis",
+    "panoramaAnalysis": "X-ray Analysis",
     "checkAnalysisTool": "Could not check panorama analysis availability.",
     "analysisDisabled": "Panorama analysis is not enabled for this system.",
     "prepareOriginalImage": "Could not prepare the original image for analysis.",
