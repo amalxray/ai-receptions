@@ -56,6 +56,34 @@ describe('clinical session draft flow', () => {
     expect(panel).toContain('await load()');
   });
 
+  it('links plan item to session procedure with FDI tooth, stage, service_id, and plan ids', () => {
+    const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
+    // PlanItem type includes service_id
+    expect(panel).toContain('service_id: string | null');
+    // selectProcedurePlanItem sets all required fields from plan item
+    expect(panel).toContain('planId: plan?.id ?? \'\'');
+    expect(panel).toContain('versionId: version?.id ?? \'\'');
+    expect(panel).toContain('itemId: item.id');
+    expect(panel).toContain('serviceId: item.service_id ?? \'\'');
+    expect(panel).toContain('assignment: item.tooth_assignment');
+    expect(panel).toContain('stageNumber: item.stage_number');
+    // Payload passes plan ids, service_id, tooth_assignment, stage_number to session
+    expect(panel).toContain('plan_id: item.planId || null');
+    expect(panel).toContain('plan_version_id: item.versionId || null');
+    expect(panel).toContain('plan_item_id: item.itemId || null');
+    expect(panel).toContain('service_id: item.serviceId || null');
+    expect(panel).toContain('tooth_assignment: item.assignment');
+    expect(panel).toContain('stageNumber: stageNumberForProcedure(item.plan_item_id)');
+    expect(panel).toContain('stageNumber: item.stage_number');
+    // Tooth not re-selectable when linked to plan (readOnly chart)
+    expect(panel).toContain('readOnly={Boolean(procedure.itemId)}');
+    // Dropdown shows tooth number and stage for clarity
+    expect(panel).toContain('assignmentLabel(item.tooth_assignment)');
+    expect(panel).toContain('مرحلة {item.stage_number}');
+    // Clear distinction: custom procedure vs plan-linked
+    expect(panel).toContain('علاج غير موجود في الخطة (بدون خطة)');
+  });
+
   it('previews the same patient files on demand without duplicate attachments and adapts to narrow screens', () => {
     const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
     const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261228000200_patient_clinical_sessions.sql'), 'utf8');

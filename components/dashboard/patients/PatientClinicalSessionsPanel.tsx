@@ -14,6 +14,7 @@ import PatientPdfPreviewButton from '@/components/dashboard/patients/PatientPdfP
 
 type PlanItem = {
   id: string;
+  service_id: string | null;
   service_name_snapshot: string;
   description: string;
   diagnosis: string;
@@ -297,11 +298,11 @@ export default function PatientClinicalSessionsPanel({
     setDentition(inferDentitionFromFdiAssignment(item.tooth_assignment, dentition));
     setProcedure((current) => ({
       ...current,
-      planId: plan?.id ?? '',
-      versionId: version?.id ?? '',
-      itemId: item.id,
-      serviceId: '',
-      name: item.service_name_snapshot,
+        planId: plan?.id ?? '',
+        versionId: version?.id ?? '',
+        itemId: item.id,
+        serviceId: item.service_id ?? '',
+        name: item.service_name_snapshot,
       description: item.description || 'تنفيذ عنصر الخطة المعتمد',
       diagnosis: item.diagnosis || '',
       completionCriterion: '',
@@ -391,7 +392,7 @@ export default function PatientClinicalSessionsPanel({
       return;
     }
     if (procedure.assignment.scope === 'teeth' && procedure.assignment.tooth_numbers.length === 0) {
-      setError('اختر الأسنان التي عولجت فعلياً أو اختر إجراء مخصصاً من دون أسنان.');
+      setError('اختر الأسنان التي عولجت فعلياً أو اختر علاجاً غير موجود في الخطة من دون أسنان.');
       return;
     }
     if (procedure.assignment.scope === 'teeth' && procedure.status !== 'not_performed' && procedure.teeth.length !== procedure.assignment.tooth_numbers.length) {
@@ -837,26 +838,26 @@ export default function PatientClinicalSessionsPanel({
           <h4 className="font-bold">إجراء منفذ في الجلسة</h4>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <label className="text-xs font-semibold sm:col-span-2">
-              إجراء من خطة معتمدة أو إجراء مخصص
+              إجراء من خطة معتمدة أو علاج غير موجود في الخطة
               <select
                 value={procedure.itemId}
                 onChange={(event) => selectProcedurePlanItem(event.target.value)}
                 className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"
               >
-                <option value="">إجراء مخصص</option>
-                {plans.flatMap((plan) =>
-                  plan.versions
-                    .filter((version) => version.status === 'approved')
-                    .flatMap((version) =>
-                      version.items.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {arabicPatientDisplay(plan.title)} · {arabicPatientDisplay(item.service_name_snapshot)} · إصدار {version.version_number}
-                        </option>
-                      )),
-                    ),
-                )}
+                  <option value="">علاج غير موجود في الخطة (بدون خطة)</option>
+                  {plans.flatMap((plan) =>
+                    plan.versions
+                      .filter((version) => version.status === 'approved')
+                      .flatMap((version) =>
+                        version.items.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {arabicPatientDisplay(item.service_name_snapshot)} — {assignmentLabel(item.tooth_assignment)} — مرحلة {item.stage_number} · {arabicPatientDisplay(plan.title)} · إصدار {version.version_number}
+                          </option>
+                        )),
+                      ),
+                  )}
               </select>
-              <span className="mt-1 block text-[11px] font-normal text-slate-600">ربط الخطة اختياري للمسودة؛ اختر «إجراء مخصص» إذا لم يكن الإجراء من عنصر معتمد.</span>
+              <span className="mt-1 block text-[11px] font-normal text-slate-600">ربط الخطة اختياري للمسودة؛ اختر «علاج غير موجود في الخطة» إذا لم يكن العلاج من عنصر معتمد.</span>
             </label>
             {procedure.itemId ? (
               <div className="sm:col-span-2 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-950">
