@@ -129,6 +129,8 @@ export interface AiXrayAnalyzerProps {
   imageAlt?: string;
   className?: string;
   onImageError?: () => void;
+  /** When true, render only the image viewer (no analysis settings/results). */
+  viewOnly?: boolean;
 }
 
 const categoryStyles: Record<string, CategoryStyle> = {
@@ -198,6 +200,7 @@ export default function AiXrayAnalyzer({
   imageAlt = 'Dental panoramic X-ray',
   className = '',
   onImageError,
+  viewOnly = false,
 }: AiXrayAnalyzerProps) {
   const prefersReducedMotion = useReducedMotion();
   const imageRef = useRef<HTMLImageElement>(null);
@@ -627,63 +630,6 @@ export default function AiXrayAnalyzer({
         </div>
       )}
 
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">محطة تحليل الأشعة</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            كبّر الصورة تدريجياً، وافحص النتائج أو أضف ملاحظات مرئية على الصورة.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => analyzeImage('advanced')}
-            disabled={isAnalyzing || !consent || !imageFile}
-            className="group inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-600 px-5 py-2.5 font-bold text-white shadow-lg shadow-indigo-600/20 transition hover:-translate-y-0.5 hover:shadow-xl hover:shadow-indigo-600/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-300 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isAnalyzing ? (
-              <ScanLine className="h-5 w-5 animate-pulse" aria-hidden="true" />
-            ) : (
-              <Sparkles className="h-5 w-5 transition-transform group-hover:rotate-12" aria-hidden="true" />
-            )}
-            <span>{isAnalyzing ? 'جارٍ تحليل الصورة...' : 'تحليل بالذكاء الاصطناعي'}</span>
-          </button>
-
-          <label className="flex min-w-[210px] flex-col gap-1 text-xs font-medium text-slate-600" dir="rtl">
-            <span className="text-[11px] font-semibold text-slate-500">حساسية التحليل</span>
-            <select
-              value={confidenceThreshold}
-              onChange={(event) => setConfidenceThreshold(Number(event.target.value))}
-              disabled={isAnalyzing}
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm outline-none transition focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/20 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <option value={0.4}>فحص سريع (40٪)</option>
-              <option value={0.25}>فحص متوازن (25٪)</option>
-              <option value={0.15}>فحص دقيق (15٪)</option>
-            </select>
-          </label>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditMode((current) => !current);
-              setDrawingTool('select');
-              setSelectedAnnotationId(null);
-              setShowTermPicker(false);
-            }}
-            aria-pressed={editMode}
-            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-              editMode
-                ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-            {editMode ? 'إنهاء التحرير' : 'تحرير العلامات'}
-          </button>
-        </div>
-      </div>
-
       <AnimatePresence initial={false}>
         {error && (
           <motion.div
@@ -700,14 +646,63 @@ export default function AiXrayAnalyzer({
       </AnimatePresence>
 
       <div
-        className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)_minmax(16rem,1fr)]"
+        className={`grid min-w-0 gap-4 ${viewOnly ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-[minmax(16rem,24%)_minmax(0,52%)_minmax(16rem,24%)]'}`}
         style={{ direction: 'ltr' }}
       >
-        <aside
-          className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
-          dir="rtl"
-          aria-label="تصفية فئات الاكتشاف"
-        >
+{!viewOnly && (
+          <aside
+            className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
+            dir="rtl"
+            aria-label="إعدادات تحليل الأشعة"
+          >
+{!hasAnalyzed && !viewOnly && (
+            <div className="mb-3 space-y-2 rounded-xl border border-amber-300/30 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
+              <label className="flex cursor-pointer items-start gap-2">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(event) => setConsent(event.target.checked)}
+                  className="mt-0.5 accent-indigo-600"
+                />
+                <span>✅ موافقة المريض (أو وليه) قبل التحليل.</span>
+              </label>
+            </div>
+          )}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => analyzeImage('advanced')}
+              disabled={isAnalyzing || !consent || !imageFile}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-600 px-4 py-2 text-sm font-bold text-white shadow transition disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isAnalyzing ? 'جارٍ...' : 'تحليل بالذكاء الاصطناعي'}
+            </button>
+            <select
+              value={confidenceThreshold}
+              onChange={(event) => setConfidenceThreshold(Number(event.target.value))}
+              disabled={isAnalyzing}
+              className="min-h-10 rounded-xl border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
+            >
+              <option value={0.4}>سريع 40%</option>
+              <option value={0.25}>متوازن 25%</option>
+              <option value={0.15}>دقيق 15%</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setEditMode((c) => !c);
+                setDrawingTool('select');
+                setSelectedAnnotationId(null);
+                setShowTermPicker(false);
+              }}
+              aria-pressed={editMode}
+              className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${
+                editMode ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {editMode ? 'إنهاء التحرير' : 'تحرير العلامات'}
+            </button>
+          </div>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-bold text-white">الفئات</h3>
@@ -780,7 +775,8 @@ export default function AiXrayAnalyzer({
               })}
             </ul>
           )}
-        </aside>
+          </aside>
+          )}
 
         <div className="min-w-0 space-y-3" dir="rtl">
           {editMode && (
@@ -1369,11 +1365,12 @@ export default function AiXrayAnalyzer({
         </div>
         </div>
 
-        <aside
-          className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
-          dir="rtl"
-          aria-label="نتائج تحليل الأشعة"
-        >
+{!viewOnly && (
+          <aside
+            className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
+            dir="rtl"
+            aria-label="نتائج تحليل الأشعة"
+          >
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
               <h3 className="font-bold text-white">النتائج ({predictions.length})</h3>
@@ -1456,8 +1453,9 @@ export default function AiXrayAnalyzer({
               })}
             </ul>
           )}
-        </aside>
-      </div>
-    </section>
+</aside>
+          )}
+        </div>
+      </section>
   );
 }

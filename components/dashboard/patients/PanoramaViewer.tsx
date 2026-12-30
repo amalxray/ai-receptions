@@ -17,7 +17,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import PanoramaAiAnalysis from './PanoramaAiAnalysis';
+import AiXrayAnalyzer from '@/components/features/AiXrayAnalyzer';
 import { getCachedMedicalFileUrl } from '@/lib/services/medicalFileSignedUrlCache';
 
 type PanoramaViewerProps = {
@@ -43,6 +43,7 @@ export default function PanoramaViewer({
 }: PanoramaViewerProps) {
   const t = useTranslations('dashboard');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [brightness, setBrightness] = useState(100);
@@ -71,6 +72,14 @@ export default function PanoramaViewer({
         authHeaders,
       });
       setImageUrl(url);
+      // Fetch blob for analysis (no new storage upload)
+      try {
+        const res = await fetch(url, { mode: 'cors', cache: 'no-store' });
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blob.size) setImageFile(new File([blob], filename, { type: blob.type }));
+        }
+      } catch {}
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : 'تعذر تحميل صورة البانوراما',
@@ -257,149 +266,47 @@ export default function PanoramaViewer({
         </div>
       </div>
 
-      {/* Image editing toolbar (always visible beside/below the image) */}
-      <div
-        className={`flex flex-wrap items-center justify-center gap-2 px-4 py-2 bg-slate-900/90 border-b border-slate-800 ${
-          isFullscreen ? 'sticky top-0 z-10 backdrop-blur-sm' : ''
-        }`}
-      >
-        <div className="flex items-center gap-1">
-          <span className="text-[10px] text-slate-400">السطوع</span>
-          <input
-            type="range"
-            min="0"
-            max="200"
-            value={brightness}
-            onChange={(e) => setBrightness(Number(e.target.value))}
-            className="w-24 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500"
-          />
+      {/* Single image element shared by view and analysis */}
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-2">
+        <h3 className="text-sm font-bold text-slate-100">
+          {analysisOpen ? t('patientRecord.panoramaAnalysis') : filename}
+        </h3>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setAutoStartAnalysis(!analysisOpen);
+              setAnalysisOpen((v) => !v);
+            }}
+            className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+          >
+            {analysisOpen ? t('patientRecord.closeAnalysis') : t('patientRecord.openAnalysisTool')}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+            aria-label={t('patientRecord.closeViewer')}
+          >
+            <X className="h-3 w-3" />
+          </button>
         </div>
-
-        <div className="flex items-center gap-1">
-          <span className="text-[10px] text-slate-400">التباين</span>
-          <input
-            type="range"
-            min="0"
-            max="200"
-            value={contrast}
-            onChange={(e) => setContrast(Number(e.target.value))}
-            className="w-24 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setBrightness(100)}
-          className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
-          title={t('patientRecord.resetBrightness')}
-        >
-          <Sun className="h-3 w-3" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setContrast(100)}
-          className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
-          title={t('patientRecord.resetContrast')}
-        >
-          <Sun className="h-3 w-3" />
-        </button>
-        <button
-          type="button"
-          onClick={resetView}
-          className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
-          title={t('patientRecord.resetView')}
-        >
-          <RotateCcw className="h-3 w-3" />
-        </button>
       </div>
-
-      {/* Content area: image (+ analysis panel split on desktop) */}
-      <div className={`flex-1 min-h-0 flex ${analysisOpen ? 'flex-col sm:flex-row' : 'flex-col'}`}>
-        {/* Image side */}
-        <div className={`relative min-h-0 overflow-hidden bg-slate-950 ${analysisOpen ? 'w-full sm:w-1/2' : 'flex-1'} ${isFullscreen ? '' : 'max-h-[60vh] sm:max-h-none'}`}>
-          <img
-            ref={imgRef}
-            src={imageUrl}
-            alt={filename}
-            className={`object-contain max-w-full max-h-full transition-none ${cssTransform}`}
-            style={{ filter: cssFilter }}
-            draggable={false}
-            onError={handleImageError}
-            onPointerDown={onPanStart}
-            onPointerMove={onPanMove}
-            onPointerUp={onPanEnd}
-            onPointerCancel={onPanEnd}
+      <div className="flex-1 min-h-0 overflow-hidden bg-slate-950">
+        {imageUrl ? (
+          <AiXrayAnalyzer
+            clinicId={clinicId}
+            patientId={patientId}
+            medicalFileId={medicalFileId}
+            authHeaders={authHeaders}
+            imageUrl={imageUrl}
+            imageFile={imageFile ?? undefined}
+            imageAlt={filename}
+            viewOnly={!analysisOpen}
           />
-
-          {/* Zoom controls overlay */}
-          <div className="absolute bottom-4 right-4 z-20 flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(4, +(z * 1.5).toFixed(2)))}
-              className="rounded-lg border border-slate-700 bg-slate-800/90 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
-              title={t('patientRecord.zoomIn')}
-            >
-              <ZoomIn className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(0.5, +(z / 1.5).toFixed(2)))}
-              className="rounded-lg border border-slate-700 bg-slate-800/90 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
-              title={t('patientRecord.zoomOut')}
-            >
-              <ZoomOut className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={resetView}
-              className="rounded-lg border border-slate-700 bg-slate-800/90 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
-              title={t('patientRecord.resetView')}
-            >
-              <RotateCcw className="h-3 w-3" />
-            </button>
-          </div>
-
-          {/* Close backdrop click (modal only) */}
-          {!inline && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="absolute inset-0 z-0"
-              aria-label={t('patientRecord.closeViewer')}
-            />
-          )}
-        </div>
-
-        {/* Analysis panel (split beside image on desktop, below on mobile) */}
-        {analysisOpen && (
-          <div className="w-full sm:w-1/2 min-h-0 flex flex-col bg-slate-950 border-t sm:border-t-0 sm:border-l border-slate-800">
-            <div className="px-4 py-2 border-b border-slate-800 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-100">
-                {t('patientRecord.panoramaAnalysis')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setAutoStartAnalysis(false);
-                  setAnalysisOpen(false);
-                }}
-                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
-                aria-label={t('patientRecord.closeViewer')}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              <PanoramaAiAnalysis
-                clinicId={clinicId}
-                patientId={patientId}
-                medicalFileId={medicalFileId}
-                filename={filename}
-                authHeaders={authHeaders}
-                autoStart={autoStartAnalysis}
-                initialImageUrl={imageUrl}
-              />
-            </div>
+        ) : (
+          <div className="flex h-full items-center justify-center text-slate-400">
+            {loading ? '...' : error ?? ''}
           </div>
         )}
       </div>
