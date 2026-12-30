@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { calculatePatientAge } from '@/lib/patientAge';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
+import { formatDateOnlyAr } from '@/lib/clinic/formatting';
 import { calculateProfileCompletion, resolvePatientAgeLabel } from '@/components/dashboard/patients/smartProfile';
 // B38/B39 — the profile reads the shared phone normalizer and the defensive
 // metadata reader instead of re-implementing either next to the component.
@@ -112,15 +113,7 @@ interface SmartPatientProfileProps {
 
 function formatProfileDate(iso: string | null | undefined, locale: string, noDate: string): string {
   if (!iso) return noDate;
-  try {
-    return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(locale, {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-  } catch {
-    return iso;
-  }
+  return formatDateOnlyAr(iso, locale === 'en' ? 'en' : 'ar');
 }
 
 function MultiStateActionButton({
@@ -377,8 +370,8 @@ export default function SmartPatientProfile({
             id: `note-${index}-${stamp}`,
             title: t('patientRecord.medicalNote'),
             subtitle: note.by ? `${note.text} · ${note.by}` : note.text,
-            date: hasClock ? stamp.slice(0, 10) : stamp,
-            time: hasClock ? stamp.slice(11, 16) : undefined,
+            date: hasClock ? formatDateOnlyAr(stamp) : stamp,
+            time: hasClock ? formatTimeOnlyAr(stamp) : undefined,
             status: 'completed' as const,
             iconType: 'note' as const,
           };
@@ -599,7 +592,7 @@ export default function SmartPatientProfile({
                       <p className="leading-relaxed">{note.text}</p>
                       <p className="mt-1 text-[10px] text-purple-500">
                         📅 {formatProfileDate(note.date, locale, t('patientRecord.noDate'))}
-                        {note.date.length > 10 ? ` · 🕐 ${note.date.slice(11, 16)}` : ''}
+                        {note.date.length > 10 ? ` · 🕐 ${formatTimeOnlyAr(note.date)}` : ''}
                         {note.by ? ` · 👨‍⚕️ ${note.by}` : ''}
                       </p>
                     </div>

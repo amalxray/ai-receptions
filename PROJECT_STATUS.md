@@ -1,5 +1,19 @@
 # Project Status
 
+## 2026-12-30 — Patient file module: session records + date/time + Arabic terminology ([PR pending])
+
+**Status:** PR opened from `fix/patient-file-session-records` against `main`; not merged (awaiting approval).
+
+**What changed:**
+- `lib/clinic/formatting.ts` — added `formatDateTimeAr`, `formatDateOnlyAr`, `formatTimeOnlyAr` helpers that parse ISO strings via `Date` and format with `padStart`, replacing `.slice()` truncation on ISO text.
+- `components/dashboard/patients/smartProfile.ts` — `formatDateAr` delegates to `formatDateOnlyAr`; `buildReminderMessage` uses `formatTimeOnlyAr`; `parsePatientSessions` reads `metadata.sessions` defensively (malformed entries dropped, bare strings become sessions, missing ids synthesised, same-day/same-service sessions survive with key suffix); Arabic terminology unified (treatment plan / session / procedure / partial execution / approval / draft).
+- `components/dashboard/patients/PatientClinicalSessionsPanel.tsx` — replaced `localDateTime()` `.slice(0,16)` and `occurred_at`/`follow_up_at` `.slice(0,16)` with explicit zero-padded formatting; uses `formatDateOnlyAr`/`formatTimeOnlyAr`.
+- `app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx` — replaced `stamp.slice(0,10)`/`stamp.slice(11,16)` with `formatDateOnlyAr`/`formatTimeOnlyAr`; replaced `comm.sent_at.slice(0,16).replace('T',' ')` with `formatDateTimeAr`.
+- `components/dashboard/patients/SmartPatientProfile.tsx` — `formatProfileDate` `.slice(0,10)` replaced with `formatDateOnlyAr`; note timestamp `.slice(11,16)` replaced with `formatTimeOnlyAr`.
+- `PROJECT_STATUS.md` — this entry.
+
+**Constraints honored:** no DB/migrations/RLS/bookings changes; tested on Hala trial only; no production deploy; changes incremental and reversible; two remaining `.slice(0,10)` calls in `smartProfile.ts` lines 1415/1466 are on internal date-only `YYYY-MM-DD` strings for session ID generation, not display — intentionally left.
+
 ## 2026-12-26 — Dentairec discovery readiness (local, not published)
 
 - Added reciprocal Arabic/English canonical and `ar`/`en`/`x-default` metadata for `/pricing` and `/en/pricing`; Arabic pricing now has explicit Open Graph and Twitter metadata.

@@ -102,6 +102,40 @@ export function formatDate(
   return `${yy}-${mm}-${dd}`;
 }
 
+/** Formats an ISO datetime string (from the backend) into local "YYYY-MM-DD · HH:MM" without slice() on ISO text. */
+export function formatDateTimeAr(iso: string | null | undefined, locale: DisplayLocale = 'ar'): string {
+  if (!iso) return 'بدون تاريخ';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return locale === 'ar' ? `${day}/${month}/${year} · ${hh}:${mm}` : `${year}-${month}-${day} ${hh}:${mm}`;
+}
+
+/** Formats an ISO date string into local "YYYY-MM-DD" without slice() on ISO text. */
+export function formatDateOnlyAr(iso: string | null | undefined, locale: DisplayLocale = 'ar'): string {
+  if (!iso) return 'بدون تاريخ';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return locale === 'ar' ? `${day}/${month}/${year}` : `${year}-${month}-${day}`;
+}
+
+/** Formats an ISO time string into local "HH:MM" without slice() on ISO text. */
+export function formatTimeOnlyAr(iso: string | null | undefined, locale: DisplayLocale = 'ar'): string | undefined {
+  if (!iso) return undefined;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return undefined;
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 /** Labels the fiscal_year configuration (D-L5): calendar (default) vs custom. */
 export function fiscalYearLabel(fiscalYear: 'calendar' | 'custom', locale: DisplayLocale = 'ar'): string {
   if (fiscalYear === 'custom') return locale === 'ar' ? 'سنة مالية مخصصة' : 'Custom fiscal year';
