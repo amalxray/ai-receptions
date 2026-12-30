@@ -1,6 +1,24 @@
 # Project Status
 
-## 2026-12-30 — Patient file module: session records + date/time + Arabic terminology (PR #579)
+## 2026-12-30 — Panorama viewer + X-ray analysis integration (PR #579)
+
+**Status:** Implemented on `fix/patient-file-session-records` — not merged (awaiting approval).
+
+**What changed:**
+- `components/dashboard/patients/PanoramaViewer.tsx` (new) — dedicated panorama viewer with full-resolution signed URL, zoom/pan, brightness/contrast sliders, horizontal/vertical flip, reset, fullscreen toggle, and "Analyze X-ray" button that opens `PanoramaAiAnalysis` inline (same image, no duplicate display).
+- `components/dashboard/patients/PatientMedicalFilesTab.tsx` — replaced `SignedImagePreviewButton` with "View Panorama" button for panorama files only; removed inline `PanoramaAiAnalysis` (now inside `PanoramaViewer`); added `PanoramaViewer` modal rendering.
+- `messages/dashboard/ar.json` + `en.json` — added `viewPanorama` to `patientFiles` and `resetView`/`flipHorizontal`/`flipVertical`/`toggleFullscreen`/`resetBrightness`/`resetContrast`/`zoomIn`/`zoomOut`/`closeViewer` to `patientRecord`.
+- `PROJECT_STATUS.md` — this entry.
+
+**Verification:**
+- `npm run build`: our files compile cleanly; build fails only on pre-existing `lib/services/googleWif.ts:41` TypeScript error (unrelated to this change).
+- `npx eslint` on changed files: 0 errors (warnings are config-not-matched for individual files).
+- No DB/migrations/RLS changes; no production deploy; no PR merge.
+
+**Remaining issues:**
+- Pre-existing `googleWif.ts` TypeScript error blocks full build (not our concern).
+- Zoom/pan uses CSS transform (no react-zoom-pan-pinch in PanoramaViewer yet) — sufficient for viewing; AiXrayAnalyzer handles full zoom/pan for analysis.
+- Thumbnail generation not implemented (preview variant 1200×900 still used by `SignedImagePreviewButton` for non-panorama images).
 
 **Status:** PR opened from `fix/patient-file-session-records` against `main`; not merged (awaiting approval).
 **Vercel Preview:** fails due to pre-existing TypeScript error in `lib/services/googleWif.ts:41` (`'audience' does not exist in type 'GetVercelOidcTokenOptions'`) on `main` — not caused by this PR. Our changes compile cleanly.

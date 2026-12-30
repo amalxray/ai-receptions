@@ -1177,7 +1177,16 @@
     "openAnalysis": "Could not open panorama analysis.",
     "closeAnalysis": "Close analysis tool",
     "preparingAnalysis": "Preparing analysis tool...",
-    "openAnalysisTool": "Open panorama analysis"
+    "openAnalysisTool": "Open panorama analysis",
+    "resetView": "Reset view",
+    "flipHorizontal": "Flip horizontally",
+    "flipVertical": "Flip vertically",
+    "toggleFullscreen": "Toggle fullscreen",
+    "resetBrightness": "Reset brightness",
+    "resetContrast": "Reset contrast",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "closeViewer": "Close viewer"
   },
   "patientFiles": {
     "all": "All",
@@ -1227,6 +1236,7 @@
     "dateUnknown": "Date unknown",
     "linkedToRequest": "Linked to request:",
     "panoramaImage": "Panorama image",
+    "viewPanorama": "View panorama",
     "image": "Image",
     "pdfFile": "PDF file",
     "downloadFile": "Download file",
