@@ -1,6 +1,15 @@
 # Project Status
 
-## 2026-12-30 — Panorama failure scenarios hardened
+## 2026-12-30 — Inline panorama preview in patient overview
+
+**Status:** Implemented on `fix/patient-file-session-records` — awaiting approval.
+
+**Changes:**
+- `page.tsx`: added `panoramaPreviewUrl` + `panoramaOpenWithAnalysis` state; fetch preview URL (variant='preview', cached, Supabase transform on-the-fly); inline `<img>` section in overview with "View full" + "Analyze X-ray" buttons.
+- `PanoramaViewer.tsx`: added `initialAnalysisOpen?: boolean` prop → initializes `analysisOpen`.
+- No changes to PatientMedicalFilesTab, AiXrayAnalyzer, PanoramaAiAnalysis, API route, Storage, RLS, DB.
+
+**Verification:** build (only pre-existing googleWif error), lint 0 errors. No new queries beyond cached preview URL. Single storage object reused.
 
 **Status:** Implemented on `fix/patient-file-session-records` — awaiting approval.
 
