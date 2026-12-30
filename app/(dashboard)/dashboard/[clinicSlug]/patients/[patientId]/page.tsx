@@ -1166,40 +1166,6 @@ export default function PatientDetailPage() {
                   onSaveQuickNote={saveQuickNote}
                 />
 
-                {panoramaFile && (
-                  <div className="rounded-2xl border border-cyan-500/30 bg-slate-900/60 p-4">
-                    <p className="mb-3 text-sm font-semibold text-cyan-200">🩻 {t('patientFiles.panoramaImage')}</p>
-                    {panoramaPreviewUrl ? (
-                      <img
-                        src={panoramaPreviewUrl}
-                        alt={panoramaFile.original_filename ?? 'panorama'}
-                        className="w-full max-h-64 object-contain rounded-xl cursor-pointer hover:opacity-90 transition"
-                        onClick={() => setPanoramaViewerOpen(true)}
-                      />
-                    ) : (
-                      <div className="flex items-center justify-center h-32 text-slate-400 text-sm">
-                        {t('patientFiles.loadingFailed', { default: '...' })}
-                      </div>
-                    )}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => { setPanoramaOpenWithAnalysis(false); setPanoramaViewerOpen(true); }}
-                        className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 transition"
-                      >
-                        {t('patientFiles.viewPanorama')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setPanoramaOpenWithAnalysis(true); setPanoramaViewerOpen(true); }}
-                        className="rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-xs font-semibold text-purple-200 hover:bg-purple-500/20 transition"
-                      >
-                        {t('patientRecord.analyzeXray')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
                 <div className="grid gap-4 lg:grid-cols-2">
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
                     <p className="text-sm font-semibold text-white">{t('patientRecord.contactDetails')}</p>
@@ -1325,16 +1291,49 @@ export default function PatientDetailPage() {
                   chartContext={dentalChartContext}
                   onChartContextChange={setDentalChartContext}
                 />
-                {clinicId && (
-                  <PatientClinicalSessionsPanel
-                    clinicId={clinicId}
-                    patientId={patient.id}
-                    authHeaders={authHeaders}
-                    patientName={patient.name}
-                    chartContext={dentalChartContext}
-                    onChartContextChange={setDentalChartContext}
-                  />
-                )}
+                 {clinicId && (
+                   <PatientClinicalSessionsPanel
+                     clinicId={clinicId}
+                     patientId={patient.id}
+                     authHeaders={authHeaders}
+                     patientName={patient.name}
+                     chartContext={dentalChartContext}
+                     onChartContextChange={setDentalChartContext}
+                   />
+                 )}
+                 {panoramaFile && (
+                   <div className="rounded-2xl border border-cyan-500/30 bg-slate-900/60 p-4">
+                     <p className="mb-3 text-sm font-semibold text-cyan-200">🩻 {t('patientFiles.panoramaImage')}</p>
+                     {panoramaPreviewUrl ? (
+                       <img
+                         src={panoramaPreviewUrl}
+                         alt={panoramaFile.original_filename ?? 'panorama'}
+                         className="w-full max-h-64 object-contain rounded-xl cursor-pointer hover:opacity-90 transition"
+                         onClick={() => { setPanoramaOpenWithAnalysis(false); setPanoramaViewerOpen(true); }}
+                       />
+                     ) : (
+                       <div className="flex items-center justify-center h-32 text-slate-400 text-sm">
+                         ...
+                       </div>
+                     )}
+                     <div className="mt-3 flex flex-wrap gap-2">
+                       <button
+                         type="button"
+                         onClick={() => { setPanoramaOpenWithAnalysis(false); setPanoramaViewerOpen(true); }}
+                         className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 transition"
+                       >
+                         {t('patientFiles.viewPanorama')}
+                       </button>
+                       <button
+                         type="button"
+                         onClick={() => { setPanoramaOpenWithAnalysis(true); setPanoramaViewerOpen(true); }}
+                         className="rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-xs font-semibold text-purple-200 hover:bg-purple-500/20 transition"
+                       >
+                         {t('patientRecord.analyzeXray')}
+                       </button>
+                     </div>
+                   </div>
+                 )}
                 <details className="rounded-2xl border border-slate-200 bg-white p-4">
                   <summary className="cursor-pointer text-sm font-bold text-slate-800">سجل الجلسات الحالي (بيانات محفوظة كما هي)</summary>
                   <div className="mt-4">
