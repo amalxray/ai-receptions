@@ -1179,6 +1179,7 @@
     "preparingAnalysis": "Preparing analysis tool...",
     "openAnalysisTool": "Open panorama analysis",
     "resetView": "Reset view",
+    "analyzeXray": "Analyze X-ray",
     "flipHorizontal": "Flip horizontally",
     "flipVertical": "Flip vertically",
     "toggleFullscreen": "Toggle fullscreen",
