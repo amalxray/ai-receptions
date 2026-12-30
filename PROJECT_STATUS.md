@@ -1,18 +1,24 @@
 # Project Status
 
-## 2026-12-30 — Patient file module: session records + date/time + Arabic terminology ([PR pending])
+## 2026-12-30 — Patient file module: session records + date/time + Arabic terminology (PR #579)
 
 **Status:** PR opened from `fix/patient-file-session-records` against `main`; not merged (awaiting approval).
+**Vercel Preview:** fails due to pre-existing TypeScript error in `lib/services/googleWif.ts:41` (`'audience' does not exist in type 'GetVercelOidcTokenOptions'`) on `main` — not caused by this PR. Our changes compile cleanly.
 
 **What changed:**
-- `lib/clinic/formatting.ts` — added `formatDateTimeAr`, `formatDateOnlyAr`, `formatTimeOnlyAr` helpers that parse ISO strings via `Date` and format with `padStart`, replacing `.slice()` truncation on ISO text.
+- `lib/clinic/formatting.ts` — added `formatDateTimeAr`, `formatDateOnlyAr`, `formatTimeOnlyAr` helpers using `zonedParts` from `lib/services/clinicClock.ts` with the clinic's IANA timezone (default `Asia/Jerusalem`), replacing `.slice()` truncation on ISO text. Handles date-only strings, time-only strings ("HH:MM" pass-through), and ISO datetimes correctly in clinic-local time.
 - `components/dashboard/patients/smartProfile.ts` — `formatDateAr` delegates to `formatDateOnlyAr`; `buildReminderMessage` uses `formatTimeOnlyAr`; `parsePatientSessions` reads `metadata.sessions` defensively (malformed entries dropped, bare strings become sessions, missing ids synthesised, same-day/same-service sessions survive with key suffix); Arabic terminology unified (treatment plan / session / procedure / partial execution / approval / draft).
-- `components/dashboard/patients/PatientClinicalSessionsPanel.tsx` — replaced `localDateTime()` `.slice(0,16)` and `occurred_at`/`follow_up_at` `.slice(0,16)` with explicit zero-padded formatting; uses `formatDateOnlyAr`/`formatTimeOnlyAr`.
-- `app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx` — replaced `stamp.slice(0,10)`/`stamp.slice(11,16)` with `formatDateOnlyAr`/`formatTimeOnlyAr`; replaced `comm.sent_at.slice(0,16).replace('T',' ')` with `formatDateTimeAr`.
-- `components/dashboard/patients/SmartPatientProfile.tsx` — `formatProfileDate` `.slice(0,10)` replaced with `formatDateOnlyAr`; note timestamp `.slice(11,16)` replaced with `formatTimeOnlyAr`.
+- `components/dashboard/patients/PatientClinicalSessionsPanel.tsx` — removed unused `formatDateOnlyAr`/`formatTimeOnlyAr` imports.
+- `app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx` — replaced `stamp.slice(0,10)`/`stamp.slice(11,16)` with `formatDateOnlyAr`/`formatTimeOnlyAr`; replaced `comm.sent_at.slice(0,16).replace('T',' ')` with `formatDateTimeAr` (added missing import).
+- `components/dashboard/patients/SmartPatientProfile.tsx` — `formatProfileDate` `.slice(0,10)` replaced with `formatDateOnlyAr`; note timestamp `.slice(11,16)` replaced with `formatTimeOnlyAr` (added missing import).
 - `PROJECT_STATUS.md` — this entry.
 
-**Constraints honored:** no DB/migrations/RLS/bookings changes; tested on Hala trial only; no production deploy; changes incremental and reversible; two remaining `.slice(0,10)` calls in `smartProfile.ts` lines 1415/1466 are on internal date-only `YYYY-MM-DD` strings for session ID generation, not display — intentionally left.
+**Verification:**
+- `npx eslint` on changed files: 0 errors (all 157 lint errors are pre-existing in `.worktrees/` directories)
+- `npm run build`: our files compile cleanly; build fails on pre-existing `lib/services/googleWif.ts:41` TypeScript error unrelated to this PR
+- Two remaining `.slice(0,10)` calls in `smartProfile.ts` lines 1415/1466 are on internal date-only `YYYY-MM-DD` strings for session ID generation, not display — intentionally left
+
+**Constraints honored:** no DB/migrations/RLS/bookings changes; tested on Hala trial only; no production deploy; changes incremental and reversible.
 
 ## 2026-12-26 — Dentairec discovery readiness (local, not published)
 
