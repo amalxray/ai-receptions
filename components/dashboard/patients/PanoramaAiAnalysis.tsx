@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import AiXrayAnalyzer from '@/components/features/AiXrayAnalyzer';
 
@@ -10,6 +10,10 @@ type PanoramaAiAnalysisProps = {
   medicalFileId: string;
   filename: string;
   authHeaders: () => Promise<Record<string, string>>;
+  /** When true, start analysis immediately on mount (guarded against double runs). */
+  autoStart?: boolean;
+  /** Already-loaded signed URL from the viewer; skips the signed-URL API call. */
+  initialImageUrl?: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -22,14 +26,25 @@ export default function PanoramaAiAnalysis({
   medicalFileId,
   filename,
   authHeaders,
+  autoStart = false,
+  initialImageUrl = null,
 }: PanoramaAiAnalysisProps) {
   const t = useTranslations('dashboard');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const startedRef = useRef(false);
 
-  async function openAnalysis() {
+  // `autoStart` triggers a single analysis attempt on mount (ref-guarded so
+  // re-renders never restart the request).
+  useEffect(() => {
+    if (!autoStart || startedRef.current) return;
+    startedRef.current = true;
+    void openAnalysis(initialImageUrl);
+  }, [autoStart, initialImageUrl]);
+
+  async function openAnalysis(preloadedImageUrl?: string | null) {
     if (loading) return;
     setLoading(true);
     setError(null);
@@ -42,22 +57,28 @@ export default function PanoramaAiAnalysis({
         return;
       }
 
-      const headers = await authHeaders();
-      const imageResponse = await fetch(
-        `/api/clinic/medical-files/${encodeURIComponent(medicalFileId)}?clinic_id=${encodeURIComponent(clinicId)}&variant=original`,
-        { headers, cache: 'no-store' },
-      );
-      const imagePayload: unknown = await imageResponse.json();
-      if (
-        !imageResponse.ok ||
-        !isRecord(imagePayload) ||
-        !isRecord(imagePayload.data) ||
-        typeof imagePayload.data.signed_url !== 'string'
-      ) {
-        throw new Error(t('patientRecord.prepareOriginalImage'));
+      let signedUrl: string | null = null;
+      if (preloadedImageUrl) {
+        signedUrl = preloadedImageUrl;
+      } else {
+        const headers = await authHeaders();
+        const imageResponse = await fetch(
+          `/api/clinic/medical-files/${encodeURIComponent(medicalFileId)}?clinic_id=${encodeURIComponent(clinicId)}&variant=original`,
+          { headers, cache: 'no-store' },
+        );
+        const imagePayload: unknown = await imageResponse.json();
+        if (
+          !imageResponse.ok ||
+          !isRecord(imagePayload) ||
+          !isRecord(imagePayload.data) ||
+          typeof imagePayload.data.signed_url !== 'string'
+        ) {
+          throw new Error(t('patientRecord.prepareOriginalImage'));
+        }
+        signedUrl = imagePayload.data.signed_url;
       }
 
-      const imageResponseBody = await fetch(imagePayload.data.signed_url, {
+      const imageResponseBody = await fetch(signedUrl, {
         mode: 'cors',
         cache: 'no-store',
       });
@@ -69,7 +90,7 @@ export default function PanoramaAiAnalysis({
         throw new Error(t('patientRecord.emptyImage'));
       }
 
-      setImageUrl(imagePayload.data.signed_url);
+      setImageUrl(signedUrl);
       setImageFile(new File([imageBlob], filename, { type: imageBlob.type }));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t('patientRecord.openAnalysis'));
@@ -105,7 +126,7 @@ export default function PanoramaAiAnalysis({
       ) : (
         <button
           type="button"
-          onClick={() => void openAnalysis()}
+          onClick={() => void openAnalysis(initialImageUrl)}
           disabled={loading}
           className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50"
         >
