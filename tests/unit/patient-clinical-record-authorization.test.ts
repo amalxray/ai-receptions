@@ -415,5 +415,15 @@ describe('clinical-record API authorization boundary', () => {
       const body = await res.json();
       expect(body.error).toBe('CORRECTION_TARGET_NOT_FINALIZED');
     });
+
+    it('RPC error TREATMENT_SESSION_EXECUTED_TEETH_REQUIRED reaches interface with correct code', async () => {
+      mocks.rpc.mockResolvedValue({ data: null, error: { message: 'SESSION_EXECUTED_TEETH_REQUIRED' } });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('TREATMENT_SESSION_EXECUTED_TEETH_REQUIRED');
+    });
   });
 });
