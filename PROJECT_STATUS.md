@@ -1,6 +1,22 @@
 # Project Status
 
-## 2026-12-30 — Panorama viewer + X-ray analysis integration (PR #579)
+## 2026-12-30 — Panorama entry on patient overview (centralized viewer)
+
+**Status:** Implemented on `fix/patient-file-session-records` — awaiting approval for PR merge.
+
+**What changed:**
+- `page.tsx`: added `panoramaViewerOpen` + `panoramaFile` state; extracted panorama file from existing overview files fetch (no new query); added "View panorama" button in overview section; rendered single `PanoramaViewer` modal.
+- `PatientMedicalFilesTab.tsx`: added `onOpenPanorama` prop; delegates panorama opening to parent (keeps internal fallback for standalone use).
+- No new DB queries for signed URL (reuses `getCachedMedicalFileUrl` cache).
+- No changes to `PanoramaViewer`, `AiXrayAnalyzer`, Storage, RLS, or DB.
+
+**Verification:**
+- `npm run build`: our files compile cleanly; only pre-existing `googleWif.ts:41` error.
+- Lint: 0 errors in changed files.
+
+**Constraints honored:**
+- Single panorama record, single storage object, single viewer instance, centralized state.
+- No auto-analysis, no production deploy, no DB changes.
 
 **Status:** Implemented on `fix/patient-file-session-records` — not merged (awaiting approval).
 

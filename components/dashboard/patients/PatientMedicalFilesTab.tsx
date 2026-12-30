@@ -65,7 +65,12 @@ export interface PatientMedicalFilesTabProps {
    * already loads those rows for the 🩹 tab (no second fetch).
    */
   requestsById?: Record<string, { label: string; status: string }>;
-}
+  /**
+   * Optional callback to open the panorama viewer in the parent (single instance).
+   * When provided, the tab delegates panorama opening instead of using internal state.
+   */
+  onOpenPanorama?: (file: MedicalFileRow) => void;
+};
 
 export function formatFileSize(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -206,6 +211,7 @@ export default function PatientMedicalFilesTab({
   onCountChange,
   variant = 'dental',
   requestsById,
+  onOpenPanorama,
 }: PatientMedicalFilesTabProps) {
   const locale = useLocale();
   const t = useTranslations('dashboard');
@@ -893,10 +899,14 @@ export default function PatientMedicalFilesTab({
                       {cat === 'panorama' && isImage ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            setCurrentPanoramaFile(file);
-                            setPanoramaViewerOpen(true);
-                          }}
+onClick={() => {
+  if (onOpenPanorama) {
+    onOpenPanorama(file);
+  } else {
+    setCurrentPanoramaFile(file);
+    setPanoramaViewerOpen(true);
+  }
+}}
                           disabled={isBusy}
                           className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-700 hover:text-white transition disabled:opacity-50"
                           title={t('patientFiles.viewPanorama')}

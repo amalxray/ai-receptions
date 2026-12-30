@@ -15,6 +15,7 @@ import {
 } from '@/lib/dashboard/labels-ar';
 import PatientFinancialFilesPanel from '@/components/dashboard/patients/PatientFinancialFilesPanel';
 import PatientMedicalFilesTab from '@/components/dashboard/patients/PatientMedicalFilesTab';
+import PanoramaViewer from '@/components/dashboard/patients/PanoramaViewer';
 import Skeleton from '@/components/ui/Skeleton';
 import TransferDialog from '@/components/dashboard/imaging/TransferDialog';
 import ReverseTransferDialog from '@/components/dashboard/imaging/ReverseTransferDialog';
@@ -145,6 +146,8 @@ export default function PatientDetailPage() {
   const effectiveTab = resolvePatientFileTab(enabledActivities, tab);
   const [showTransfer, setShowTransfer] = useState(false);
   const [showReverseTransfer, setShowReverseTransfer] = useState(false);
+  const [panoramaViewerOpen, setPanoramaViewerOpen] = useState(false);
+  const [panoramaFile, setPanoramaFile] = useState<{ id: string; original_filename: string | null } | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [dentalChartContext, setDentalChartContext] = useState<'plan' | 'session'>('plan');
   const [editForm, setEditForm] = useState({
@@ -410,9 +413,19 @@ export default function PatientDetailPage() {
           const data = (payload as { data?: unknown } | null)?.data;
           return Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
         };
+        const fileRows = rows(filesJson);
+        const panorama = fileRows.find((r) => r.medical_category === 'panorama');
+        if (panorama) {
+          setPanoramaFile({
+            id: panorama.id as string,
+            original_filename: (panorama.original_filename as string | null) ?? null,
+          });
+        } else {
+          setPanoramaFile(null);
+        }
         setOverviewCounts({
           visitsCount: 0,
-          filesCount: filesRes.ok ? rows(filesJson).length : 0,
+          filesCount: filesRes.ok ? fileRows.length : 0,
           invoicesCount: invoicesRes.ok ? rows(invoicesJson).length : 0,
           // N30 — for an imaging center the patient may be linked as
           // `patient_id_center` (its own file created from the referral), so the
@@ -1136,6 +1149,17 @@ export default function PatientDetailPage() {
                   onSaveQuickNote={saveQuickNote}
                 />
 
+                {panoramaFile && (
+                  <button
+                    type="button"
+                    onClick={() => setPanoramaViewerOpen(true)}
+                    className="flex items-center gap-2 rounded-2xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm font-semibold text-cyan-200 hover:bg-cyan-500/20 transition"
+                  >
+                    <span>🩻</span>
+                    <span>{t('patientFiles.viewPanorama')}</span>
+                  </button>
+                )}
+
                 <div className="grid gap-4 lg:grid-cols-2">
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
                     <p className="text-sm font-semibold text-white">{t('patientRecord.contactDetails')}</p>
@@ -1298,31 +1322,39 @@ export default function PatientDetailPage() {
                 `files` (dental wording) and `studies` (radiology wording) are the
                 SAME data and the SAME component — only the reading differs. */}
             {effectiveTab === 'files' && clinicId && (
-              <PatientMedicalFilesTab
-                clinicId={clinicId}
-                patientId={patient.id}
-                authHeaders={authHeaders}
-                onCountChange={(count) =>
-                  setOverviewCounts((prev) =>
-                    prev.filesCount === count ? prev : { ...prev, filesCount: count }
-                  )
-                }
-              />
+               <PatientMedicalFilesTab
+                 clinicId={clinicId}
+                 patientId={patient.id}
+                 authHeaders={authHeaders}
+                 onCountChange={(count) =>
+                   setOverviewCounts((prev) =>
+                     prev.filesCount === count ? prev : { ...prev, filesCount: count }
+                   )
+                 }
+                 onOpenPanorama={(file) => {
+                   setPanoramaFile({ id: file.id, original_filename: file.original_filename });
+                   setPanoramaViewerOpen(true);
+                 }}
+               />
             )}
 
             {effectiveTab === 'studies' && clinicId && (
-              <PatientMedicalFilesTab
-                variant="imaging"
-                clinicId={clinicId}
-                patientId={patient.id}
-                authHeaders={authHeaders}
-                requestsById={requestsById}
-                onCountChange={(count) =>
-                  setOverviewCounts((prev) =>
-                    prev.filesCount === count ? prev : { ...prev, filesCount: count }
-                  )
-                }
-              />
+               <PatientMedicalFilesTab
+                 variant="imaging"
+                 clinicId={clinicId}
+                 patientId={patient.id}
+                 authHeaders={authHeaders}
+                 requestsById={requestsById}
+                 onCountChange={(count) =>
+                   setOverviewCounts((prev) =>
+                     prev.filesCount === count ? prev : { ...prev, filesCount: count }
+                   )
+                 }
+                 onOpenPanorama={(file) => {
+                   setPanoramaFile({ id: file.id, original_filename: file.original_filename });
+                   setPanoramaViewerOpen(true);
+                 }}
+               />
             )}
 
             {effectiveTab === 'communications' && (
@@ -1400,17 +1432,27 @@ export default function PatientDetailPage() {
           onDone={(r) => setTransferMsg(r.ok ? r.message : null)}
         />
       )}
-      {showReverseTransfer && patient && clinicId && !clinicLoading && imagingEnabled && (
-        <ReverseTransferDialog
-          clinicId={clinicId}
-          sourcePatientId={patient.id}
-          patientName={patient.name}
-          patientPhone={patient.phone ?? null}
-          authHeaders={authHeaders}
-          onClose={() => setShowReverseTransfer(false)}
-          onDone={setTransferMsg}
-        />
-      )}
+       {showReverseTransfer && patient && clinicId && !clinicLoading && imagingEnabled && (
+         <ReverseTransferDialog
+           clinicId={clinicId}
+           sourcePatientId={patient.id}
+           patientName={patient.name}
+           patientPhone={patient.phone ?? null}
+           authHeaders={authHeaders}
+           onClose={() => setShowReverseTransfer(false)}
+           onDone={setTransferMsg}
+         />
+       )}
+       {panoramaViewerOpen && panoramaFile && clinicId && patient && (
+         <PanoramaViewer
+           clinicId={clinicId}
+           patientId={patient.id}
+           medicalFileId={panoramaFile.id}
+           filename={panoramaFile.original_filename ?? 'panorama'}
+           authHeaders={authHeaders}
+           onClose={() => setPanoramaViewerOpen(false)}
+         />
+       )}
 
       {showEditModal && patient && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
