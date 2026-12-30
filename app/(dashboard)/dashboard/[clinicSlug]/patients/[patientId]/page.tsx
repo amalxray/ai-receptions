@@ -148,6 +148,8 @@ export default function PatientDetailPage() {
   const [showReverseTransfer, setShowReverseTransfer] = useState(false);
   const [panoramaViewerOpen, setPanoramaViewerOpen] = useState(false);
   const [panoramaFile, setPanoramaFile] = useState<{ id: string; original_filename: string | null } | null>(null);
+  const [panoramaPreviewUrl, setPanoramaPreviewUrl] = useState<string | null>(null);
+  const [panoramaOpenWithAnalysis, setPanoramaOpenWithAnalysis] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [dentalChartContext, setDentalChartContext] = useState<'plan' | 'session'>('plan');
   const [editForm, setEditForm] = useState({
@@ -420,8 +422,23 @@ export default function PatientDetailPage() {
             id: panorama.id as string,
             original_filename: (panorama.original_filename as string | null) ?? null,
           });
+          // Fetch preview URL (cached, Supabase transform on-the-fly, no new file)
+          try {
+            const headers = await authHeaders();
+            const res = await fetch(
+              `/api/clinic/medical-files/${encodeURIComponent(panorama.id as string)}?clinic_id=${encodeURIComponent(clinicId)}&variant=preview`,
+              { headers }
+            );
+            const json = await res.json().catch(() => null);
+            if (res.ok && typeof json?.data?.signed_url === 'string') {
+              setPanoramaPreviewUrl(json.data.signed_url);
+            }
+          } catch {
+            setPanoramaPreviewUrl(null);
+          }
         } else {
           setPanoramaFile(null);
+          setPanoramaPreviewUrl(null);
         }
         setOverviewCounts({
           visitsCount: 0,
@@ -1150,14 +1167,37 @@ export default function PatientDetailPage() {
                 />
 
                 {panoramaFile && (
-                  <button
-                    type="button"
-                    onClick={() => setPanoramaViewerOpen(true)}
-                    className="flex items-center gap-2 rounded-2xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm font-semibold text-cyan-200 hover:bg-cyan-500/20 transition"
-                  >
-                    <span>🩻</span>
-                    <span>{t('patientFiles.viewPanorama')}</span>
-                  </button>
+                  <div className="rounded-2xl border border-cyan-500/30 bg-slate-900/60 p-4">
+                    <p className="mb-3 text-sm font-semibold text-cyan-200">🩻 {t('patientFiles.panoramaImage')}</p>
+                    {panoramaPreviewUrl ? (
+                      <img
+                        src={panoramaPreviewUrl}
+                        alt={panoramaFile.original_filename ?? 'panorama'}
+                        className="w-full max-h-64 object-contain rounded-xl cursor-pointer hover:opacity-90 transition"
+                        onClick={() => setPanoramaViewerOpen(true)}
+                      />
+                    ) : (
+                      <div className="flex items-center justify-center h-32 text-slate-400 text-sm">
+                        {t('patientFiles.loadingFailed', { default: '...' })}
+                      </div>
+                    )}
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { setPanoramaOpenWithAnalysis(false); setPanoramaViewerOpen(true); }}
+                        className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 transition"
+                      >
+                        {t('patientFiles.viewPanorama')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPanoramaOpenWithAnalysis(true); setPanoramaViewerOpen(true); }}
+                        className="rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-xs font-semibold text-purple-200 hover:bg-purple-500/20 transition"
+                      >
+                        {t('patientRecord.analyzeXray')}
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 <div className="grid gap-4 lg:grid-cols-2">
@@ -1333,6 +1373,7 @@ export default function PatientDetailPage() {
                  }
                  onOpenPanorama={(file) => {
                    setPanoramaFile({ id: file.id, original_filename: file.original_filename });
+                   setPanoramaOpenWithAnalysis(false);
                    setPanoramaViewerOpen(true);
                  }}
                />
@@ -1352,6 +1393,7 @@ export default function PatientDetailPage() {
                  }
                  onOpenPanorama={(file) => {
                    setPanoramaFile({ id: file.id, original_filename: file.original_filename });
+                   setPanoramaOpenWithAnalysis(false);
                    setPanoramaViewerOpen(true);
                  }}
                />
@@ -1451,6 +1493,7 @@ export default function PatientDetailPage() {
            filename={panoramaFile.original_filename ?? 'panorama'}
            authHeaders={authHeaders}
            onClose={() => setPanoramaViewerOpen(false)}
+           initialAnalysisOpen={panoramaOpenWithAnalysis}
          />
        )}
 

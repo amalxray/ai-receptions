@@ -27,6 +27,7 @@ type PanoramaViewerProps = {
   filename: string;
   authHeaders: () => Promise<Record<string, string>>;
   onClose: () => void;
+  initialAnalysisOpen?: boolean;
 };
 
 export default function PanoramaViewer({
@@ -36,6 +37,7 @@ export default function PanoramaViewer({
   filename,
   authHeaders,
   onClose,
+  initialAnalysisOpen = false,
 }: PanoramaViewerProps) {
   const t = useTranslations('dashboard');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -46,7 +48,7 @@ export default function PanoramaViewer({
   const [flipX, setFlipX] = useState(false);
   const [flipY, setFlipY] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(initialAnalysisOpen);
   const imgRef = useRef<HTMLImageElement>(null);
 
   const [retryCount, setRetryCount] = useState(0);
