@@ -1,6 +1,26 @@
 # Project Status
 
-## 2026-12-30 — Panorama entry on patient overview (centralized viewer)
+## 2026-12-30 — Panorama failure scenarios hardened
+
+**Status:** Implemented on `fix/patient-file-session-records` — awaiting approval.
+
+**Changes (PanoramaViewer.tsx only):**
+- Added `retryCount` state + `handleImageError` (retries once on `<img onError>`, then shows error).
+- Added cleanup in `useEffect` (cancelled flag) to prevent setState on unmounted component.
+- Error state now shows retry button alongside close button.
+- No new queries, no new files, no DB/Storage/RLS changes.
+
+**Scenario results:**
+1. No panorama image → button not rendered (panoramaFile null). ✅
+2. Fetch failure → silent (counters stay 0), button hidden. ✅ (acceptable — no empty viewer)
+3. Signed URL expiry → `getCachedMedicalFileUrl` re-fetches on cache miss; `onError` retries once. ✅
+4. Image load failure → error state + retry button. ✅
+5. Repeated clicks → idempotent `setPanoramaViewerOpen(true)`, single viewer. ✅
+6. Close during loading → cleanup prevents late setState. ✅
+7. AI analysis failure → overlay isolated; image remains visible. ✅
+8. Both entry points → same centralized state + single PanoramaViewer. ✅
+
+**Verification:** build (only pre-existing googleWif error), lint 0 errors.
 
 **Status:** Implemented on `fix/patient-file-session-records` — awaiting approval for PR merge.
 

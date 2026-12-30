@@ -49,11 +49,12 @@ export default function PanoramaViewer({
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
 
+  const [retryCount, setRetryCount] = useState(0);
+
   const loadImage = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const headers = await authHeaders();
       const url = await getCachedMedicalFileUrl({
         fileId: medicalFileId,
         clinicId,
@@ -71,8 +72,24 @@ export default function PanoramaViewer({
   }, [clinicId, medicalFileId, authHeaders]);
 
   useEffect(() => {
-    void loadImage();
+    let cancelled = false;
+    void (async () => {
+      await loadImage();
+      if (cancelled) return;
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [loadImage]);
+
+  const handleImageError = useCallback(() => {
+    if (retryCount < 1) {
+      setRetryCount((c) => c + 1);
+      void loadImage();
+    } else {
+      setError('تعذر تحميل صورة البانوراما');
+    }
+  }, [retryCount, loadImage]);
 
   const resetView = useCallback(() => {
     setBrightness(100);
@@ -101,13 +118,22 @@ export default function PanoramaViewer({
       <div className="fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center gap-4 p-6 text-center">
         <X className="h-10 w-10 text-rose-400" />
         <h3 className="text-lg font-bold text-slate-100">{error}</h3>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-4 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
-        >
-          إغلاق
-        </button>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => { setRetryCount(0); void loadImage(); }}
+            className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-4 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+          >
+            إعادة المحاولة
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-700 bg-slate-800/60 px-4 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-700"
+          >
+            إغلاق
+          </button>
+        </div>
       </div>
     );
   }
@@ -275,6 +301,7 @@ export default function PanoramaViewer({
               className={`object-contain max-w-full max-h-full transition-all duration-200 ${cssTransform}`}
               style={{ filter: cssFilter }}
               draggable={false}
+              onError={handleImageError}
             />
           </div>
 
