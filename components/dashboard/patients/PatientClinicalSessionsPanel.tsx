@@ -74,6 +74,10 @@ const sessionErrorAr: Record<string, string> = {
   FINALIZED_SESSION_IMMUTABLE: 'لا يمكن تعديل سجل الجلسة بهذه الحالة.',
   SESSION_FILE_NOT_FOUND: 'لم يُعثر على الملف الطبي ضمن ملف هذا المريض.',
   FULL_MOUTH_PLAN_ITEM_REQUIRES_FULL_MOUTH_EXECUTION: 'هذا الإجراء المعتمد يشمل كامل الفم.',
+  CLINICAL_APPROVER_REQUIRED: 'اعتماد الإجراءات السريرية متاح للطبيب المخوّل صراحةً فقط.',
+  TREATMENT_SESSION_NOT_DRAFT: 'الجلسة ليست في حالة مسودة؛ لا يمكن اعتمادها.',
+  TREATMENT_SESSION_FINALIZE_FAILED: 'تعذر اعتماد الجلسة نتيجة خطأ في النظام.',
+  CORRECTION_TARGET_NOT_FINALIZED: 'الجلسة المستهدفة للتصحيح ليست معتمدة.',
 };
 
 const statusAr: Record<Session['status'], string> = {

@@ -27,18 +27,6 @@ async function authorizeProviderAction(request: Request, clinicId: string, permi
   };
   const denied = await permissionDenied(request, clinicId, permission as never);
   if (denied) return { response: denied, userId: null, providerId: null, providerType: null };
-  if (permission === 'approve_clinical_sessions') {
-    if (authorization.role !== 'doctor') return {
-      response: NextResponse.json({
-        error: 'اعتماد الإجراءات السريرية متاح للطبيب المخوّل صراحةً فقط.',
-        code: 'CLINICAL_APPROVER_REQUIRED',
-      }, { status: 403 }),
-      userId: null, providerId: null, providerType: null,
-    };
-    // The approving account is the audit actor. The session's provider_id is
-    // the responsible clinician and is deliberately independent of this link.
-    return { response: null, userId: authorization.user.id, providerId: null, providerType: null };
-  }
   const { data, error } = await supabaseAdmin
     .from('providers')
     .select('id,provider_type')

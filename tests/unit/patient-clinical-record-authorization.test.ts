@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextResponse } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
   authorizeClinicRequest: vi.fn(),
@@ -74,7 +75,18 @@ describe('clinical-record API authorization boundary', () => {
     expect(mocks.permissionDenied).toHaveBeenCalledWith(expect.any(Request), 'clinic-a', 'issue_prescriptions');
   });
 
-  it('allows an authorized doctor to approve even when multiple provider rows match', async () => {
+  it('allows an authorized doctor to approve when they have exactly one active provider record', async () => {
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [{ id: 'provider-a', provider_type: 'dentist' }], error: null });
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
+
+    expect(result).toEqual({ response: null, userId: 'doctor-a', providerId: 'provider-a', providerType: 'dentist' });
+    expect(mocks.authorizeClinicRequest).toHaveBeenCalledWith(expect.any(Request), 'clinic-a');
+    expect(mocks.permissionDenied).toHaveBeenCalledWith(expect.any(Request), 'clinic-a', 'approve_clinical_sessions');
+  });
+
+  it('denies approval when multiple provider rows match and no explicit provider is selected', async () => {
     mocks.permissionDenied.mockResolvedValue(null);
     mocks.rows.mockResolvedValue({ data: [
       { id: 'provider-a', provider_type: 'dentist' },
@@ -83,10 +95,63 @@ describe('clinical-record API authorization boundary', () => {
 
     const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
 
-    expect(result).toEqual({ response: null, userId: 'doctor-a', providerId: null, providerType: null });
+    expect(result.response?.status).toBe(409);
+    expect(result.response && (await result.response.clone().json()).code).toBe('PROVIDER_LINK_AMBIGUOUS');
+  });
+
+  it('denies a receptionist without explicit approval permission', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'receptionist', user: { id: 'front-desk-a' } });
+    mocks.permissionDenied.mockResolvedValue(NextResponse.json({ error: 'Forbidden' }, { status: 403 }));
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
+
+    expect(result.response?.status).toBe(403);
+    expect(mocks.activeTable).toBe('');
+  });
+
+  it('allows an owner with an active provider record to approve clinical sessions', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'owner', user: { id: 'owner-a' } });
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [{ id: 'provider-a', provider_type: 'dentist' }], error: null });
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
+
+    expect(result).toEqual({ response: null, userId: 'owner-a', providerId: 'provider-a', providerType: 'dentist' });
     expect(mocks.authorizeClinicRequest).toHaveBeenCalledWith(expect.any(Request), 'clinic-a');
     expect(mocks.permissionDenied).toHaveBeenCalledWith(expect.any(Request), 'clinic-a', 'approve_clinical_sessions');
-    expect(mocks.activeTable).toBe('');
+  });
+
+  it('denies an owner without any provider record from approving clinical sessions', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'owner', user: { id: 'owner-b' } });
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [], error: null });
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
+
+    expect(result.response?.status).toBe(403);
+    expect(result.response && (await result.response.clone().json()).code).toBe('CLINICAL_PROVIDER_REQUIRED');
+  });
+
+  it('denies a doctor without any provider record from approving clinical sessions', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'doctor', user: { id: 'doctor-b' } });
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [], error: null });
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
+
+    expect(result.response?.status).toBe(403);
+    expect(result.response && (await result.response.clone().json()).code).toBe('CLINICAL_PROVIDER_REQUIRED');
+  });
+
+  it('denies a doctor whose provider type is not approved for clinical sessions', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'doctor', user: { id: 'doctor-d' } });
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [{ id: 'provider-d', provider_type: 'staff' }], error: null });
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
+
+    expect(result.response?.status).toBe(403);
+    expect(result.response && (await result.response.clone().json()).code).toBe('CLINICAL_PROVIDER_REQUIRED');
   });
 
   it('reproduces draft-save ambiguity when the responsible provider is not selected for authorization', async () => {
@@ -110,15 +175,6 @@ describe('clinical-record API authorization boundary', () => {
     expect(result).toEqual({ response: null, userId: 'doctor-a', providerId: 'provider-b', providerType: 'dentist' });
     expect(mocks.authorizeClinicRequest).toHaveBeenCalledWith(expect.any(Request), 'clinic-a');
     expect(mocks.permissionDenied).toHaveBeenCalledWith(expect.any(Request), 'clinic-a', 'manage_clinical_sessions');
-  });
-
-  it('denies a non-doctor even when the approval permission gate would allow access', async () => {
-    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'receptionist', user: { id: 'front-desk-a' } });
-    mocks.permissionDenied.mockResolvedValue(null);
-    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions');
-    expect(result.response?.status).toBe(403);
-    expect(result.response && (await result.response.clone().json()).code).toBe('CLINICAL_APPROVER_REQUIRED');
-    expect(mocks.activeTable).toBe('');
   });
 
   it('denies a doctor without the required clinical permission', async () => {
