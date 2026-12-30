@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { authorizeClinicRequest, permissionDenied } from '@/lib/services/clinicAuthorization';
+import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
+import { permissionDenied } from '@/lib/services/permissionGate';
 import { finalizeTreatmentSession, patientInDentalClinic, requireSessionInPatientScope, authorizeTreatmentSessionAction } from '@/lib/services/patientClinicalRecords';
 
 const uuid = z.string().uuid();
@@ -30,13 +31,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     // 6. Verify the authenticated user has a provider record matching the session's provider_id.
     // selectedProviderId avoids rejecting users with multiple provider records — only the session's
     // linked provider must match one of the user's active clinical providers.
-    await authorizeTreatmentSessionAction(request, clinicId, 'approve_clinical_sessions', session.provider_id ?? undefined);
+    const access = await authorizeTreatmentSessionAction(request, clinicId, 'approve_clinical_sessions', session.provider_id ?? undefined);
+    if (access.response) return access.response;
 
-    // 7. Finalize
-    await finalizeTreatmentSession(clinicId, patientId, sessionId, authorization.user.id);
+    // 7. Finalize with the authenticated user as the actor
+    await finalizeTreatmentSession(clinicId, patientId, sessionId, access.userId!);
     return NextResponse.json({ data: { session_id: sessionId, status: 'finalized' } });
   } catch (error) {
-    const code = error instanceof Error ? error.message : 'TREATMENT_SESSION_FINALIZE_FAILED';
+    const code = error instanceof Error ? error.message : (error as { message?: string })?.message ?? 'TREATMENT_SESSION_FINALIZE_FAILED';
     const status = code.includes('NOT_FOUND') ? 404 : code.includes('PROVIDER') || code.includes('CLINICAL') ? 403 : code.includes('ALREADY_COMPLETED') || code.includes('DRAFT') ? 409 : 400;
     return NextResponse.json({ error: code }, { status });
   }

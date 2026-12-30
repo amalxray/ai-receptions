@@ -32,6 +32,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/services/auditService', () => ({ writeAuditLog: vi.fn() }));
 
 import { authorizePrescriptionAction, authorizeTreatmentSessionAction, finalizeTreatmentSession, savePrescriptionDraft } from '@/lib/services/patientClinicalRecords';
+import { POST as finalizeRoute } from '@/app/api/patients/[patientId]/clinical-sessions/[sessionId]/finalize/route';
 
 const request = () => new Request('http://local.test', { headers: { authorization: 'Bearer synthetic-test-token' } });
 
@@ -305,5 +306,114 @@ describe('clinical-record API authorization boundary', () => {
     expect(mocks.filters).toContainEqual(['eq', 'patient_id', 'patient-a']);
     expect(mocks.filters).toContainEqual(['eq', 'id', 'session-a']);
     expect(mocks.rpc).toHaveBeenCalledOnce();
+  });
+
+  const CLINIC = '11111111-1111-1111-1111-111111111111';
+  const PATIENT = '22222222-2222-2222-2222-222222222222';
+  const SESSION = '33333333-3333-3333-3333-333333333333';
+
+  function finalizeReq(clinicId: string): Request {
+    return new Request(`http://localhost/api/patients/${PATIENT}/clinical-sessions/${SESSION}/finalize?clinic_id=${clinicId}`);
+  }
+
+  describe('finalize route authorization', () => {
+    beforeEach(() => {
+      mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'doctor', user: { id: 'doctor-a' } });
+      mocks.permissionDenied.mockResolvedValue(null);
+      mocks.maybeSingle.mockResolvedValue({ data: { id: SESSION, clinic_id: CLINIC, patient_id: PATIENT, status: 'draft', provider_id: 'provider-a' }, error: null });
+      mocks.rows.mockResolvedValue({ data: [{ id: 'provider-a', provider_type: 'dentist' }], error: null });
+      mocks.rpc.mockResolvedValue({ data: true, error: null });
+    });
+
+    it('denied clinic membership prevents finalize call', async () => {
+      mocks.authorizeClinicRequest.mockResolvedValue({ authorized: false, status: 403 });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(403);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it('accountant is denied and finalize is not called', async () => {
+      mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'accountant', user: { id: 'acct-a' } });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(403);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it('session provider match allows authorization and finalize call', async () => {
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(200);
+      expect(mocks.rpc).toHaveBeenCalledWith('finalize_patient_treatment_session', {
+        p_clinic_id: CLINIC,
+        p_patient_id: PATIENT,
+        p_session_id: SESSION,
+        p_actor_user_id: 'doctor-a',
+      });
+    });
+
+    it('authorization denial via provider link returns response and skips finalize', async () => {
+      mocks.rows.mockResolvedValue({ data: [], error: null });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(403);
+      const body = await res.json();
+      expect(body.code).toBe('CLINICAL_PROVIDER_REQUIRED');
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it('RPC error COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH reaches interface with correct code', async () => {
+      mocks.rpc.mockResolvedValue({ data: null, error: { message: 'COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH' } });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH');
+    });
+
+    it('RPC error TREATMENT_SESSION_PROVIDER_AND_TIME_REQUIRED reaches interface with correct code', async () => {
+      mocks.rpc.mockResolvedValue({ data: null, error: { message: 'SESSION_PROVIDER_AND_TIME_REQUIRED' } });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(403);
+      const body = await res.json();
+      expect(body.error).toBe('TREATMENT_SESSION_PROVIDER_AND_TIME_REQUIRED');
+    });
+
+    it('RPC error TREATMENT_SESSION_PROCEDURE_REQUIRED reaches interface with correct code', async () => {
+      mocks.rpc.mockResolvedValue({ data: null, error: { message: 'SESSION_PROCEDURE_REQUIRED' } });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('TREATMENT_SESSION_PROCEDURE_REQUIRED');
+    });
+
+    it('RPC error PLAN_ITEM_TOOTH_ALREADY_COMPLETED reaches interface with correct code', async () => {
+      mocks.rpc.mockResolvedValue({ data: null, error: { message: 'PLAN_ITEM_TOOTH_ALREADY_COMPLETED' } });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body.error).toBe('PLAN_ITEM_TOOTH_ALREADY_COMPLETED');
+    });
+
+    it('RPC error CORRECTION_TARGET_NOT_FINALIZED reaches interface with correct code', async () => {
+      mocks.rpc.mockResolvedValue({ data: null, error: { message: 'CORRECTION_TARGET_NOT_FINALIZED' } });
+
+      const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('CORRECTION_TARGET_NOT_FINALIZED');
+    });
   });
 });
