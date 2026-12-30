@@ -1177,7 +1177,16 @@
     "openAnalysis": "تعذر فتح أداة تحليل البانوراما",
     "closeAnalysis": "إغلاق أداة التحليل",
     "preparingAnalysis": "جارٍ تجهيز أداة التحليل...",
-    "openAnalysisTool": "فتح أداة تحليل البانوراما"
+    "openAnalysisTool": "فتح أداة تحليل البانوراما",
+    "resetView": "إعادة تعيين العرض",
+    "flipHorizontal": "قلب أفقي",
+    "flipVertical": "قلب عمودي",
+    "toggleFullscreen": "تبديل ملء الشاشة",
+    "resetBrightness": "إعادة تعيين السطوع",
+    "resetContrast": "إعادة تعيين التباين",
+    "zoomIn": "تكبير",
+    "zoomOut": "تصغير",
+    "closeViewer": "إغلاق العارض"
   },
   "patientFiles": {
     "all": "الكل",
@@ -1227,6 +1236,7 @@
     "dateUnknown": "تاريخ غير محدد",
     "linkedToRequest": "مرتبط بطلب:",
     "panoramaImage": "صورة بانوراما",
+    "viewPanorama": "عرض البانوراما",
     "image": "صورة",
     "pdfFile": "ملف PDF",
     "downloadFile": "تنزيل الملف",

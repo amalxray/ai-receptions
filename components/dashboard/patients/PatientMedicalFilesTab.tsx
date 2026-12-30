@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import SignedImagePreviewButton from '@/components/dashboard/clinic/SignedImagePreviewButton';
 import PatientPdfPreviewButton, { isPdfMedicalFile } from '@/components/dashboard/patients/PatientPdfPreviewButton';
-import PanoramaAiAnalysis from '@/components/dashboard/patients/PanoramaAiAnalysis';
+import PanoramaViewer from '@/components/dashboard/patients/PanoramaViewer';
 import {
   getMedicalClientUploadId,
   startMedicalTusUpload,
@@ -65,7 +65,12 @@ export interface PatientMedicalFilesTabProps {
    * already loads those rows for the 🩹 tab (no second fetch).
    */
   requestsById?: Record<string, { label: string; status: string }>;
-}
+  /**
+   * Optional callback to open the panorama viewer in the parent (single instance).
+   * When provided, the tab delegates panorama opening instead of using internal state.
+   */
+  onOpenPanorama?: (file: MedicalFileRow) => void;
+};
 
 export function formatFileSize(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -206,6 +211,7 @@ export default function PatientMedicalFilesTab({
   onCountChange,
   variant = 'dental',
   requestsById,
+  onOpenPanorama,
 }: PatientMedicalFilesTabProps) {
   const locale = useLocale();
   const t = useTranslations('dashboard');
@@ -233,6 +239,8 @@ export default function PatientMedicalFilesTab({
   const [pendingUpload, setPendingUpload] = useState<File | null>(null);
   const [uploadCategory, setUploadCategory] = useState<MedicalCategory>('other');
   const [showUploadTypeModal, setShowUploadTypeModal] = useState(false);
+  const [panoramaViewerOpen, setPanoramaViewerOpen] = useState(false);
+  const [currentPanoramaFile, setCurrentPanoramaFile] = useState<MedicalFileRow | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const filesRef = useRef<MedicalFileRow[]>([]);
@@ -882,22 +890,31 @@ export default function PatientMedicalFilesTab({
                             <span className="truncate">{t('patientFiles.linkedToRequest')} {linked.label}</span>
                           </span>
                         )}
-                      </div>
                     </div>
-                    {cat === 'panorama' && isImage && (
-                      <PanoramaAiAnalysis
-                        clinicId={clinicId}
-                        patientId={patientId}
-                        medicalFileId={file.id}
-                        filename={file.original_filename ?? t('patientFiles.panoramaImage')}
-                        authHeaders={authHeaders}
-                      />
-                    )}
-                  </div>
+                    </div>
+                    </div>
 
                   <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
                     <div className="flex items-center gap-1.5">
-                      {isImage && (
+                      {cat === 'panorama' && isImage ? (
+                        <button
+                          type="button"
+onClick={() => {
+  if (onOpenPanorama) {
+    onOpenPanorama(file);
+  } else {
+    setCurrentPanoramaFile(file);
+    setPanoramaViewerOpen(true);
+  }
+}}
+                          disabled={isBusy}
+                          className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-700 hover:text-white transition disabled:opacity-50"
+                          title={t('patientFiles.viewPanorama')}
+                        >
+                          <span>🖼️</span>
+                          <span>{t('patientFiles.viewPanorama')}</span>
+                        </button>
+                      ) : (
                         <SignedImagePreviewButton
                           fileId={file.id}
                           clinicId={clinicId}
@@ -1000,7 +1017,19 @@ export default function PatientMedicalFilesTab({
           </motion.div>
         </div>
       )}
+      {panoramaViewerOpen && currentPanoramaFile && (
+        <PanoramaViewer
+          clinicId={clinicId}
+          patientId={patientId}
+          medicalFileId={currentPanoramaFile.id}
+          filename={currentPanoramaFile.original_filename ?? t('patientFiles.panoramaImage')}
+          authHeaders={authHeaders}
+          onClose={() => {
+            setPanoramaViewerOpen(false);
+            setCurrentPanoramaFile(null);
+          }}
+        />
+      )}
     </div>
   );
 }
-0
