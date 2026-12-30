@@ -129,8 +129,8 @@ export interface AiXrayAnalyzerProps {
   imageAlt?: string;
   className?: string;
   onImageError?: () => void;
-  /** When true, render only the image viewer (no analysis settings/results). */
   viewOnly?: boolean;
+  onAnalyzeRequest?: () => void;
 }
 
 const categoryStyles: Record<string, CategoryStyle> = {
@@ -201,6 +201,7 @@ export default function AiXrayAnalyzer({
   className = '',
   onImageError,
   viewOnly = false,
+  onAnalyzeRequest,
 }: AiXrayAnalyzerProps) {
   const prefersReducedMotion = useReducedMotion();
   const imageRef = useRef<HTMLImageElement>(null);
@@ -945,9 +946,18 @@ export default function AiXrayAnalyzer({
                 className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
                 title="إعادة ضبط العرض كاملًا (تكبير/تحريك/سطوع/تباين/قلب/تدوير)"
               >
-                Reset
-              </button>
-            </div>
+            Reset
+          </button>
+          {viewOnly && onAnalyzeRequest && (
+            <button
+              type="button"
+              onClick={onAnalyzeRequest}
+              className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+            >
+              تحليل بالذكاء الاصطناعي
+            </button>
+          )}
+        </div>
 
           <div ref={viewportRef} className="relative h-[min(72vh,52rem)] min-h-[24rem] w-full overflow-hidden touch-none">
           <TransformWrapper

@@ -303,6 +303,10 @@ export default function PanoramaViewer({
             imageFile={imageFile ?? undefined}
             imageAlt={filename}
             viewOnly={!analysisOpen}
+            onAnalyzeRequest={() => {
+              setAutoStartAnalysis(true);
+              setAnalysisOpen(true);
+            }}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-slate-400">
