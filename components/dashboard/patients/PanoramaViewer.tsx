@@ -335,13 +335,15 @@ export default function PanoramaViewer({
             </button>
           </div>
 
-          {/* Close backdrop click */}
-          <button
-            type="button"
-            onClick={onClose}
-            className="absolute inset-0 z-0"
-            aria-label={t('patientRecord.closeViewer')}
-          />
+          {/* Close backdrop click (modal only) */}
+          {!inline && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="absolute inset-0 z-0"
+              aria-label={t('patientRecord.closeViewer')}
+            />
+          )}
         </>
       )}
     </div>
