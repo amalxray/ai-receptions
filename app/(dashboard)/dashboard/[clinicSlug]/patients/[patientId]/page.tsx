@@ -1270,18 +1270,6 @@ export default function PatientDetailPage() {
                 'sessions' inside an imaging center (the tab does not exist). */}
             {effectiveTab === 'sessions' && !imagingMode && (
               <div className="space-y-6">
-                {panoramaFile && (
-                  <PanoramaViewer
-                    clinicId={clinicId}
-                    patientId={patient.id}
-                    medicalFileId={panoramaFile.id}
-                    filename={panoramaFile.original_filename ?? 'panorama'}
-                    authHeaders={authHeaders}
-                    onClose={() => setPanoramaViewerOpen(false)}
-                    initialAnalysisOpen={panoramaOpenWithAnalysis}
-                    inline
-                  />
-                )}
                 <PatientTreatmentPlansPanel
                   clinicId={clinicId}
                   patientId={patient.id}
