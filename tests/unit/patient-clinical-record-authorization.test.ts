@@ -381,7 +381,7 @@ describe('clinical-record API authorization boundary', () => {
 
       const res = await finalizeRoute(finalizeReq(CLINIC), { params: Promise.resolve({ patientId: PATIENT, sessionId: SESSION }) });
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(400);
       const body = await res.json();
       expect(body.error).toBe('TREATMENT_SESSION_PROVIDER_AND_TIME_REQUIRED');
     });
