@@ -28,6 +28,7 @@ type PanoramaViewerProps = {
   authHeaders: () => Promise<Record<string, string>>;
   onClose: () => void;
   initialAnalysisOpen?: boolean;
+  inline?: boolean;
 };
 
 export default function PanoramaViewer({
@@ -38,6 +39,7 @@ export default function PanoramaViewer({
   authHeaders,
   onClose,
   initialAnalysisOpen = false,
+  inline = false,
 }: PanoramaViewerProps) {
   const t = useTranslations('dashboard');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -146,7 +148,7 @@ export default function PanoramaViewer({
 
   return (
     <div
-      className={`fixed inset-0 z-50 bg-slate-950/95 flex flex-col ${isFullscreen ? '' : 'items-center justify-center p-4'} sm:p-6`}
+      className={`${inline ? 'relative w-full' : 'fixed inset-0 z-50'} bg-slate-950/95 flex flex-col ${isFullscreen ? '' : 'items-center justify-center p-4'} sm:p-6 ${inline ? 'rounded-2xl border border-slate-800' : ''}`}
     >
       {/* Header controls */}
       <div
@@ -300,7 +302,7 @@ export default function PanoramaViewer({
               ref={imgRef}
               src={imageUrl}
               alt={filename}
-              className={`object-contain max-w-full max-h-full transition-all duration-200 ${cssTransform}`}
+              className={`object-contain max-w-full max-h-full transition-none ${cssTransform}`}
               style={{ filter: cssFilter }}
               draggable={false}
               onError={handleImageError}
