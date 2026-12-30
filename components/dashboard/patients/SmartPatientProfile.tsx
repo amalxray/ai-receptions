@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { calculatePatientAge } from '@/lib/patientAge';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
-import { formatDateOnlyAr } from '@/lib/clinic/formatting';
+import { formatDateOnlyAr, formatTimeOnlyAr } from '@/lib/clinic/formatting';
 import { calculateProfileCompletion, resolvePatientAgeLabel } from '@/components/dashboard/patients/smartProfile';
 // B38/B39 — the profile reads the shared phone normalizer and the defensive
 // metadata reader instead of re-implementing either next to the component.

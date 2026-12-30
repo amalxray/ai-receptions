@@ -9,7 +9,6 @@ import {
 } from '@/components/dashboard/patients/FdiToothPlanChart';
 import type { FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
-import { formatDateOnlyAr, formatTimeOnlyAr } from '@/lib/clinic/formatting';
 import SignedImagePreviewButton from '@/components/dashboard/clinic/SignedImagePreviewButton';
 import PatientPdfPreviewButton from '@/components/dashboard/patients/PatientPdfPreviewButton';
 

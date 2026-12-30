@@ -14,6 +14,8 @@ export type DisplayLocale = 'ar' | 'en';
 
 const INTL_LOCALE: Record<DisplayLocale, string> = { ar: 'ar-EG', en: 'en-US' };
 
+import { zonedParts, resolveClinicTimezone, DEFAULT_CLINIC_TIMEZONE } from '@/lib/services/clinicClock';
+
 /** Maps an ISO-4217 code to a readable label (ar/en). */
 export function currencyLabel(currency: string, locale: DisplayLocale = 'ar'): string {
   const upper = currency.toUpperCase();
@@ -102,38 +104,40 @@ export function formatDate(
   return `${yy}-${mm}-${dd}`;
 }
 
-/** Formats an ISO datetime string (from the backend) into local "YYYY-MM-DD · HH:MM" without slice() on ISO text. */
-export function formatDateTimeAr(iso: string | null | undefined, locale: DisplayLocale = 'ar'): string {
+/** Formats an ISO datetime string into clinic-local "DD/MM/YYYY · HH:MM" (ar) or "YYYY-MM-DD HH:MM" (en). */
+export function formatDateTimeAr(iso: string | null | undefined, locale: DisplayLocale = 'ar', timezone?: string | null): string {
   if (!iso) return 'بدون تاريخ';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return String(iso);
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const year = date.getFullYear();
-  const hh = String(date.getHours()).padStart(2, '0');
-  const mm = String(date.getMinutes()).padStart(2, '0');
-  return locale === 'ar' ? `${day}/${month}/${year} · ${hh}:${mm}` : `${year}-${month}-${day} ${hh}:${mm}`;
+  const zone = resolveClinicTimezone(timezone);
+  const { date: datePart, time } = zonedParts(date, zone);
+  return locale === 'ar' ? `${datePart} · ${time}` : `${datePart} ${time}`;
 }
 
-/** Formats an ISO date string into local "YYYY-MM-DD" without slice() on ISO text. */
-export function formatDateOnlyAr(iso: string | null | undefined, locale: DisplayLocale = 'ar'): string {
+/** Formats an ISO date string into clinic-local "DD/MM/YYYY" (ar) or "YYYY-MM-DD" (en). */
+export function formatDateOnlyAr(iso: string | null | undefined, locale: DisplayLocale = 'ar', timezone?: string | null): string {
   if (!iso) return 'بدون تاريخ';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return String(iso);
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const year = date.getFullYear();
-  return locale === 'ar' ? `${day}/${month}/${year}` : `${year}-${month}-${day}`;
+  const zone = resolveClinicTimezone(timezone);
+  const { date: datePart } = zonedParts(date, zone);
+  if (locale === 'ar') {
+    const [year, month, day] = datePart.split('-');
+    return `${day}/${month}/${year}`;
+  }
+  return datePart;
 }
 
-/** Formats an ISO time string into local "HH:MM" without slice() on ISO text. */
-export function formatTimeOnlyAr(iso: string | null | undefined, locale: DisplayLocale = 'ar'): string | undefined {
+/** Formats an ISO datetime/time string into clinic-local "HH:MM". Time-only strings ("HH:MM") pass through. */
+export function formatTimeOnlyAr(iso: string | null | undefined, locale: DisplayLocale = 'ar', timezone?: string | null): string | undefined {
   if (!iso) return undefined;
+  const trimmed = iso.trim();
+  if (/^\d{2}:\d{2}$/.test(trimmed)) return trimmed;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return undefined;
-  const hh = String(date.getHours()).padStart(2, '0');
-  const mm = String(date.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+  const zone = resolveClinicTimezone(timezone);
+  const { time } = zonedParts(date, zone);
+  return time;
 }
 
 /** Labels the fiscal_year configuration (D-L5): calendar (default) vs custom. */

@@ -37,7 +37,7 @@ import PatientPrescriptionsPanel from '@/components/dashboard/patients/PatientPr
 import PatientTreatmentPlansPanel from '@/components/dashboard/patients/PatientTreatmentPlansPanel';
 import PatientImagingRequestsPanel from '@/components/dashboard/patients/PatientImagingRequestsPanel';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
-import { formatDateOnlyAr, formatTimeOnlyAr } from '@/lib/clinic/formatting';
+import { formatDateOnlyAr, formatTimeOnlyAr, formatDateTimeAr } from '@/lib/clinic/formatting';
 import {
   belongsToPatient,
   filesTabKey,
