@@ -56,7 +56,7 @@ const blankAssignment: FdiToothAssignment = { system: 'FDI', scope: 'teeth', too
 
 const sessionErrorAr: Record<string, string> = {
   PROVIDER_LINK_AMBIGUOUS: 'يوجد أكثر من ربط للطبيب المسؤول. اختر الطبيب المسؤول صراحةً ثم أعد الحفظ.',
-  CLINICAL_PROVIDER_REQUIRED: 'الحساب الحالي غير مرتبط بالطبيب المسؤول المختار في هذه العيادة أو ليس مخولاً.',
+  CLINICAL_PROVIDER_REQUIRED: 'حسابك غير مرتبط بسجل طبيب نشط في هذه العيادة. راجع إعدادات الفريق لربط حسابك بطبيب أو ممارس سريري مخول، أو تأكد من أن الطبيب المسؤول في الجلسة مرتبط بحسابك.',
   CLINICAL_PROVIDER_LOOKUP_FAILED: 'تعذر التحقق من ربط الطبيب. بقيت المدخلات محفوظة في الشاشة؛ حاول مجدداً.',
   TREATMENT_SESSION_SAVE_FAILED: 'تعذر حفظ المسودة في قاعدة البيانات. بقيت المدخلات في الشاشة؛ راجع الإجراء والأسنان المرتبطة.',
   PLAN_ITEM_LOOKUP_FAILED: 'تعذر التحقق من عنصر الخطة. بقيت المدخلات في الشاشة؛ حاول مجدداً.',

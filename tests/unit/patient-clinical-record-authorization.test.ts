@@ -185,7 +185,76 @@ describe('clinical-record API authorization boundary', () => {
     expect(mocks.activeTable).toBe('');
   });
 
-  it('records the approving user as the actor and does not replace the session provider', async () => {
+  it('allows an owner linked to two active providers when the session provider matches one of them', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'owner', user: { id: 'owner-a' } });
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [
+      { id: 'provider-a', provider_type: 'dentist' },
+      { id: 'provider-b', provider_type: 'dentist' },
+    ], error: null });
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions', 'provider-b');
+
+    expect(result).toEqual({ response: null, userId: 'owner-a', providerId: 'provider-b', providerType: 'dentist' });
+    expect(mocks.authorizeClinicRequest).toHaveBeenCalledWith(expect.any(Request), 'clinic-a');
+    expect(mocks.permissionDenied).toHaveBeenCalledWith(expect.any(Request), 'clinic-a', 'approve_clinical_sessions');
+  });
+
+  it('denies approval when the session provider is not linked to the user account', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'owner', user: { id: 'owner-a' } });
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [{ id: 'provider-a', provider_type: 'dentist' }], error: null });
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions', 'provider-other');
+
+    expect(result.response?.status).toBe(403);
+    expect(result.response && (await result.response.clone().json()).code).toBe('CLINICAL_PROVIDER_REQUIRED');
+  });
+
+  it('denies approval when the session provider type is not clinical', async () => {
+    mocks.authorizeClinicRequest.mockResolvedValue({ authorized: true, status: 200, role: 'doctor', user: { id: 'doctor-c' } });
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [{ id: 'provider-c', provider_type: 'staff' }], error: null });
+
+    const result = await authorizeTreatmentSessionAction(request(), 'clinic-a', 'approve_clinical_sessions', 'provider-c');
+
+    expect(result.response?.status).toBe(403);
+    expect(result.response && (await result.response.clone().json()).code).toBe('CLINICAL_PROVIDER_REQUIRED');
+  });
+
+  it('maps finalize RPC error COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH to the correct code', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH' } });
+    await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH');
+  });
+
+  it('maps finalize RPC error TREATMENT_SESSION_PROVIDER_AND_TIME_REQUIRED to the correct code', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'SESSION_PROVIDER_AND_TIME_REQUIRED' } });
+    await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('TREATMENT_SESSION_PROVIDER_AND_TIME_REQUIRED');
+  });
+
+  it('maps finalize RPC error TREATMENT_SESSION_PROCEDURE_REQUIRED to the correct code', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'SESSION_PROCEDURE_REQUIRED' } });
+    await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('TREATMENT_SESSION_PROCEDURE_REQUIRED');
+  });
+
+  it('maps finalize RPC error TREATMENT_SESSION_EXECUTED_TEETH_REQUIRED to the correct code', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'SESSION_EXECUTED_TEETH_REQUIRED' } });
+    await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('TREATMENT_SESSION_EXECUTED_TEETH_REQUIRED');
+  });
+
+  it('maps finalize RPC error PLAN_ITEM_TOOTH_ALREADY_COMPLETED to the correct code', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'PLAN_ITEM_TOOTH_ALREADY_COMPLETED' } });
+    await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('PLAN_ITEM_TOOTH_ALREADY_COMPLETED');
+  });
+
+  it('maps finalize RPC error CORRECTION_TARGET_NOT_FINALIZED to the correct code', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'CORRECTION_TARGET_NOT_FINALIZED' } });
+    await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('CORRECTION_TARGET_NOT_FINALIZED');
+  });
+
+  it('records the approving user as the actor and passes session provider_id to authorize', async () => {
+    mocks.permissionDenied.mockResolvedValue(null);
+    mocks.rows.mockResolvedValue({ data: [{ id: 'provider-a', provider_type: 'dentist' }], error: null });
     mocks.rpc.mockResolvedValue({ data: true, error: null });
     await finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a');
     expect(mocks.rpc).toHaveBeenCalledWith('finalize_patient_treatment_session', {
