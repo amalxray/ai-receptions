@@ -160,6 +160,22 @@ const fallbackColors = [
   '#6366f1',
 ];
 
+function ResetTransformSync({
+  resetTransform,
+  target,
+}: {
+  resetTransform: () => void;
+  target: { current: (() => void) | null };
+}) {
+  useEffect(() => {
+    target.current = resetTransform;
+    return () => {
+      target.current = null;
+    };
+  }, [resetTransform, target]);
+  return null;
+}
+
 function getCategoryStyle(className: string, classId: number): CategoryStyle {
   const normalizedClass = className.trim().toLowerCase();
   const matchingCategory = Object.keys(categoryStyles).find((category) =>
@@ -185,11 +201,14 @@ export default function AiXrayAnalyzer({
 }: AiXrayAnalyzerProps) {
   const prefersReducedMotion = useReducedMotion();
   const imageRef = useRef<HTMLImageElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const resetTransformRef = useRef<(() => void) | null>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
   const annotationNodesRef = useRef(new Map<string, Konva.Node>());
   const drawingStartRef = useRef<{ x: number; y: number } | null>(null);
   const annotationSequenceRef = useRef(0);
+  const [viewportBox, setViewportBox] = useState({ w: 0, h: 0 });
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
@@ -208,6 +227,11 @@ export default function AiXrayAnalyzer({
   const [consent, setConsent] = useState(false);
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.25);
   const [zoom, setZoom] = useState(1);
+  const [brightness, setBrightness] = useState(100);
+  const [contrast, setContrast] = useState(100);
+  const [flipX, setFlipX] = useState(false);
+  const [flipY, setFlipY] = useState(false);
+  const [rotation, setRotation] = useState(0);
   const [hiddenCategories, setHiddenCategories] = useState<string[]>([]);
   const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
   const [fileObjectUrl, setFileObjectUrl] = useState<string | null>(null);
@@ -242,6 +266,41 @@ export default function AiXrayAnalyzer({
   }, [imageFile]);
 
   const displayedImageUrl = imageFile ? fileObjectUrl : imageUrl;
+
+  const resetView = useCallback(() => {
+    resetTransformRef.current?.();
+    setBrightness(100);
+    setContrast(100);
+    setFlipX(false);
+    setFlipY(false);
+    setRotation(0);
+  }, []);
+
+  const rotationFitScale =
+    viewportBox.w > 0 &&
+    viewportBox.h > 0 &&
+    imageSize.width > 0 &&
+    imageSize.height > 0
+      ? Math.min(
+          1,
+          imageSize.width / imageSize.height,
+          viewportBox.h / viewportBox.w,
+        )
+      : 1;
+
+  const viewTransformed = rotation !== 0 || flipX || flipY;
+
+  useEffect(() => {
+    const node = viewportRef.current;
+    if (!node) return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      setViewportBox({ w: entry.contentRect.width, h: entry.contentRect.height });
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const updateImageSize = useCallback(() => {
     const image = imageRef.current;
@@ -827,6 +886,74 @@ export default function AiXrayAnalyzer({
             dir="ltr"
             aria-label="عارض صورة الأشعة"
           >
+            <div className="flex flex-wrap items-center justify-center gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-2">
+              <button
+                type="button"
+                onClick={() => setBrightness((v) => Math.min(200, v + 10))}
+                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+                title="سطوع +"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => setBrightness((v) => Math.max(0, v - 10))}
+                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+                title="سطوع −"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={() => setContrast((v) => Math.min(200, v + 10))}
+                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+                title="تباين +"
+              >
+                T+
+              </button>
+              <button
+                type="button"
+                onClick={() => setContrast((v) => Math.max(0, v - 10))}
+                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+                title="تباين −"
+              >
+                T−
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlipX((p) => !p)}
+                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+                title="قلب أفقي"
+              >
+                ⇋
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlipY((p) => !p)}
+                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+                title="قلب عمودي"
+              >
+                ⤒
+              </button>
+              <button
+                type="button"
+                onClick={() => setRotation((r) => (r + 90) % 360)}
+                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+                title="تدوير 90°"
+              >
+                ⟳
+              </button>
+              <button
+                type="button"
+                onClick={resetView}
+                className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
+                title="إعادة ضبط العرض كاملًا (تكبير/تحريك/سطوع/تباين/قلب/تدوير)"
+              >
+                Reset
+              </button>
+            </div>
+
+          <div ref={viewportRef} className="relative h-[min(72vh,52rem)] min-h-[24rem] w-full overflow-hidden touch-none">
           <TransformWrapper
             key={displayedImageUrl}
             initialScale={1}
@@ -848,11 +975,23 @@ export default function AiXrayAnalyzer({
           >
             {({ zoomIn, zoomOut, resetTransform, state }) => (
               <>
+                <ResetTransformSync resetTransform={resetTransform} target={resetTransformRef} />
                 <TransformComponent
-                  wrapperClass="!h-[min(72vh,52rem)] !min-h-[24rem] !w-full touch-none"
+                  wrapperClass="!h-full !w-full"
                   contentClass="!relative !h-auto !w-full"
                 >
-                  <div className="relative w-full">
+                  <div
+                    className="relative w-full"
+                    style={{
+                      filter: `brightness(${brightness}%) contrast(${contrast}%)`,
+                      transform: `scaleX(${flipX ? -1 : 1}) scaleY(${flipY ? -1 : 1}) rotate(${rotation}deg) ${
+                        rotation === 90 || rotation === 270
+                          ? `scale(${rotationFitScale})`
+                          : 'scale(1)'
+                      }`,
+                      transformOrigin: 'center',
+                    }}
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       ref={imageRef}
@@ -926,7 +1065,7 @@ export default function AiXrayAnalyzer({
                                 ? 'default'
                                 : 'crosshair',
                         }}
-                        listening={editMode && drawingTool !== 'pan'}
+                        listening={editMode && drawingTool !== 'pan' && !viewTransformed}
                         onMouseDown={(event) => {
                           if (event.target === event.target.getStage()) beginDrawing();
                         }}
@@ -1105,10 +1244,19 @@ export default function AiXrayAnalyzer({
                   </button>
                   <button
                     type="button"
-                    onClick={() => resetTransform()}
-                    disabled={state.scale === 1 && state.positionX === 0 && state.positionY === 0}
-                    aria-label="إعادة ضبط عرض الصورة"
-                    title="إعادة ضبط"
+                    onClick={resetView}
+                    disabled={
+                      zoom === 1 &&
+                      state.positionX === 0 &&
+                      state.positionY === 0 &&
+                      brightness === 100 &&
+                      contrast === 100 &&
+                      !flipX &&
+                      !flipY &&
+                      rotation === 0
+                    }
+                    aria-label="إعادة ضبط عرض الصورة بالكامل"
+                    title="إعادة ضبط التكبير والتحريك والسطوع والتباين والقلب والتدوير"
                     className="rounded-lg p-2 transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
@@ -1116,7 +1264,9 @@ export default function AiXrayAnalyzer({
                 </div>
 
                 <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-white/10 bg-slate-950/75 px-3 py-1.5 text-xs text-slate-200 backdrop-blur">
-                  كل خطوة تكبير 20٪ · عجلة الفأرة أو اللمس للتحريك
+                  {viewTransformed
+                    ? 'أعد ضبط العرض لتعديل الوسوم'
+                    : 'كل خطوة تكبير 20٪ · عجلة الفأرة أو اللمس للتحريك'}
                 </div>
 
                 {showTermPicker && selectedAnnotationId && (
@@ -1215,6 +1365,7 @@ export default function AiXrayAnalyzer({
               </>
             )}
           </TransformWrapper>
+        </div>
         </div>
         </div>
 
