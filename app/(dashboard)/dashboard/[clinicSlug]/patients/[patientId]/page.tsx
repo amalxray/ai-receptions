@@ -53,6 +53,7 @@ import {
 } from '@/lib/services/imagingPatientFile';
 import { imagingTypeLabel } from '@/lib/services/referralWorkflow';
 import { requiresClinicalTreatmentCompletion } from '@/lib/services/patientLifecyclePolicy';
+import { getPatientBalanceBadge } from '@/lib/utils/patientBalanceBadge';
 import SmartPatientProfile, {
   type SmartPatientData,
   type SmartPatientStats,
@@ -778,6 +779,11 @@ export default function PatientDetailPage() {
   );
 
   const outstandingDebt = treatmentClosureSummary.outstanding_balance;
+  const patientBalanceBadge = getPatientBalanceBadge(
+    treatmentClosureSummary.file_status,
+    treatmentClosureSummary.balance_missing,
+    outstandingDebt,
+  );
 
   const openTreatmentModal = useCallback(
     (mode: 'complete' | 'close' | 'reopen') => {
@@ -796,7 +802,16 @@ export default function PatientDetailPage() {
       setTreatmentExceptions({});
       setTreatmentModal({ mode, blocked });
     },
-    [enabledActivities, outstandingDebt, patient, treatmentClosureSummary.pending_imaging_count, treatmentClosureSummary.pending_item_count, treatmentClosureSummary.treatment_status, treatmentClosureSummary.upcoming_appointment_count]
+    [
+      outstandingDebt,
+      patient,
+      requiresClinicalCompletion,
+      treatmentClosureSummary.balance_missing,
+      treatmentClosureSummary.invoice_count,
+      treatmentClosureSummary.pending_imaging_count,
+      treatmentClosureSummary.treatment_status,
+      treatmentClosureSummary.upcoming_appointment_count,
+    ]
   );
 
   const confirmTreatmentAction = useCallback(async () => {
@@ -1004,20 +1019,8 @@ export default function PatientDetailPage() {
               }`}>
                 {treatmentClosureSummary.treatment_status === 'completed' ? 'العلاج مكتمل' : 'العلاج نشط'}
               </span>}
-              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${
-                treatmentClosureSummary.file_status === 'closed'
-                  ? 'bg-slate-700/80 text-slate-200 ring-slate-600'
-                  : treatmentClosureSummary.balance_missing
-                    ? 'لا يوجد سجل رصيد موثوق للمريض؛ يلزم مراجعة مالية.'
-                  : outstandingDebt > 0
-                    ? 'bg-amber-500/15 text-amber-200 ring-amber-500/40'
-                    : 'bg-emerald-500/15 text-emerald-200 ring-emerald-500/40'
-              }`}>
-                {treatmentClosureSummary.file_status === 'closed'
-                  ? 'الملف مغلق'
-                  : outstandingDebt > 0
-                    ? `حساب مديون · ${outstandingDebt.toFixed(2)}`
-                    : 'الحساب مسوى'}
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${patientBalanceBadge.className}`}>
+                {patientBalanceBadge.label}
               </span>
             </div>
           )}
@@ -1055,48 +1058,55 @@ export default function PatientDetailPage() {
               )}
             </div>
           )}
-          {patient && clinicId && canSendManualPush && (
-            <button
-              type="button"
-              onClick={() => void sendManualPush()}
-              disabled={manualPushLoading}
-              className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50"
-            >
-              {manualPushLoading ? 'جارٍ الإرسال…' : 'إرسال إشعار'}
-            </button>
-          )}
-          {patient && clinicId && !clinicLoading && enabledActivities.includes('clinic') && (
-            <button
-              type="button"
-              onClick={() => setShowTransfer(true)}
-              className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
-            >
-              🩻 {t('patientRecord.transferToImaging')}
-            </button>
-          )}
-          {patient && clinicId && !clinicLoading && imagingEnabled && (
-            <button
-              type="button"
-              onClick={() => setShowReverseTransfer(true)}
-              className="rounded-full border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200 transition hover:bg-violet-500/20"
-            >
-              ↩️ {t('patientRecord.reverseTransfer')}
-            </button>
-          )}
           {patient && (
-            <button
-              type="button"
-              disabled={!reviewWhatsAppHref}
-              onClick={() => {
-                if (reviewWhatsAppHref) {
-                  window.open(reviewWhatsAppHref, '_blank', 'noopener,noreferrer');
-                }
-              }}
-              title={reviewWhatsAppHref ? t('patientRecord.sendReview') : t('patientRecord.noPatientPhone')}
-              className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              ⭐ {t('patientRecord.requestReview')}
-            </button>
+            <details className="relative">
+              <summary className="cursor-pointer list-none rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 marker:content-none">
+                إجراءات إضافية
+              </summary>
+              <div className="absolute right-0 z-20 mt-2 grid min-w-48 gap-2 rounded-xl border border-slate-700 bg-slate-950 p-2 shadow-xl">
+                {clinicId && canSendManualPush && (
+                  <button
+                    type="button"
+                    onClick={() => void sendManualPush()}
+                    disabled={manualPushLoading}
+                    className="rounded-lg px-3 py-2 text-right text-xs font-semibold text-cyan-200 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {manualPushLoading ? 'جارٍ الإرسال…' : 'إرسال إشعار'}
+                  </button>
+                )}
+                {clinicId && !clinicLoading && enabledActivities.includes('clinic') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTransfer(true)}
+                    className="rounded-lg px-3 py-2 text-right text-xs font-semibold text-cyan-200 hover:bg-slate-800"
+                  >
+                    🩻 {t('patientRecord.transferToImaging')}
+                  </button>
+                )}
+                {clinicId && !clinicLoading && imagingEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setShowReverseTransfer(true)}
+                    className="rounded-lg px-3 py-2 text-right text-xs font-semibold text-violet-200 hover:bg-slate-800"
+                  >
+                    ↩️ {t('patientRecord.reverseTransfer')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!reviewWhatsAppHref}
+                  onClick={() => {
+                    if (reviewWhatsAppHref) {
+                      window.open(reviewWhatsAppHref, '_blank', 'noopener,noreferrer');
+                    }
+                  }}
+                  title={reviewWhatsAppHref ? t('patientRecord.sendReview') : t('patientRecord.noPatientPhone')}
+                  className="rounded-lg px-3 py-2 text-right text-xs font-semibold text-amber-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  ⭐ {t('patientRecord.requestReview')}
+                </button>
+              </div>
+            </details>
           )}
         </div>
       </div>
@@ -1202,17 +1212,15 @@ export default function PatientDetailPage() {
                 />
 
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-                    <p className="text-sm font-semibold text-white">{t('patientRecord.contactDetails')}</p>
+                  <details className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+                    <summary className="cursor-pointer text-sm font-semibold text-white">{t('patientRecord.contactDetails')}</summary>
                     <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                       <dt className="text-slate-500">{t('patientRecord.phone')}</dt>
                       <dd className="text-slate-200" dir="ltr">{patient.phone || '—'}</dd>
                       <dt className="text-slate-500">{t('patientRecord.email')}</dt>
                       <dd className="text-slate-200" dir="ltr">{patient.email || '—'}</dd>
-                      <dt className="text-slate-500">{t('patientRecord.age')}</dt>
-                      <dd className="text-slate-200">{resolvePatientAgeLabel(patient.metadata)}</dd>
                     </dl>
-                  </div>
+                  </details>
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
                     {appointmentsError ? (
                       <AnimatePresence mode="wait">
@@ -1336,25 +1344,38 @@ export default function PatientDetailPage() {
                     عرض الأشعة
                   </button>
                 )}
-                <PatientTreatmentPlansPanel
-                  clinicId={clinicId}
-                  patientId={patient.id}
-                  authHeaders={authHeaders}
-                  chartContext={dentalChartContext}
-                  onChartContextChange={setDentalChartContext}
-                />
-                 {clinicId && (
-                   <PatientClinicalSessionsPanel
-                     clinicId={clinicId}
-                     patientId={patient.id}
-                     authHeaders={authHeaders}
-                     patientName={patient.name}
-                     chartContext={dentalChartContext}
-                     onChartContextChange={setDentalChartContext}
-                   />
-                 )}
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <div className="mb-4">
+                    <h2 className="text-base font-bold text-slate-900">خطة العلاج · ما هو مطلوب</h2>
+                    <p className="mt-1 text-sm text-slate-600">تُسجّل الخطة الإجراءات المقترحة؛ ولا تعني أن الإجراء نُفّذ.</p>
+                  </div>
+                  <PatientTreatmentPlansPanel
+                    clinicId={clinicId}
+                    patientId={patient.id}
+                    authHeaders={authHeaders}
+                    chartContext={dentalChartContext}
+                    onChartContextChange={setDentalChartContext}
+                  />
+                </section>
+                {clinicId && (
+                  <section className="rounded-2xl border border-cyan-200 bg-cyan-50/60 p-3 sm:p-5">
+                    <div className="mb-4">
+                      <h2 className="text-base font-bold text-slate-900">الجلسات السريرية المنظمة · ما نُفّذ فعلياً</h2>
+                      <p className="mt-1 text-sm text-slate-600">سجّل ما حدث في الجلسة هنا؛ يبقى منفصلاً عن خطة العلاج.</p>
+                    </div>
+                    <PatientClinicalSessionsPanel
+                      clinicId={clinicId}
+                      patientId={patient.id}
+                      authHeaders={authHeaders}
+                      patientName={patient.name}
+                      chartContext={dentalChartContext}
+                      onChartContextChange={setDentalChartContext}
+                    />
+                  </section>
+                )}
                 <details className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <summary className="cursor-pointer text-sm font-bold text-slate-800">سجل الجلسات الحالي (بيانات محفوظة كما هي)</summary>
+                  <summary className="cursor-pointer text-sm font-bold text-slate-800">سجل الجلسات السابق · قراءة فقط</summary>
+                  <p className="mt-2 text-xs text-slate-500">سجل تاريخي محفوظ بصيغته السابقة؛ لا يُعدّ بديلاً عن توثيق الجلسات المنظمة.</p>
                   <div className="mt-4">
                     <PatientSessionsPanel
                       variant="full"

@@ -740,106 +740,85 @@ export default function PatientClinicalSessionsPanel({
         <p className="rounded-xl border border-dashed p-6 text-center text-sm text-slate-500">لا توجد جلسات علاجية منظمة بعد.</p>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
-        <p className="mb-3 rounded-lg bg-indigo-50 p-2 text-xs leading-5 text-indigo-950">
-          الحقول الإلزامية: الطبيب المسؤول، تاريخ ووقت الجلسة، وإجراء واحد مضاف على الأقل. بيانات الشكوى والفحص والتشخيص والمتابعة اختيارية؛ اختيار إجراء من الخطة لا يضيفه قبل الضغط على زر الإضافة.
+      <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
+        <p className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs leading-5 text-indigo-950">
+          المطلوب للاعتماد: الطبيب المسؤول، تاريخ ووقت الجلسة، وإجراء واحد مضاف على الأقل. بقية الحقول اختيارية. اختيار إجراء من الخطة لا يضيفه حتى تضغط «إضافة الإجراء».
         </p>
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h3 className="font-bold">{correctionTarget ? 'تصحيح جلسة معتمدة' : 'مسودة جلسة جديدة'}</h3>
-          {(editingId || correctionTarget) && <button onClick={resetDraft} className="text-xs text-rose-700">إلغاء التحرير</button>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">{correctionTarget ? 'تصحيح جلسة معتمدة' : 'توثيق جلسة سريرية'}</h3>
+            <p className="mt-1 text-xs text-slate-600">الحفظ ينشئ مسودة؛ الاعتماد السريري إجراء مستقل.</p>
+          </div>
+          {(editingId || correctionTarget) && <button type="button" onClick={resetDraft} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">إلغاء التحرير</button>}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-xs font-semibold">
-            الطبيب المسؤول
-            <select required aria-required="true" value={providerId} onChange={(event) => setProviderId(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-2">
-              <option value="">اختر الطبيب المسؤول</option>
-              {providers.filter((provider) => ['dentist', 'hygienist'].includes(provider.provider_type ?? '')).map((provider) => (
-                <option key={provider.id} value={provider.id}>{provider.name}{provider.title ? ` · ${provider.title}` : ''}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs font-semibold">
-            تاريخ ووقت الجلسة
-            <input required aria-required="true" type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-2" />
-          </label>
-          <label className="text-xs font-semibold">
-            شكوى المريض
-            <input value={complaint} onChange={(event) => setComplaint(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
-          </label>
-          <label className="text-xs font-semibold">
-            سبب الزيارة
-            <input value={visitReason} onChange={(event) => setVisitReason(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
-          </label>
-        </div>
+        <section className="rounded-xl border-2 border-indigo-200 bg-indigo-50/70 p-3 sm:p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-bold text-indigo-950">الطبيب المسؤول وتاريخ الجلسة</h4>
+            <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-800">مطلوبان</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold">
+              الطبيب المسؤول
+              <select required aria-required="true" value={providerId} onChange={(event) => setProviderId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-indigo-200 bg-white px-2">
+                <option value="">اختر الطبيب المسؤول</option>
+                {providers.filter((provider) => ['dentist', 'hygienist'].includes(provider.provider_type ?? '')).map((provider) => (
+                  <option key={provider.id} value={provider.id}>{provider.name}{provider.title ? ` · ${provider.title}` : ''}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-semibold">
+              تاريخ ووقت الجلسة
+              <input required aria-required="true" type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-indigo-200 bg-white px-2" />
+            </label>
+          </div>
+        </section>
 
-        {correctionTarget && (
-          <label className="mt-3 block text-xs font-semibold">
-            سبب التصحيح <span className="text-rose-700">(مطلوب للتصحيح فقط)</span>
-            <input required aria-required="true" value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
-          </label>
-        )}
+        <section className="mt-4 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+          <h4 className="mb-3 font-bold text-slate-900">1. معلومات الزيارة والشكوى</h4>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold">
+              شكوى المريض
+              <input value={complaint} onChange={(event) => setComplaint(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border px-3" />
+            </label>
+            <label className="text-xs font-semibold">
+              سبب الزيارة
+              <input value={visitReason} onChange={(event) => setVisitReason(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border px-3" />
+            </label>
+          </div>
+          {correctionTarget && (
+            <label className="mt-3 block text-xs font-semibold">
+              سبب التصحيح <span className="text-rose-700">(مطلوب للتصحيح فقط)</span>
+              <input required aria-required="true" value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border px-3" />
+            </label>
+          )}
+        </section>
 
-        <details open className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <summary className="cursor-pointer text-xs font-bold text-slate-700">تفاصيل سريرية إضافية</summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <section className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+          <h4 className="mb-3 font-bold text-slate-900">2. الفحص والتشخيص</h4>
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold">
               الفحص
-              <textarea value={examination} onChange={(event) => setExamination(event.target.value)} className="mt-1 min-h-20 w-full rounded-lg border p-2" />
+              <textarea value={examination} onChange={(event) => setExamination(event.target.value)} className="mt-1 min-h-24 w-full rounded-lg border bg-white p-2" />
             </label>
             <label className="text-xs font-semibold">
               التشخيص
-              <textarea value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} className="mt-1 min-h-20 w-full rounded-lg border p-2" />
+              <textarea value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} className="mt-1 min-h-24 w-full rounded-lg border bg-white p-2" />
             </label>
-            <label className="text-xs font-semibold sm:col-span-2">
+          </div>
+          <details className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+            <summary className="cursor-pointer text-xs font-bold text-slate-700">ملاحظة سريرية إضافية</summary>
+            <label className="mt-3 block text-xs font-semibold">
               ملاحظات الطبيب
               <textarea value={clinicalNote} onChange={(event) => setClinicalNote(event.target.value)} className="mt-1 min-h-20 w-full rounded-lg border p-2" />
             </label>
-            <label className="text-xs font-semibold">
-              موعد المتابعة
-              <input type="datetime-local" value={followUpAt} onChange={(event) => setFollowUpAt(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-2" />
-            </label>
-            <label className="text-xs font-semibold">
-              ملاحظة المتابعة
-              <input value={followUpNote} onChange={(event) => setFollowUpNote(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
-            </label>
-          </div>
-        </details>
+          </details>
+        </section>
 
-        <details className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3">
-          <summary className="cursor-pointer text-xs font-bold text-sky-950">معاينة ملفات المريض غير المرفقة بجلسة ({previewableFiles.length})</summary>
-          <p className="mt-1 text-xs text-sky-900">تُفتح معاينة الملف الأصلي عند الطلب؛ لا تُنسخ الصور إلى الجلسة ولا تُرفع مرة أخرى.</p>
-          {filesLoading ? <p className="mt-3 text-xs text-slate-600">جارٍ تحميل الملفات…</p> : null}
-          {filesError ? <p className="mt-3 text-xs text-amber-800" role="status">{filesError}</p> : null}
-          {!filesLoading && !filesError && previewableFiles.length === 0 ? (
-            <p className="mt-3 text-xs text-slate-600">لا توجد ملفات محفوظة للمريض.</p>
-          ) : null}
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {previewableFiles.map((file) => {
-              const filename = file.original_filename || 'ملف طبي';
-              const isImage = file.file_type === 'image' || file.file_type === 'medical_image' || file.mime_type.startsWith('image/');
-              const isPdf = file.file_type === 'pdf' || file.mime_type === 'application/pdf';
-              return (
-                <div key={file.id} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border bg-white p-2 text-xs">
-                  <span className="flex min-w-0 items-center gap-2">
-                    {isImage ? <ImageIcon size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
-                    <span className="truncate" title={filename}>{filename}</span>
-                  </span>
-                  {isImage ? (
-                    <SignedImagePreviewButton fileId={file.id} clinicId={clinicId ?? ''} filename={filename} authHeaders={authHeaders} />
-                  ) : isPdf ? (
-                    <PatientPdfPreviewButton fileId={file.id} clinicId={clinicId ?? ''} filename={filename} authHeaders={authHeaders} />
-                  ) : (
-                    <button type="button" onClick={() => void openMedicalFile(file.id)} className="shrink-0 rounded border px-2 py-1 font-semibold">فتح</button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </details>
-
-        <div className="mt-4 rounded-xl border bg-slate-50 p-3">
-          <h4 className="font-bold">إجراء منفذ في الجلسة</h4>
+        <section className="mt-3 rounded-xl border border-cyan-200 bg-cyan-50/50 p-3 sm:p-4">
+          <h4 className="mb-3 font-bold text-slate-900">3. ماذا فعل الطبيب خلال الجلسة؟</h4>
+          <div className="rounded-xl border bg-white p-3">
+          <h5 className="font-bold">الإجراء المنفذ فعلياً</h5>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <label className="text-xs font-semibold sm:col-span-2">
               إجراء من خطة معتمدة أو علاج غير موجود في الخطة
@@ -1003,19 +982,71 @@ export default function PatientClinicalSessionsPanel({
               ))}
             </div>
           )}
-        </div>
+          </div>
+        </section>
 
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button disabled={busy || !procedures.length || !providerId} type="button" onClick={() => void saveDraft()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border px-4 text-sm font-bold disabled:opacity-50">
-            <Save size={15} /> حفظ المسودة
-          </button>
-          <button disabled={busy || !procedures.length || !providerId || (!editingId && !correctionTarget)} type="button" onClick={() => void finalize(editingId || correctionTarget)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-bold text-white disabled:opacity-50">
-            <Send size={15} /> اعتماد سريري
-          </button>
+        <details className="mt-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+          <summary className="cursor-pointer font-bold text-slate-900">4. المتابعة (اختياري)</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold">
+              موعد المتابعة
+              <input type="datetime-local" value={followUpAt} onChange={(event) => setFollowUpAt(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border px-2" />
+            </label>
+            <label className="text-xs font-semibold">
+              ملاحظة المتابعة
+              <input value={followUpNote} onChange={(event) => setFollowUpNote(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border px-3" />
+            </label>
+          </div>
+        </details>
+
+        <details className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3 sm:p-4">
+          <summary className="cursor-pointer text-xs font-bold text-sky-950">ملفات المريض غير المرفقة بجلسة ({previewableFiles.length})</summary>
+          <p className="mt-1 text-xs text-sky-900">تُفتح معاينة الملف الأصلي عند الطلب؛ لا تُنسخ الصور إلى الجلسة ولا تُرفع مرة أخرى.</p>
+          {filesLoading ? <p className="mt-3 text-xs text-slate-600">جارٍ تحميل الملفات…</p> : null}
+          {filesError ? <p className="mt-3 text-xs text-amber-800" role="status">{filesError}</p> : null}
+          {!filesLoading && !filesError && previewableFiles.length === 0 ? (
+            <p className="mt-3 text-xs text-slate-600">لا توجد ملفات محفوظة للمريض.</p>
+          ) : null}
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {previewableFiles.map((file) => {
+              const filename = file.original_filename || 'ملف طبي';
+              const isImage = file.file_type === 'image' || file.file_type === 'medical_image' || file.mime_type.startsWith('image/');
+              const isPdf = file.file_type === 'pdf' || file.mime_type === 'application/pdf';
+              return (
+                <div key={file.id} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border bg-white p-2 text-xs">
+                  <span className="flex min-w-0 items-center gap-2">
+                    {isImage ? <ImageIcon size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
+                    <span className="truncate" title={filename}>{filename}</span>
+                  </span>
+                  {isImage ? (
+                    <SignedImagePreviewButton fileId={file.id} clinicId={clinicId ?? ''} filename={filename} authHeaders={authHeaders} />
+                  ) : isPdf ? (
+                    <PatientPdfPreviewButton fileId={file.id} clinicId={clinicId ?? ''} filename={filename} authHeaders={authHeaders} />
+                  ) : (
+                    <button type="button" onClick={() => void openMedicalFile(file.id)} className="shrink-0 rounded border px-2 py-1 font-semibold">فتح</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </details>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <section className="rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+            <h4 className="font-bold text-indigo-950">حفظ المسودة</h4>
+            <p className="mt-1 min-h-10 text-xs leading-5 text-indigo-900">يحفظ تفاصيل الجلسة دون اعتماد سريري أو احتساب تقدم الخطة.</p>
+            <button disabled={busy || !procedures.length || !providerId} type="button" onClick={() => void saveDraft()} className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-indigo-300 bg-white px-4 text-sm font-bold disabled:opacity-50">
+              <Save size={15} /> حفظ المسودة
+            </button>
+          </section>
+          <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+            <h4 className="font-bold text-emerald-950">الاعتماد السريري</h4>
+            <p className="mt-1 min-h-10 text-xs leading-5 text-emerald-900">إجراء منفصل للمسودة المحفوظة؛ يثبت هوية المستخدم المخول ويحسب تقدم العناصر المرتبطة فقط.</p>
+            <button disabled={busy || !procedures.length || !providerId || (!editingId && !correctionTarget)} type="button" onClick={() => void finalize(editingId || correctionTarget)} className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-bold text-white disabled:opacity-50">
+              <Send size={15} /> اعتماد سريري
+            </button>
+          </section>
         </div>
-        <p className="mt-2 text-xs text-slate-500">
-          احفظ المسودة أولاً؛ الاعتماد السريري يظهر بعد حفظ السجل ويثبت هوية المستخدم المخول.
-        </p>
       </div>
 
       {printSession && (
