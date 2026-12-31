@@ -151,14 +151,24 @@ describe('clinical session draft flow', () => {
     expect(panel).toContain('hasDuplicatePlannedProcedureSelection');
   });
 
+  it('uses concise result choices and does not present a partial procedure as quantity zero', () => {
+    const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
+    expect(panel).toContain('اكتمل العلاج');
+    expect(panel).toContain('تم جزء من العلاج');
+    expect(panel).toContain('لم يبدأ التنفيذ');
+    expect(panel).not.toContain('كمية التنفيذ (اختياري)');
+    expect(panel).toContain("quantity: status === 'completed' ? current.quantity : ''");
+    expect(panel).toContain('Number(item.performed_quantity || 0) > 0');
+  });
+
   it('presents the clinical session in workflow order and keeps draft save separate from approval', () => {
     const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
     const sections = [
+      'الخطة والأسنان المرتبط بها',
       'الطبيب المسؤول وتاريخ الجلسة',
-      '1. معلومات الزيارة والشكوى',
-      '2. الفحص والتشخيص',
-      '3. ماذا فعل الطبيب خلال الجلسة؟',
-      '4. المتابعة (اختياري)',
+      'تفاصيل الزيارة والفحص والتشخيص',
+      'نتيجة العمل',
+      'المتابعة (اختياري)',
     ].map((heading) => panel.indexOf(heading));
 
     expect(sections.every((index) => index >= 0)).toBe(true);
