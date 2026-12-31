@@ -41,6 +41,7 @@ export type MedicalFileRow = {
 };
 
 export type MedicalCategory = 'all' | 'panorama' | 'cbct' | 'dicom' | 'report' | 'other';
+export type PanoramaOpenMode = 'view' | 'analysis';
 
 function isMedicalCategory(value: string): value is Exclude<MedicalCategory, 'all'> {
   return value === 'panorama' || value === 'cbct' || value === 'dicom' || value === 'report' || value === 'other';
@@ -68,7 +69,7 @@ export interface PatientMedicalFilesTabProps {
    * Optional callback to open the panorama viewer in the parent (single instance).
    * When provided, the tab delegates panorama opening instead of using internal state.
    */
-  onOpenPanorama?: (file: MedicalFileRow) => void;
+  onOpenPanorama?: (file: MedicalFileRow, mode?: PanoramaOpenMode) => void;
 };
 
 export function formatFileSize(bytes: number): string {
@@ -918,18 +919,34 @@ export default function PatientMedicalFilesTab({
                     </div>
 
                   <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
-                    <div className="flex items-center gap-1.5">
+                    <div className={`flex items-center gap-1.5 ${variant === 'imaging' ? 'min-w-0 flex-1 flex-wrap' : ''}`}>
                       {canAnalyzePanorama && onOpenPanorama ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenPanorama(file)}
-                          disabled={isBusy}
-                          className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-700 hover:text-white transition disabled:opacity-50"
-                          title={t('patientFiles.viewPanorama')}
-                        >
-                          <span>🖼️</span>
-                          <span>{t('patientFiles.viewPanorama')}</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenPanorama(file, variant === 'imaging' ? 'view' : 'analysis')
+                            }
+                            disabled={isBusy}
+                            className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-700 hover:text-white transition disabled:opacity-50"
+                            title={t('patientFiles.viewPanorama')}
+                          >
+                            <span>🖼️</span>
+                            <span>{t('patientFiles.viewPanorama')}</span>
+                          </button>
+                          {variant === 'imaging' && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenPanorama(file, 'analysis')}
+                              disabled={isBusy}
+                              className="flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:border-cyan-400/50 hover:bg-cyan-500/20 hover:text-white transition disabled:opacity-50"
+                              title={t('patientFiles.analyzePanorama')}
+                            >
+                              <span>✨</span>
+                              <span>{t('patientFiles.analyzePanorama')}</span>
+                            </button>
+                          )}
+                        </>
                       ) : isPdf ? (
                         <PatientPdfPreviewButton
                           fileId={file.id}

@@ -153,6 +153,7 @@ export default function PatientDetailPage() {
   const [panoramaViewerOpen, setPanoramaViewerOpen] = useState(false);
   const [panoramaFile, setPanoramaFile] = useState<{ id: string; original_filename: string | null } | null>(null);
   const [panoramaSourceTab, setPanoramaSourceTab] = useState<'files' | 'studies' | 'sessions' | null>(null);
+  const [panoramaMode, setPanoramaMode] = useState<'view' | 'analysis'>('analysis');
   const [showEditModal, setShowEditModal] = useState(false);
   const [dentalChartContext, setDentalChartContext] = useState<'plan' | 'session'>('plan');
   const [editForm, setEditForm] = useState({
@@ -242,9 +243,11 @@ export default function PatientDetailPage() {
   const openPanorama = useCallback((
     file: Pick<MedicalFileRow, 'id' | 'original_filename'>,
     sourceTab: 'files' | 'studies' | 'sessions',
+    mode: 'view' | 'analysis' = 'analysis',
   ) => {
     setPanoramaFile({ id: file.id, original_filename: file.original_filename });
     setPanoramaSourceTab(sourceTab);
+    setPanoramaMode(mode);
     setPanoramaViewerOpen(true);
   }, []);
 
@@ -1160,6 +1163,7 @@ export default function PatientDetailPage() {
                 medicalFileId={panoramaFile.id}
                 filename={panoramaFile.original_filename ?? 'panorama'}
                 authHeaders={authHeaders}
+                mode={panoramaMode}
                 visible={panoramaViewerOpen && panoramaSourceTab === effectiveTab}
                 onClose={() => setPanoramaViewerOpen(false)}
               />
@@ -1323,6 +1327,7 @@ export default function PatientDetailPage() {
                     type="button"
                     onClick={() => {
                       setPanoramaSourceTab('sessions');
+                      setPanoramaMode('analysis');
                       setPanoramaViewerOpen(true);
                     }}
                     className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
@@ -1378,7 +1383,7 @@ export default function PatientDetailPage() {
                 clinicId={clinicId}
                 patientId={patient.id}
                 authHeaders={authHeaders}
-                onOpenPanorama={(file) => openPanorama(file, 'files')}
+                onOpenPanorama={(file, mode) => openPanorama(file, 'files', mode)}
                 onCountChange={(count) =>
                   setOverviewCounts((prev) =>
                     prev.filesCount === count ? prev : { ...prev, filesCount: count }
@@ -1394,7 +1399,7 @@ export default function PatientDetailPage() {
                 patientId={patient.id}
                 authHeaders={authHeaders}
                 requestsById={requestsById}
-                onOpenPanorama={(file) => openPanorama(file, 'studies')}
+                onOpenPanorama={(file, mode) => openPanorama(file, 'studies', mode)}
                 onCountChange={(count) =>
                   setOverviewCounts((prev) =>
                     prev.filesCount === count ? prev : { ...prev, filesCount: count }

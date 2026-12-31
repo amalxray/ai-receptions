@@ -479,6 +479,7 @@ export default function AiXrayAnalyzer({
   useEffect(() => {
     if (
       !autoAnalyzeOnConsent ||
+      viewOnly ||
       !consent ||
       !imageFile ||
       isAnalyzing ||
@@ -505,6 +506,7 @@ export default function AiXrayAnalyzer({
     isAnalyzing,
     medicalFileId,
     savedAnalysis,
+    viewOnly,
   ]);
 
   const categories = Array.from(new Set(predictions.map((prediction) => prediction.class_name))).sort(
@@ -711,7 +713,7 @@ export default function AiXrayAnalyzer({
       aria-label="محطة تحليل الأشعة"
       dir="rtl"
     >
-      {!hasAnalyzed && (
+      {!hasAnalyzed && !viewOnly && (
         <div className="space-y-3 rounded-2xl border border-amber-300/30 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
           <p>
             ⚠️ إخلاء مسؤولية: أداة مساعدة آلية، وليست تشخيصاً طبياً معتمداً.

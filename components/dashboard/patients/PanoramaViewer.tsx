@@ -16,6 +16,7 @@ type PanoramaViewerProps = {
   medicalFileId: string;
   filename: string;
   authHeaders: () => Promise<Record<string, string>>;
+  mode?: 'view' | 'analysis';
   visible: boolean;
   onClose: () => void;
 };
@@ -60,6 +61,7 @@ export default function PanoramaViewer({
   medicalFileId,
   filename,
   authHeaders,
+  mode = 'analysis',
   visible,
   onClose,
 }: PanoramaViewerProps) {
@@ -318,7 +320,7 @@ export default function PanoramaViewer({
           savedAnalysis={savedAnalysis}
           savedAnnotations={savedAnnotations}
           autoAnalyzeOnConsent
-          viewOnly={false}
+          viewOnly={mode === 'view'}
           onImageError={handleImageError}
         />
       </div>
