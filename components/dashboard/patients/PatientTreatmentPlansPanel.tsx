@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileSignature, Plus, RefreshCw, Save, Send, X } from 'lucide-react';
-import { FdiToothPlanChart, getLinkedPlanItems, type FdiToothPlanItem } from './FdiToothPlanChart';
+import { FdiToothPlanChart, getLinkedPlanItems, inferDentitionFromFdiAssignment, type FdiToothPlanItem } from './FdiToothPlanChart';
 import { appendTreatmentPlanItem, areDuplicateTreatmentPlanItems, type FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
 
@@ -180,6 +180,11 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
 
   const displayItems = toDisplayItems(editable, draftItems, currentItems);
   const selectedProcedures = useMemo(() => getLinkedPlanItems(displayItems, activeAssignment), [displayItems, activeAssignment]);
+  useEffect(() => {
+    if (dentition === 'all') return;
+    setDentition(inferDentitionFromFdiAssignment(activeAssignment, dentition));
+  }, [activeAssignment, dentition]);
+
   const newProcedureCandidate = {
     service_id: newServiceId === 'manual' ? null : newServiceId || null,
     service_name: newServiceId === 'manual' ? newServiceName : services.find((service) => service.id === newServiceId)?.name ?? '',

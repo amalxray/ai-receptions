@@ -283,7 +283,7 @@ function ToothButton({ number, arch, side, dentition, status, selected, readOnly
       aria-pressed={selected}
       disabled={readOnly}
       onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)}
-      className={`flex min-w-0 flex-col items-center gap-0.5 rounded-xl border p-0.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500' : `border-slate-200 bg-white ${stateRing} ${readOnly ? '' : 'hover:border-slate-300 hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
+      className={`flex min-w-0 flex-col items-center gap-1 rounded-xl border p-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500' : `border-slate-200 bg-white ${stateRing} ${readOnly ? '' : 'hover:border-slate-300 hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
     >
       <span className="flex h-14 w-full items-center justify-center sm:h-16 xl:h-20">
         {model === '3d'
@@ -292,9 +292,12 @@ function ToothButton({ number, arch, side, dentition, status, selected, readOnly
       </span>
       <span className="flex w-full flex-col items-center gap-0.5">
         <span className={`text-[11px] font-extrabold tabular-nums leading-none ${selected ? 'text-indigo-800' : 'text-slate-800'}`}>{number}</span>
-        <span className="sr-only">{kindLabel}{model === 'clinical' ? ` · ${surface}` : ''}</span>
-        <span className={`inline-flex h-3 w-3 items-center justify-center rounded-full ${STATE_BADGES[status]}`} title={stateLabel} aria-hidden="true">
+        <span className="hidden text-[9px] font-semibold leading-tight text-slate-500 lg:block">
+          {kindLabel}{model === 'clinical' ? ` · ${surface}` : ''}
+        </span>
+        <span className={`inline-flex h-3 w-3 items-center justify-center rounded-full ${STATE_BADGES[status]} lg:h-auto lg:w-auto lg:gap-1 lg:px-1.5 lg:py-0.5 lg:text-[9px] lg:font-bold lg:leading-none`} title={stateLabel}>
           <i className={`h-1.5 w-1.5 rounded-full ${STATE_DOTS[status]}`} aria-hidden="true" />
+          <span className="sr-only lg:not-sr-only">{stateLabel}</span>
         </span>
       </span>
     </button>
