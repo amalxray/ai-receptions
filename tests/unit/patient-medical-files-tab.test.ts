@@ -165,6 +165,38 @@ describe('panorama analysis capability', () => {
     expect(isAnalyzablePanoramaFile(file('cbct.png', 'image/png', 'cbct'))).toBe(false);
     expect(isAnalyzablePanoramaFile(file('panorama.png', 'image/png', 'panorama', 20 * 1024 * 1024 + 1))).toBe(false);
   });
+
+  it('offers separate imaging-center actions through the single patient panorama viewer', () => {
+    const patientFiles = readFileSync(
+      resolve(__dirname, '../../components/dashboard/patients/PatientMedicalFilesTab.tsx'),
+      'utf8',
+    );
+    const patientPage = readFileSync(
+      resolve(__dirname, '../../app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx'),
+      'utf8',
+    );
+    const viewer = readFileSync(
+      resolve(__dirname, '../../components/dashboard/patients/PanoramaViewer.tsx'),
+      'utf8',
+    );
+    const analyzer = readFileSync(
+      resolve(__dirname, '../../components/features/AiXrayAnalyzer.tsx'),
+      'utf8',
+    );
+
+    expect(patientFiles).toContain("variant === 'imaging' && (");
+    expect(patientFiles).toContain("onOpenPanorama(file, variant === 'imaging' ? 'view' : 'analysis')");
+    expect(patientFiles).toContain("onOpenPanorama(file, 'analysis')");
+    expect(patientFiles).toContain("t('patientFiles.analyzePanorama')");
+    expect(patientPage.match(/<PanoramaViewer\b/g)).toHaveLength(1);
+    expect(patientPage).toContain("onOpenPanorama={(file, mode) => openPanorama(file, 'studies', mode)}");
+    expect(patientPage).toContain('mode={panoramaMode}');
+    expect(viewer.match(/<AiXrayAnalyzer\b/g)).toHaveLength(1);
+    expect(viewer).toContain('viewOnly={mode === \'view\'}');
+    expect(viewer).toContain('medicalFileId={medicalFileId}');
+    expect(viewer).toContain('}, [clinicId, medicalFileId]);');
+    expect(analyzer).toMatch(/!autoAnalyzeOnConsent \|\|\s+viewOnly \|\|/);
+  });
 });
 
 describe('category ↔ server contract', () => {
@@ -229,8 +261,8 @@ describe('medical image preview and upload safety', () => {
     expect(financialFiles).not.toContain('optimizeImageForUpload');
     expect(patientFiles).not.toContain('PanoramaViewer');
     expect(patientPage.match(/<PanoramaViewer\b/g)).toHaveLength(1);
-    expect(patientPage).toContain("onOpenPanorama={(file) => openPanorama(file, 'files')}");
-    expect(patientPage).toContain("onOpenPanorama={(file) => openPanorama(file, 'studies')}");
+    expect(patientPage).toContain("onOpenPanorama={(file, mode) => openPanorama(file, 'files', mode)}");
+    expect(patientPage).toContain("onOpenPanorama={(file, mode) => openPanorama(file, 'studies', mode)}");
     expect(patientPage.indexOf('<PanoramaViewer')).toBeLessThan(
       patientPage.indexOf('<div className="min-h-[40vh]">'),
     );
