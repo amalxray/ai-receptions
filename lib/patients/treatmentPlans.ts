@@ -28,6 +28,47 @@ export type FdiToothAssignment =
   | { system: 'FDI'; scope: 'teeth'; tooth_numbers: number[] }
   | { system: 'FDI'; scope: 'full_mouth'; tooth_numbers: [] };
 
+export type TreatmentPlanDuplicateCandidate = {
+  service_id?: string | null;
+  service_name: string;
+  description?: string | null;
+  stage_number: number;
+  tooth_assignment: FdiToothAssignment;
+};
+
+export function areDuplicateTreatmentPlanItems(
+  left: TreatmentPlanDuplicateCandidate,
+  right: TreatmentPlanDuplicateCandidate,
+): boolean {
+  if (left.stage_number !== right.stage_number) return false;
+
+  const leftServiceId = left.service_id?.trim();
+  const rightServiceId = right.service_id?.trim();
+  const sameProcedure = leftServiceId || rightServiceId
+    ? Boolean(leftServiceId && rightServiceId && leftServiceId === rightServiceId)
+    : Boolean(
+      left.service_name.trim()
+      && left.service_name.trim().toLocaleLowerCase() === right.service_name.trim().toLocaleLowerCase()
+      && (left.description ?? '').trim().toLocaleLowerCase() === (right.description ?? '').trim().toLocaleLowerCase(),
+    );
+  if (!sameProcedure) return false;
+
+  const leftAssignment = left.tooth_assignment;
+  const rightAssignment = right.tooth_assignment;
+  if (leftAssignment.scope === 'full_mouth' || rightAssignment.scope === 'full_mouth') return true;
+  return leftAssignment.tooth_numbers.some((number) => rightAssignment.tooth_numbers.includes(number));
+}
+
+export function appendTreatmentPlanItem<T extends TreatmentPlanDuplicateCandidate>(
+  items: readonly T[],
+  candidate: T,
+): { ok: true; items: T[] } | { ok: false; reason: 'duplicate' } {
+  if (items.some((item) => areDuplicateTreatmentPlanItems(item, candidate))) {
+    return { ok: false, reason: 'duplicate' };
+  }
+  return { ok: true, items: [...items, candidate] };
+}
+
 export function isValidFdiToothNumber(value: number): boolean {
   if (!Number.isInteger(value)) return false;
   const quadrant = Math.floor(value / 10);

@@ -35,15 +35,15 @@ export const DEFAULT_FDI_TOOTH_MODEL: FdiToothModel = '3d';
 const PERMANENT_QUADRANTS: Quadrant[] = [
   { label: 'الفك العلوي الأيمن · 18→11', arch: 'upper', side: 'right', dentition: 'permanent', numbers: [18, 17, 16, 15, 14, 13, 12, 11] },
   { label: 'الفك العلوي الأيسر · 21→28', arch: 'upper', side: 'left', dentition: 'permanent', numbers: [21, 22, 23, 24, 25, 26, 27, 28] },
-  { label: 'الفك السفلي الأيمن · 48→41', arch: 'lower', side: 'right', dentition: 'permanent', numbers: [48, 47, 46, 45, 44, 43, 42, 41] },
   { label: 'الفك السفلي الأيسر · 31→38', arch: 'lower', side: 'left', dentition: 'permanent', numbers: [31, 32, 33, 34, 35, 36, 37, 38] },
+  { label: 'الفك السفلي الأيمن · 48→41', arch: 'lower', side: 'right', dentition: 'permanent', numbers: [48, 47, 46, 45, 44, 43, 42, 41] },
 ];
 
 const PRIMARY_QUADRANTS: Quadrant[] = [
   { label: 'الفك العلوي الأيمن · 55→51', arch: 'upper', side: 'right', dentition: 'primary', numbers: [55, 54, 53, 52, 51] },
   { label: 'الفك العلوي الأيسر · 61→65', arch: 'upper', side: 'left', dentition: 'primary', numbers: [61, 62, 63, 64, 65] },
-  { label: 'الفك السفلي الأيمن · 85→81', arch: 'lower', side: 'right', dentition: 'primary', numbers: [85, 84, 83, 82, 81] },
   { label: 'الفك السفلي الأيسر · 71→75', arch: 'lower', side: 'left', dentition: 'primary', numbers: [71, 72, 73, 74, 75] },
+  { label: 'الفك السفلي الأيمن · 85→81', arch: 'lower', side: 'right', dentition: 'primary', numbers: [85, 84, 83, 82, 81] },
 ];
 
 const ALL_QUADRANTS: Quadrant[] = [...PERMANENT_QUADRANTS, ...PRIMARY_QUADRANTS];
@@ -150,8 +150,9 @@ export function getLinkedPlanItems<T extends { tooth_assignment: FdiToothAssignm
 ): T[] {
   if (assignment.scope === 'full_mouth') return [...items];
   return items.filter((item) =>
-    item.tooth_assignment.scope === 'teeth'
-      && item.tooth_assignment.tooth_numbers.some((number) => assignment.tooth_numbers.includes(number)),
+    item.tooth_assignment.scope === 'full_mouth'
+      || (item.tooth_assignment.scope === 'teeth'
+        && item.tooth_assignment.tooth_numbers.some((number) => assignment.tooth_numbers.includes(number))),
   );
 }
 
@@ -211,6 +212,9 @@ function ToothDrawing({ kind, arch, side, dentition, model }: {
   model: Exclude<FdiToothModel, '3d'>;
 }) {
   const shape = SHAPE_PATHS[kind === 'primary-molar' ? 'molar' : kind];
+  const roots = (kind === 'molar' || kind === 'primary-molar') && arch === 'lower'
+    ? shape.roots.slice(0, 2)
+    : shape.roots;
   const fissures = kind === 'central-incisor' || kind === 'lateral-incisor'
     ? 'M15 33Q26 36 37 33M26 36V42M16 46Q26 49 36 46'
     : kind === 'canine'
@@ -232,7 +236,7 @@ function ToothDrawing({ kind, arch, side, dentition, model }: {
         <g transform={side === 'right' ? 'translate(52 0) scale(-1 1)' : undefined}>
           <g transform={dentition === 'primary' ? 'translate(5 4) scale(.81 .88)' : undefined}>
             <g fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round">
-              {shape.roots.map((path, index) => <path key={`root-${index}`} d={path} />)}
+              {roots.map((path, index) => <path key={`root-${index}`} d={path} />)}
               <path d={shape.crown} />
             </g>
             <path d={fissures} fill="none" stroke={stroke} strokeWidth={model === 'clinical' ? 0.9 : 1} strokeLinecap="round" strokeLinejoin="round" opacity=".72" />
@@ -275,25 +279,25 @@ function ToothButton({ number, arch, side, dentition, status, selected, readOnly
       data-render={model === '3d' ? 'image' : 'svg'}
       data-selected={selected ? 'true' : 'false'}
       aria-label={`${selected ? 'سن محدد' : 'سن'} FDI ${number} · ${kindLabel} · ${stateLabel}`}
+      title={`${kindLabel} · ${stateLabel}`}
       aria-pressed={selected}
       disabled={readOnly}
       onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)}
-      className={`flex min-w-0 flex-col items-center gap-1 rounded-xl border p-1.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500' : `border-slate-200 bg-white ${stateRing} ${readOnly ? '' : 'hover:border-slate-300 hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
+      className={`flex min-w-0 flex-col items-center gap-1 rounded-xl border p-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500' : `border-slate-200 bg-white ${stateRing} ${readOnly ? '' : 'hover:border-slate-300 hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
     >
-      <span className="flex h-16 w-full items-center justify-center sm:h-20">
+      <span className="flex h-14 w-full items-center justify-center sm:h-16 xl:h-20">
         {model === '3d'
           ? <ToothImage number={number} dentition={dentition} arch={arch} side={side} />
           : <ToothDrawing kind={kind} arch={arch} side={side} dentition={dentition} model={model} />}
       </span>
       <span className="flex w-full flex-col items-center gap-0.5">
         <span className={`text-[11px] font-extrabold tabular-nums leading-none ${selected ? 'text-indigo-800' : 'text-slate-800'}`}>{number}</span>
-        <span className="text-[9px] font-semibold leading-none text-slate-500">
-          {kindLabel}
-          {model === 'clinical' ? ` · ${surface}` : ''}
+        <span className="hidden text-[9px] font-semibold leading-tight text-slate-500 lg:block">
+          {kindLabel}{model === 'clinical' ? ` · ${surface}` : ''}
         </span>
-        <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold leading-none ${STATE_BADGES[status]}`}>
+        <span className={`inline-flex h-3 w-3 items-center justify-center rounded-full ${STATE_BADGES[status]} lg:h-auto lg:w-auto lg:gap-1 lg:px-1.5 lg:py-0.5 lg:text-[9px] lg:font-bold lg:leading-none`} title={stateLabel}>
           <i className={`h-1.5 w-1.5 rounded-full ${STATE_DOTS[status]}`} aria-hidden="true" />
-          {stateLabel}
+          <span className="sr-only lg:not-sr-only">{stateLabel}</span>
         </span>
       </span>
     </button>
@@ -321,6 +325,10 @@ export function FdiToothPlanChart({
   const model = modelProp ?? internalModel;
   const [multiSelect, setMultiSelect] = useState(false);
   const quadrants = getFdiQuadrants(dentition);
+  const arches: Quadrant['arch'][] = ['upper', 'lower'];
+  const displayedDentitions: Array<Quadrant['dentition']> = dentition === 'all'
+    ? ['permanent', 'primary']
+    : [dentition];
   const selected = assignment.scope === 'full_mouth'
     ? getFdiTeeth(dentition)
     : assignment.tooth_numbers;
@@ -373,26 +381,60 @@ export function FdiToothPlanChart({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {quadrants.map((quadrant) => (
-          <div key={quadrant.label} className="min-w-0">
-            <p className="mb-1 text-start text-[10px] font-bold text-slate-700 sm:text-[11px]">{quadrant.label}</p>
-            <div className="grid grid-cols-4 gap-1 sm:grid-cols-8">
-              {quadrant.numbers.map((number) => (
-                <ToothButton
-                  key={number}
-                  number={number}
-                  arch={quadrant.arch}
-                  side={quadrant.side}
-                  dentition={quadrant.dentition}
-                  status={toothState(number, items)}
-                  selected={selected.includes(number)}
-                  readOnly={readOnly}
-                  onSelect={onSelect}
-                  model={model}
-                />
-              ))}
-            </div>
+      <div dir="ltr" className="space-y-4">
+        {displayedDentitions.map((toothDentition) => (
+          <div key={toothDentition} data-fdi-dentition={toothDentition} className="space-y-2">
+            {dentition === 'all' && (
+              <h3 dir="rtl" className="border-b border-slate-200 pb-1 text-sm font-extrabold text-slate-800">
+                {toothDentition === 'permanent' ? 'الأسنان الدائمة' : 'الأسنان اللبنية'}
+              </h3>
+            )}
+            {arches.map((arch) => {
+              const jawQuadrants = quadrants
+                .filter((quadrant) => quadrant.arch === arch && quadrant.dentition === toothDentition)
+                .sort((a, b) => (a.side === 'right' ? 0 : 1) - (b.side === 'right' ? 0 : 1));
+              if (!jawQuadrants.length) return null;
+
+              return (
+                <div key={arch} data-fdi-arch={arch} className="space-y-1">
+                  <h4 dir="rtl" className="text-right text-xs font-bold text-slate-700">
+                    {arch === 'upper' ? 'الفك العلوي' : 'الفك السفلي'}
+                  </h4>
+                  <div className="grid grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] gap-1 sm:gap-2">
+                    {jawQuadrants.map((quadrant, index) => (
+                      <React.Fragment key={quadrant.label}>
+                        {index === 1 && <span className="row-span-1 bg-indigo-200" aria-hidden="true" />}
+                        <div
+                          dir="ltr"
+                          data-fdi-quadrant={`${quadrant.dentition}-${quadrant.arch}-${quadrant.side}`}
+                          className="min-w-0 rounded-xl bg-slate-50/70 p-2"
+                        >
+                          <p dir="rtl" className="mb-1 text-right text-[10px] font-bold text-slate-700 sm:text-[11px]">
+                            {quadrant.label.split(' · ')[0]} · <bdi dir="ltr">{quadrant.numbers[0]}→{quadrant.numbers[quadrant.numbers.length - 1]}</bdi>
+                          </p>
+                          <div className="grid grid-cols-4 gap-1 sm:grid-cols-8 sm:gap-1.5">
+                            {quadrant.numbers.map((number) => (
+                              <ToothButton
+                                key={number}
+                                number={number}
+                                arch={quadrant.arch}
+                                side={quadrant.side}
+                                dentition={quadrant.dentition}
+                                status={toothState(number, items)}
+                                selected={selected.includes(number)}
+                                readOnly={readOnly}
+                                onSelect={onSelect}
+                                model={model}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>

@@ -7,6 +7,8 @@ import {
   FdiToothPlanChart,
   assignmentsOverlap,
   getFdiTeeth,
+  getToothKind,
+  getToothKindLabel,
   getLinkedPlanItems,
   getToothSource,
   type FdiToothPlanItem,
@@ -23,6 +25,7 @@ const items: FdiToothPlanItem[] = [
   { id: 'a', status: 'required', tooth_assignment: assignment([16]) },
   { id: 'b', status: 'completed', tooth_assignment: assignment([26]) },
   { id: 'c', status: 'deferred', tooth_assignment: assignment([11, 12]) },
+  { id: 'd', status: 'in_progress', tooth_assignment: fullMouth },
 ];
 
 function render(overrides: Partial<{
@@ -47,6 +50,15 @@ describe('FdiToothPlanChart approved designs', () => {
     expect(getFdiTeeth('primary')).toHaveLength(20);
     expect(getFdiTeeth('all')).toHaveLength(52);
     expect(new Set(getFdiTeeth('all')).size).toBe(52);
+  });
+
+  it('uses distinct anatomy labels for incisors, canines, premolars, and molars', () => {
+    expect(getToothKindLabel(getToothKind(11, 'permanent'))).toBe('قاطع مركزي');
+    expect(getToothKindLabel(getToothKind(12, 'permanent'))).toBe('قاطع جانبي');
+    expect(getToothKindLabel(getToothKind(13, 'permanent'))).toBe('ناب');
+    expect(getToothKindLabel(getToothKind(14, 'permanent'))).toBe('ضاحك');
+    expect(getToothKindLabel(getToothKind(16, 'permanent'))).toBe('ضرس دائم');
+    expect(getToothKindLabel(getToothKind(54, 'primary'))).toBe('ضرس لبني');
   });
 
   it('renders all 52 teeth by default in the all view with the 3D model active', () => {
@@ -92,10 +104,18 @@ describe('FdiToothPlanChart approved designs', () => {
     expect(clinical).toContain('data-selected="true"');
   });
 
-  it('does not force a direction inside the chart', () => {
+  it('keeps Arabic labels RTL and lays FDI quadrants out in patient-facing order', () => {
     const markup = render();
-    expect(markup).not.toContain('dir="ltr"');
-    expect(markup).not.toContain('dir="rtl"');
+    const rendered = Array.from(markup.matchAll(/data-fdi-tooth="(\d+)"/g)).map((match) => Number(match[1]));
+    expect(markup).toContain('dir="ltr"');
+    expect(markup).toContain('dir="rtl"');
+    expect(rendered).toHaveLength(52);
+    expect(rendered.slice(0, 16)).toEqual([18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]);
+    expect(rendered.slice(16, 32)).toEqual([48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]);
+    expect(rendered.slice(32)).toEqual([55, 54, 53, 52, 51, 61, 62, 63, 64, 65, 85, 84, 83, 82, 81, 71, 72, 73, 74, 75]);
+    expect(markup).toContain('<bdi dir="ltr">18→11</bdi>');
+    expect(markup).toContain('<bdi dir="ltr">48→41</bdi>');
+    expect(markup).toContain('grid-cols-4 gap-1 sm:grid-cols-8 sm:gap-1.5');
   });
 
   it('keeps tooth selection disabled in read-only mode', () => {
@@ -105,8 +125,9 @@ describe('FdiToothPlanChart approved designs', () => {
   });
 
   it('links plan items by tooth and detects duplicates and full-mouth overlap', () => {
-    expect(getLinkedPlanItems(items, assignment([11, 16, 26])).map((item) => item.id)).toEqual(['a', 'b', 'c']);
-    expect(getLinkedPlanItems(items, fullMouth)).toHaveLength(3);
+    expect(getLinkedPlanItems(items, assignment([11, 16, 26])).map((item) => item.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(getLinkedPlanItems(items, assignment([18])).map((item) => item.id)).toEqual(['d']);
+    expect(getLinkedPlanItems(items, fullMouth)).toHaveLength(4);
     expect(assignmentsOverlap(assignment([16]), assignment([16, 26]))).toBe(true);
     expect(assignmentsOverlap(assignment([11]), assignment([21]))).toBe(false);
     expect(assignmentsOverlap(assignment([]), assignment([16]))).toBe(false);
