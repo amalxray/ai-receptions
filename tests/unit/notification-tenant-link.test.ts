@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+﻿import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
@@ -52,6 +52,13 @@ vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: () => ({
     auth: { getUser: async () => ({ data: { user: state.user }, error: null }) },
   }),
+}));
+vi.mock('@/lib/services/clinicAuthorization', () => ({
+  authorizeClinicRequest: async (request: Request, _clinicId: string) => {
+    if (!request.headers.get('authorization')) return { authorized: false, status: 401 };
+    const member = state.rows.clinic_users as { role?: string } | null;
+    return member ? { authorized: true, role: member.role } : { authorized: false, status: 403 };
+  },
 }));
 vi.mock('@/lib/config', () => ({
   getSupabaseEnvConfig: () => ({
@@ -158,12 +165,20 @@ describe('B20 — the notifications read path maps stored links to live pages', 
 
   /** Reads through the REAL GET handler and returns the link of each row. */
   async function fetchLinks(rows: unknown[]): Promise<unknown[]> {
-    state.rows = { notifications: rows };
-    const request = new NextRequest(`http://localhost/api/clinic/notifications?clinic_id=${CLINIC_ID}`);
+    state.rows = { notifications: rows, clinic_users: { role: 'owner' } };
+    const request = new NextRequest(`http://localhost/api/clinic/notifications?clinic_id=${CLINIC_ID}`, { headers: { authorization: 'Bearer synthetic-token' } });
     const res = await getNotificationsRoute(request);
     const json = (await res.json()) as { notifications: Array<{ payload?: { link?: unknown } }> };
     return json.notifications.map((n) => n.payload?.link ?? null);
   }
+
+  it('requires membership before querying tenant notifications', async () => {
+    state.rows = { notifications: [], clinic_users: null };
+    const request = new NextRequest(`http://localhost/api/clinic/notifications?clinic_id=${CLINIC_ID}`, { headers: { authorization: 'Bearer synthetic-token' } });
+    const response = await getNotificationsRoute(request);
+    expect(response.status).toBe(403);
+    expect(state.calls.filter((call) => call.table === 'notifications')).toHaveLength(0);
+  });
 
   it('sends the stored invoice notifications to the financial-intelligence module', async () => {
     const [link] = await fetchLinks([row('n1', invoiceLink)]);

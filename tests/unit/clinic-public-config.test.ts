@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   defaultPublicPageSections,
   normalizePublicSectionOrder,
@@ -159,13 +159,10 @@ describe('readPublicProfile — defaults + stored values', () => {
     expect(saved?.enabled.facebook).toBe(true);
   });
 
-  it('preconfigures Amal imaging center with its exact Google review link', () => {
-    const config = resolveGoogleReviewSettings({}, 'imaging_center', 'amal-x-ray-center');
-    expect(config).toEqual({
-      google_review_enabled: true,
-      google_review_label: 'قيّمنا على Google',
-      google_review_url: 'https://g.page/r/CXCE9MGSfk0qEAE/review',
-    });
+  it('does not use a hard-coded Google review URL when settings are absent', () => {
+    const config = resolveGoogleReviewSettings({}, 'imaging_center', 'sample-imaging-center');
+    expect(config.google_review_enabled).toBe(false);
+    expect(config.google_review_url).toBeUndefined();
   });
 
   it('uses each other imaging center’s saved link and explicit enabled state', () => {

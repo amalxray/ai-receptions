@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -7,6 +7,7 @@ import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useClinicContext } from '@/lib/useClinicContext';
+import { buildPublicReviewUrl, buildReviewRequestMessage } from '@/lib/services/reviewRequest';
 import { supabase } from '@/lib/supabase';
 import {
   COMMUNICATION_STATUS_AR,
@@ -101,13 +102,6 @@ type PatientCommunication = {
   last_error: string | null;
 };
 
-const REVIEW_REQUEST_MESSAGE = `نرجو منكم تقييم خدمتنا في مركز أمل لتصوير الأسنان والفكين ⭐
-
-رأيكم يهمّنا ويساعدنا على تطوير خدماتنا. تفضّلوا بتقييمنا عبر الرابط:
-
-https://amal-x-ray-center.dentairec.com/reviews
-
-شكرًا لثقتكم بمركز أمل 💙`;
 
 /**
  * N30 — the tab set is NOT a local constant anymore: it is derived per activity
@@ -133,7 +127,7 @@ function statusPill(status: string): string {
 export default function PatientDetailPage() {
   const t = useTranslations('dashboard');
   const { patientId, clinicSlug } = useParams<{ patientId: string; clinicSlug: string }>();
-  const { clinicId, authHeaders, role, enabledActivities, loading: clinicLoading } = useClinicContext();
+  const { clinicId, clinicName, authHeaders, role, enabledActivities, loading: clinicLoading } = useClinicContext();
 
   /** N30 — activity-aware tabs + derived shortcuts (single source: the model). */
   const tabs = useMemo(() => patientFileTabs(enabledActivities), [enabledActivities]);
@@ -242,7 +236,52 @@ export default function PatientDetailPage() {
   const reviewPhone =
     patient?.phone ??
     (typeof patient?.metadata?.phone === 'string' ? patient.metadata.phone : null);
-  const reviewWhatsAppHref = buildWhatsAppHref(reviewPhone, REVIEW_REQUEST_MESSAGE);
+  const canRequestReview = enabledActivities.includes('clinic') || enabledActivities.includes('imaging_center');
+  const [reviewLinks, setReviewLinks] = useState<{ publicUrl: string | null; googleUrl: string | null; loading: boolean; error: boolean }>({
+    publicUrl: null,
+    googleUrl: null,
+    loading: true,
+    error: false,
+  });
+
+  useEffect(() => {
+    if (!clinicId || clinicLoading || !canRequestReview) return;
+    let active = true;
+    setReviewLinks({ publicUrl: null, googleUrl: null, loading: true, error: false });
+
+    void (async () => {
+      const fallbackUrl = buildPublicReviewUrl(null, clinicSlug, false, window.location.origin);
+      try {
+        const headers = await authHeaders();
+        const response = await fetch(`/api/clinic/public-page?clinic_id=${encodeURIComponent(clinicId)}`, { headers });
+        if (!response.ok) throw new Error(`Public page settings request failed (${response.status})`);
+        const result = await response.json();
+        const config = result?.data;
+        if (!config || config.slug !== clinicSlug) throw new Error('Public page tenant mismatch');
+        const canonicalUrl = typeof config.canonicalUrl === 'string' && config.canonicalUrl.startsWith('https://')
+          ? config.canonicalUrl
+          : null;
+        const publicUrl = buildPublicReviewUrl(
+          canonicalUrl,
+          clinicSlug,
+          config.subdomainReady === true,
+          window.location.origin,
+        );
+        const googleUrl = config.google_review_enabled === true && typeof config.google_review_url === 'string'
+          ? config.google_review_url
+          : null;
+        if (active) setReviewLinks({ publicUrl, googleUrl, loading: false, error: false });
+      } catch {
+        if (active) setReviewLinks({ publicUrl: fallbackUrl, googleUrl: null, loading: false, error: true });
+      }
+    })();
+
+    return () => { active = false; };
+  }, [authHeaders, canRequestReview, clinicId, clinicLoading, clinicSlug]);
+
+  const reviewWhatsAppHref = reviewLinks.publicUrl
+    ? buildWhatsAppHref(reviewPhone, buildReviewRequestMessage(clinicName, reviewLinks.publicUrl, reviewLinks.googleUrl))
+    : null;
   const canSendManualPush = role === 'owner' || role === 'admin';
 
   const openPanorama = useCallback((
@@ -1062,6 +1101,24 @@ export default function PatientDetailPage() {
               )}
             </div>
           )}
+          {patient && !clinicLoading && canRequestReview && (
+            <div className="flex flex-col items-start gap-1">
+              <button
+                type="button"
+                disabled={!reviewWhatsAppHref}
+                onClick={() => {
+                  if (reviewWhatsAppHref) window.open(reviewWhatsAppHref, '_blank', 'noopener,noreferrer');
+                }}
+                title={!reviewPhone ? t('patientRecord.noPatientPhone') : reviewLinks.error ? t('patientRecord.reviewSettingsUnavailable') : reviewLinks.loading ? t('patientRecord.reviewSettingsLoading') : t('patientRecord.sendReview')}
+                className="rounded-full border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:border-amber-300/70 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                ⭐ {t('patientRecord.requestReview')}
+              </button>
+              {reviewLinks.error && (
+                <span className="text-[10px] text-amber-300" role="status">{t('patientRecord.reviewSettingsUnavailable')}</span>
+              )}
+            </div>
+          )}
           {patient && (
             <details className="relative">
               <summary className="cursor-pointer list-none rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 marker:content-none">
@@ -1096,19 +1153,7 @@ export default function PatientDetailPage() {
                     ↩️ {t('patientRecord.reverseTransfer')}
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={!reviewWhatsAppHref}
-                  onClick={() => {
-                    if (reviewWhatsAppHref) {
-                      window.open(reviewWhatsAppHref, '_blank', 'noopener,noreferrer');
-                    }
-                  }}
-                  title={reviewWhatsAppHref ? t('patientRecord.sendReview') : t('patientRecord.noPatientPhone')}
-                  className="rounded-lg px-3 py-2 text-right text-xs font-semibold text-amber-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  ⭐ {t('patientRecord.requestReview')}
-                </button>
+
               </div>
             </details>
           )}

@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
+﻿import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
 import type { ReferralNotificationEvent } from '@/lib/services/referralWorkflow';
 
@@ -26,6 +26,7 @@ export interface CreateInAppNotificationParams {
   userId?: string | null;
   patientId?: string | null;
   appointmentId?: string | null;
+  sourceReviewId?: string | null;
   event: InAppNotificationEvent;
   title: string;
   body: string;
@@ -38,7 +39,7 @@ export interface CreateInAppNotificationParams {
  */
 export async function createInAppNotification(params: CreateInAppNotificationParams) {
   try {
-    const { clinicId, userId, patientId, appointmentId, event, title, body, link } = params;
+    const { clinicId, userId, patientId, appointmentId, sourceReviewId, event, title, body, link } = params;
     if (!clinicId) return null;
 
     const payload = {
@@ -55,6 +56,7 @@ export async function createInAppNotification(params: CreateInAppNotificationPar
         user_id: userId || null,
         patient_id: patientId || null,
         appointment_id: appointmentId || null,
+        ...(sourceReviewId ? { source_review_id: sourceReviewId } : {}),
         channel: 'inapp',
         type: 'system',
         status: 'unread',
@@ -64,6 +66,24 @@ export async function createInAppNotification(params: CreateInAppNotificationPar
       .single();
 
     if (error) {
+      if (sourceReviewId && error.code === '23505') {
+        const { data: existing, error: lookupError } = await supabaseAdmin
+          .from('notifications')
+          .select('id, clinic_id, channel, status, payload, created_at')
+          .eq('clinic_id', clinicId)
+          .eq('source_review_id', sourceReviewId)
+          .eq('channel', 'inapp')
+          .maybeSingle();
+
+        if (!lookupError && existing) return existing;
+        if (lookupError) {
+          logEvent('inapp_notification_idempotency_lookup_error', {
+            clinicId,
+            sourceReviewId,
+            error: lookupError.message,
+          }, 'error');
+        }
+      }
       logEvent('inapp_notification_insert_error', { clinicId, event, error: error.message }, 'warn');
       return null;
     }

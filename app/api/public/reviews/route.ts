@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { filterMedicalReview, sanitizePII } from '@/lib/services/medicalReviewFilter';
@@ -16,28 +16,16 @@ const createReviewSchema = z.object({
   source: z.enum(['form', 'chat', 'booking', 'cron', 'public']).default('form'),
 });
 
-async function resolveClinic(slug: string): Promise<{ id: string; activityType: string } | null> {
+async function resolveClinic(slug: string): Promise<{ id: string; activityType: string; name: string | null } | null> {
   const { data, error } = await supabaseAdmin
     .from('clinics')
-    .select('id, activity_type')
+    .select('id, activity_type, name')
     .eq('slug', slug)
     .is('deleted_at', null)
     .maybeSingle();
-  return !error && data ? { id: data.id, activityType: normalizeActivityType(data.activity_type) } : null;
+  return !error && data ? { id: data.id, activityType: normalizeActivityType(data.activity_type), name: data.name ?? null } : null;
 }
 
-async function resolveClinicName(clinicId: string, fallbackSlug: string): Promise<string> {
-  try {
-    const { data } = await supabaseAdmin
-      .from('clinics')
-      .select('name')
-      .eq('id', clinicId)
-      .maybeSingle();
-    return data?.name ?? fallbackSlug;
-  } catch {
-    return fallbackSlug;
-  }
-}
 
 function clientIp(req: Request): string {
   const fwd = req.headers.get('x-forwarded-for');
@@ -145,26 +133,27 @@ export async function POST(req: Request) {
       void pingIndexNow([`${base}/${input.clinic_slug}/reviews`]);
     }
 
-    // Phase 4c — new-review notification (in-app bell + owner email).
-    // Fire-and-forget: never delays the response, never breaks the flow.
+    // Queue and attempt notification delivery after the review is safely stored.
     {
-      const { notifyNewReview } = await import('@/lib/services/reviewNotifications');
-      const clinicName = await resolveClinicName(clinicId, input.clinic_slug);
-      void notifyNewReview({
-        clinicId,
-        clinicSlug: input.clinic_slug,
-        clinicName,
-        reviewId: data.id,
-        rating: input.rating,
-        authorName: input.author_name,
-        comment: comment || null,
-      }).catch((err) => {
+      try {
+        const { notifyNewReview } = await import('@/lib/services/reviewNotifications');
+        const clinicName = clinic.name ?? input.clinic_slug;
+        await notifyNewReview({
+          clinicId,
+          clinicSlug: input.clinic_slug,
+          clinicName,
+          reviewId: data.id,
+          rating: input.rating,
+          authorName: input.author_name,
+          comment: comment || null,
+        });
+      } catch (err) {
         logEvent('review_notify_failed', {
           clinic_id: clinicId,
           review_id: data.id,
           error: err instanceof Error ? err.message : String(err),
-        }, 'warn');
-      });
+        }, 'error');
+      }
     }
 
     return NextResponse.json(

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST as publicPOST, GET as publicGET } from '@/app/api/public/reviews/route';
 import { DELETE as deleteReview } from '@/app/api/clinic/reviews/[id]/route';
 import { POST as publishReview } from '@/app/api/clinic/reviews/[id]/publish/route';
@@ -29,6 +29,7 @@ const h = vi.hoisted(() => {
     permissionDenied: vi.fn(),
     logEvent: vi.fn(),
     from: vi.fn(),
+    notifyNewReview: vi.fn(),
   };
   const results: Record<string, () => any> = {
     clinic: () => st.clinicResult,
@@ -69,6 +70,7 @@ const h = vi.hoisted(() => {
 
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: { from: h.from } }));
 vi.mock('@/lib/server/logging', () => ({ logEvent: h.logEvent }));
+vi.mock('@/lib/services/reviewNotifications', () => ({ notifyNewReview: h.notifyNewReview }));
 vi.mock('@/lib/services/reviewRateLimit', () => ({
   sha256: (value: string) => `hash:${String(value).trim().toLowerCase()}`,
   checkReviewRateLimit: h.checkRate,
@@ -93,7 +95,7 @@ function postReq(body: Record<string, unknown>): Request {
   });
 }
 
-const baseBody = { clinic_slug: 'amal-x-ray-center', rating: 5, author_name: 'سارة' };
+const baseBody = { clinic_slug: 'sample-imaging-center', rating: 5, author_name: 'Synthetic Reviewer' };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -109,6 +111,7 @@ beforeEach(() => {
   h.listResult = { data: [], error: null, count: 0 };
   h.lastInsert = null;
   h.lastUpdate = null;
+  h.notifyNewReview.mockResolvedValue(undefined);
   h.checkRate.mockResolvedValue({ allowed: true, scope: null });
   h.authorize.mockResolvedValue({ authorized: true, role: 'owner' });
   h.permissionDenied.mockResolvedValue(null);
@@ -125,6 +128,28 @@ describe('POST /api/public/reviews', () => {
     expect(h.lastInsert.is_published).toBe(true);
     expect(h.lastInsert.flag_reason).toBeNull();
     expect(h.lastInsert).not.toHaveProperty('reviewer_category');
+  });
+
+  it.each(['clinic', 'imaging_center'] as const)('queues notifications for the correct %s tenant', async (activityType) => {
+    h.clinicResult = { data: { id: CID, activity_type: activityType, name: 'Synthetic Dental Facility' }, error: null };
+    h.queue = ['clinic', 'insert'];
+    const res = await publicPOST(postReq(baseBody));
+    expect(res.status).toBe(201);
+    expect(h.lastInsert.clinic_id).toBe(CID);
+    expect(h.notifyNewReview).toHaveBeenCalledWith(expect.objectContaining({
+      clinicId: CID,
+      clinicSlug: 'sample-imaging-center',
+      reviewId: 'rev-1',
+    }));
+  });
+
+  it('keeps a successfully saved review when notification delivery throws', async () => {
+    h.queue = ['clinic', 'insert'];
+    h.notifyNewReview.mockRejectedValue(new Error('synthetic delivery failure'));
+    const res = await publicPOST(postReq(baseBody));
+    expect(res.status).toBe(201);
+    expect(h.lastInsert).toMatchObject({ clinic_id: CID, author_name: 'Synthetic Reviewer' });
+    expect(h.notifyNewReview).toHaveBeenCalledOnce();
   });
 
   it('stores the selected dentist or reviewer category', async () => {

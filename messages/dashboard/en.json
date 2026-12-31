@@ -1,4 +1,4 @@
-{
+﻿{
   "switchToArabic": "Arabic",
   "switchToEnglish": "English",
   "navGroups": {
@@ -1066,6 +1066,8 @@
     "sendReview": "Send a review request on WhatsApp",
     "noPatientPhone": "No phone number is recorded for this patient.",
     "requestReview": "Request a review",
+    "reviewSettingsLoading": "Loading review links...",
+    "reviewSettingsUnavailable": "Review settings could not be loaded; only the facility review page link is available.",
     "retry": "Retry",
     "tabsLabel": "Patient record sections",
     "contactDetails": "Contact details",
@@ -1452,7 +1454,9 @@
     "hoursAgo": "{count} hr ago",
     "daysAgo": "{count} day ago",
     "newClinicNotification": "New clinic notification",
-    "newDashboardNotification": "You have a new dashboard notification."
+    "newDashboardNotification": "You have a new dashboard notification.",
+    "loadFailed": "Could not load notifications. Check your connection and retry.",
+    "retry": "Retry"
   },
   "patientPanel": {
     "tabsLabel": "Patient record sections",
