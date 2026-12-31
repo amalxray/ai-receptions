@@ -241,6 +241,27 @@ describe('medical image preview and upload safety', () => {
     expect(analyzer.match(/<img\b/g)).toHaveLength(1);
   });
 
+  it('opens the complete analysis station in one view and preserves visited sessions panels', () => {
+    const patientPage = readSource('app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx');
+    const viewer = readSource('components/dashboard/patients/PanoramaViewer.tsx');
+    const analyzer = readSource('components/features/AiXrayAnalyzer.tsx');
+
+    expect(patientPage).toContain('عرض الأشعة');
+    expect(patientPage).toContain('sessionsTabVisited');
+    expect(patientPage).toContain("hidden={effectiveTab !== 'sessions'}");
+    expect(viewer).toContain('autoAnalyzeOnConsent');
+    expect(viewer).not.toContain('analysisOpen');
+    expect(viewer).not.toContain('max-w-5xl');
+    expect(analyzer).toContain('analysisHistoryFileId');
+    expect(analyzer).toContain('autoAnalysisFileRef.current === medicalFileId');
+    expect(analyzer).toContain('order-1 min-w-0 space-y-3 lg:order-1');
+    expect(analyzer).toContain('order-2 min-w-0 rounded-2xl');
+    expect(analyzer).toContain('lg:order-2');
+    expect(analyzer).toContain('order-3 min-w-0 rounded-2xl');
+    expect(analyzer).toContain('لا توجد نتيجة محفوظة. يلزم تأكيد موافقة المريض قبل بدء تحليل الأشعة.');
+    expect(analyzer).not.toContain('تحليل بالذكاء الاصطناعي');
+  });
+
   it('uses an authenticated transformed preview only after the user clicks preview', () => {
     const previewButton = readSource('components/dashboard/clinic/SignedImagePreviewButton.tsx');
     const fileRoute = readSource('app/api/clinic/medical-files/[fileId]/route.ts');

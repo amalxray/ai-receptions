@@ -13,7 +13,6 @@ import {
   Save,
   ScanLine,
   Search,
-  Sparkles,
   Square as SquareIcon,
   Trash2,
   ZoomIn,
@@ -49,12 +48,20 @@ interface InferencePrediction {
   };
 }
 
-interface Analysis {
+export interface PanoramaAnalysis {
   id: string;
   model_version: string;
   image_width: number;
   image_height: number;
   predictions: InferencePrediction[];
+  created_at: string;
+}
+
+export interface SavedPanoramaAnnotations {
+  id: string;
+  image_width: number;
+  image_height: number;
+  annotations: Array<Omit<Annotation, 'id'>>;
   created_at: string;
 }
 
@@ -102,7 +109,7 @@ function isPrediction(value: unknown): value is InferencePrediction {
   );
 }
 
-function isAnalysis(value: unknown): value is Analysis {
+export function isPanoramaAnalysis(value: unknown): value is PanoramaAnalysis {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
@@ -129,6 +136,12 @@ export interface AiXrayAnalyzerProps {
   imageAlt?: string;
   className?: string;
   onImageError?: () => void;
+  analysisHistoryFileId?: string | null;
+  analysisHistoryLoading?: boolean;
+  analysisHistoryError?: string | null;
+  savedAnalysis?: PanoramaAnalysis | null;
+  savedAnnotations?: SavedPanoramaAnnotations | null;
+  autoAnalyzeOnConsent?: boolean;
   viewOnly?: boolean;
   onAnalyzeRequest?: () => void;
 }
@@ -200,6 +213,12 @@ export default function AiXrayAnalyzer({
   imageAlt = 'Dental panoramic X-ray',
   className = '',
   onImageError,
+  analysisHistoryFileId = null,
+  analysisHistoryLoading = false,
+  analysisHistoryError = null,
+  savedAnalysis = null,
+  savedAnnotations = null,
+  autoAnalyzeOnConsent = false,
   viewOnly = false,
   onAnalyzeRequest,
 }: AiXrayAnalyzerProps) {
@@ -212,6 +231,8 @@ export default function AiXrayAnalyzer({
   const annotationNodesRef = useRef(new Map<string, Konva.Node>());
   const drawingStartRef = useRef<{ x: number; y: number } | null>(null);
   const annotationSequenceRef = useRef(0);
+  const appliedHistoryFileRef = useRef<string | null>(null);
+  const autoAnalysisFileRef = useRef<string | null>(null);
   const [viewportBox, setViewportBox] = useState({ w: 0, h: 0 });
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
@@ -324,6 +345,8 @@ export default function AiXrayAnalyzer({
   }, [annotations, editMode, selectedAnnotationId]);
 
   useEffect(() => {
+    appliedHistoryFileRef.current = null;
+    autoAnalysisFileRef.current = null;
     setPredictions([]);
     setHasAnalyzed(false);
     setError(null);
@@ -342,7 +365,53 @@ export default function AiXrayAnalyzer({
     if (imageRef.current?.complete && imageRef.current.naturalWidth > 0) {
       updateImageSize();
     }
-  }, [displayedImageUrl, updateImageSize]);
+  }, [medicalFileId, updateImageSize]);
+
+  useEffect(() => {
+    if (
+      !autoAnalyzeOnConsent ||
+      analysisHistoryLoading ||
+      analysisHistoryFileId !== medicalFileId ||
+      analysisHistoryError ||
+      appliedHistoryFileRef.current === medicalFileId
+    ) {
+      return;
+    }
+
+    appliedHistoryFileRef.current = medicalFileId;
+    if (savedAnalysis && isPanoramaAnalysis(savedAnalysis)) {
+      setPredictions(
+        savedAnalysis.predictions.map((prediction) => ({
+          class_id: prediction.class_id,
+          class_name: prediction.class_name,
+          confidence: prediction.confidence,
+          ...prediction.box,
+        })),
+      );
+      setHasAnalyzed(true);
+    } else {
+      setPredictions([]);
+      setHasAnalyzed(false);
+    }
+
+    setAnnotations(
+      savedAnnotations?.annotations.map((annotation, index) => ({
+        ...annotation,
+        id: `${savedAnnotations.id}:${index}`,
+      })) ?? [],
+    );
+    setAnnotationsDirty(false);
+    setSelectedAnnotationId(null);
+    setHiddenCategories([]);
+  }, [
+    analysisHistoryError,
+    analysisHistoryFileId,
+    analysisHistoryLoading,
+    autoAnalyzeOnConsent,
+    medicalFileId,
+    savedAnalysis,
+    savedAnnotations,
+  ]);
 
   const analyzeImage = async (modelVersion: 'advanced') => {
     if (isAnalyzing || !consent || !imageFile) return;
@@ -353,7 +422,6 @@ export default function AiXrayAnalyzer({
     setHasAnalyzed(false);
     setActivePrediction(null);
     setHiddenCategories([]);
-    setAnnotations([]);
     setSelectedAnnotationId(null);
     setShowTermPicker(false);
     setAnnotationsDirty(false);
@@ -384,7 +452,7 @@ export default function AiXrayAnalyzer({
         throw new Error(message);
       }
 
-      if (!isRecord(payload) || !isAnalysis(payload.data)) {
+      if (!isRecord(payload) || !isPanoramaAnalysis(payload.data)) {
         throw new Error('استجابة خدمة التحليل غير صالحة.');
       }
 
@@ -408,6 +476,37 @@ export default function AiXrayAnalyzer({
     }
   };
 
+  useEffect(() => {
+    if (
+      !autoAnalyzeOnConsent ||
+      !consent ||
+      !imageFile ||
+      isAnalyzing ||
+      hasAnalyzed ||
+      analysisHistoryLoading ||
+      analysisHistoryError ||
+      analysisHistoryFileId !== medicalFileId ||
+      savedAnalysis ||
+      autoAnalysisFileRef.current === medicalFileId
+    ) {
+      return;
+    }
+
+    autoAnalysisFileRef.current = medicalFileId;
+    void analyzeImage('advanced');
+  }, [
+    analysisHistoryError,
+    analysisHistoryFileId,
+    analysisHistoryLoading,
+    autoAnalyzeOnConsent,
+    consent,
+    hasAnalyzed,
+    imageFile,
+    isAnalyzing,
+    medicalFileId,
+    savedAnalysis,
+  ]);
+
   const categories = Array.from(new Set(predictions.map((prediction) => prediction.class_name))).sort(
     (left, right) => left.localeCompare(right),
   );
@@ -420,6 +519,10 @@ export default function AiXrayAnalyzer({
   const allCategoriesSelected = categories.every(
     (category) => !hiddenCategories.includes(category),
   );
+  const analysisHistoryReady =
+    analysisHistoryFileId === medicalFileId &&
+    !analysisHistoryLoading &&
+    !analysisHistoryError;
 
   const createAnnotation = (
     start: { x: number; y: number },
@@ -605,7 +708,7 @@ export default function AiXrayAnalyzer({
   return (
     <section
       className={`space-y-4 text-slate-100 ${className}`}
-      aria-label="تحليل الأشعة بالذكاء الاصطناعي"
+      aria-label="محطة تحليل الأشعة"
       dir="rtl"
     >
       {!hasAnalyzed && (
@@ -617,17 +720,47 @@ export default function AiXrayAnalyzer({
             🔒 الخصوصية: تُرسل صورة الأشعة عبر اتصال مشفّر إلى خادم التحليل، ولا تُحفظ هناك.
             تبقى الصورة الأصلية ضمن ملف المريض، وتُحفظ نتيجة التحليل في سجله.
           </p>
-          <label className="flex cursor-pointer items-start gap-2">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(event) => setConsent(event.target.checked)}
-              className="mt-1 accent-indigo-600"
-            />
-            <span>
-              ✅ الموافقة: أقرّ بحصولي على موافقة المريض (أو وليه) قبل التحليل.
-            </span>
-          </label>
+          {autoAnalyzeOnConsent && analysisHistoryLoading && (
+            <p role="status">جارٍ التحقق من نتائج تحليل الأشعة المحفوظة...</p>
+          )}
+          {autoAnalyzeOnConsent && analysisHistoryError && (
+            <p role="alert">تعذر التحقق من النتائج المحفوظة؛ لم يبدأ تحليل جديد. {analysisHistoryError}</p>
+          )}
+          {autoAnalyzeOnConsent && analysisHistoryReady && !savedAnalysis && (
+            <>
+              <p>لا توجد نتيجة محفوظة. يلزم تأكيد موافقة المريض قبل بدء تحليل الأشعة.</p>
+              <label className="flex cursor-pointer items-start gap-2">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setConsent(checked);
+                    if (!checked && !isAnalyzing) {
+                      autoAnalysisFileRef.current = null;
+                    }
+                  }}
+                  className="mt-1 accent-indigo-600"
+                />
+                <span>
+                  أؤكد حصولي على موافقة المريض (أو وليه) لتحليل هذه الصورة.
+                </span>
+              </label>
+            </>
+          )}
+          {!autoAnalyzeOnConsent && (
+            <label className="flex cursor-pointer items-start gap-2">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(event) => setConsent(event.target.checked)}
+                className="mt-1 accent-indigo-600"
+              />
+              <span>
+                أؤكد حصولي على موافقة المريض (أو وليه) لتحليل هذه الصورة.
+              </span>
+            </label>
+          )}
         </div>
       )}
 
@@ -647,16 +780,16 @@ export default function AiXrayAnalyzer({
       </AnimatePresence>
 
       <div
-        className={`grid min-w-0 gap-4 ${viewOnly ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-[minmax(16rem,24%)_minmax(0,52%)_minmax(16rem,24%)]'}`}
+        className={`grid min-w-0 gap-4 ${viewOnly ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-[minmax(0,1.9fr)_minmax(14rem,1fr)_minmax(14rem,1fr)]'}`}
         style={{ direction: 'ltr' }}
       >
 {!viewOnly && (
           <aside
-            className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
+            className="order-2 min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col lg:order-2"
             dir="rtl"
             aria-label="إعدادات تحليل الأشعة"
           >
-{!hasAnalyzed && !viewOnly && (
+{!hasAnalyzed && !viewOnly && !autoAnalyzeOnConsent && (
             <div className="mb-3 space-y-2 rounded-xl border border-amber-300/30 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
               <label className="flex cursor-pointer items-start gap-2">
                 <input
@@ -670,14 +803,35 @@ export default function AiXrayAnalyzer({
             </div>
           )}
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => analyzeImage('advanced')}
-              disabled={isAnalyzing || !consent || !imageFile}
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-600 px-4 py-2 text-sm font-bold text-white shadow transition disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isAnalyzing ? 'جارٍ...' : 'تحليل بالذكاء الاصطناعي'}
-            </button>
+            {!autoAnalyzeOnConsent && (
+              <button
+                type="button"
+                onClick={() => analyzeImage('advanced')}
+                disabled={isAnalyzing || !consent || !imageFile}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-600 px-4 py-2 text-sm font-bold text-white shadow transition disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isAnalyzing ? 'جارٍ تحليل الأشعة...' : 'تحليل الأشعة'}
+              </button>
+            )}
+            {autoAnalyzeOnConsent && (
+              <p className="text-sm font-semibold text-cyan-200" role="status" aria-live="polite">
+                {analysisHistoryLoading
+                  ? 'جارٍ التحقق من التحليل المحفوظ...'
+                  : analysisHistoryError
+                    ? 'تعذر التحقق من التحليل المحفوظ.'
+                    : isAnalyzing
+                      ? 'جارٍ تحليل الأشعة...'
+                      : hasAnalyzed
+                        ? 'اكتمل تحليل الأشعة'
+                        : consent
+                          ? error
+                            ? 'تعذر تحليل الأشعة؛ ألغِ التأكيد ثم أعد تأكيده للمحاولة.'
+                            : imageFile
+                              ? 'جارٍ بدء تحليل الأشعة...'
+                              : 'جارٍ تجهيز صورة الأشعة...'
+                          : 'بانتظار تأكيد موافقة المريض'}
+              </p>
+            )}
             <select
               value={confidenceThreshold}
               onChange={(event) => setConfidenceThreshold(Number(event.target.value))}
@@ -779,7 +933,7 @@ export default function AiXrayAnalyzer({
           </aside>
           )}
 
-        <div className="min-w-0 space-y-3" dir="rtl">
+        <div className="order-1 min-w-0 space-y-3 lg:order-1" dir="rtl">
           {editMode && (
             <div
               className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/90 p-3 shadow-lg backdrop-blur-xl"
@@ -954,12 +1108,12 @@ export default function AiXrayAnalyzer({
               onClick={onAnalyzeRequest}
               className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
             >
-              تحليل بالذكاء الاصطناعي
+              تحليل الأشعة
             </button>
           )}
         </div>
 
-          <div ref={viewportRef} className="relative h-[min(72vh,52rem)] min-h-[24rem] w-full overflow-hidden touch-none">
+          <div ref={viewportRef} className="relative h-[min(45vh,28rem)] min-h-[14rem] w-full overflow-hidden touch-none sm:min-h-[18rem] lg:h-[min(48vh,32rem)]">
           <TransformWrapper
             key={displayedImageUrl}
             initialScale={1}
@@ -1363,7 +1517,7 @@ export default function AiXrayAnalyzer({
                           className="h-4 w-4 animate-pulse text-cyan-300"
                           aria-hidden="true"
                         />
-                        جار تحليل الأشعة...
+                        جارٍ تحليل الأشعة...
                       </div>
                     </motion.div>
                   )}
@@ -1377,7 +1531,7 @@ export default function AiXrayAnalyzer({
 
 {!viewOnly && (
           <aside
-            className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
+            className="order-3 min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
             dir="rtl"
             aria-label="نتائج تحليل الأشعة"
           >
