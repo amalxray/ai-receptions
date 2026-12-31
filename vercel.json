@@ -1,4 +1,4 @@
-{
+﻿{
   "crons": [
     {
       "path": "/api/cron/generate-articles",
@@ -19,6 +19,10 @@
     {
       "path": "/api/cron/ga4-purchase-outbox",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/review-notifications",
+      "schedule": "*/10 * * * *"
     },
     {
       "path": "/api/cron/storage-usage-alerts",

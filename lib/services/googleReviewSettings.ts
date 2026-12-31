@@ -1,10 +1,7 @@
-import type { ActivityType } from '@/lib/services/activityTypes';
+﻿import type { ActivityType } from '@/lib/services/activityTypes';
 
 export const DEFAULT_GOOGLE_REVIEW_LABEL = 'قيّمنا على Google';
 
-const INITIAL_IMAGING_CENTER_REVIEW_URLS: Record<string, string> = {
-  'amal-x-ray-center': 'https://g.page/r/CXCE9MGSfk0qEAE/review',
-};
 
 export function supportsGoogleReviewSettings(activityType: unknown): activityType is 'clinic' | 'imaging_center' {
   return activityType === 'clinic' || activityType === 'imaging_center';
@@ -21,7 +18,7 @@ export function shouldShowGoogleReviewButton(
 export function resolveGoogleReviewSettings(
   settings: unknown,
   activityType: ActivityType,
-  clinicSlug: string,
+  _clinicSlug: string,
 ): { google_review_enabled: boolean; google_review_label: string; google_review_url?: string } {
   const root = settings && typeof settings === 'object' && !Array.isArray(settings)
     ? settings as Record<string, unknown>
@@ -33,9 +30,6 @@ export function resolveGoogleReviewSettings(
   const storedUrl = typeof profile.google_review_url === 'string' ? profile.google_review_url.trim() : '';
   let googleReviewUrl = isHttpsUrl(storedUrl) ? storedUrl : undefined;
 
-  if (!storedUrl && typeof profile.google_review_enabled !== 'boolean' && activityType === 'imaging_center') {
-    googleReviewUrl = INITIAL_IMAGING_CENTER_REVIEW_URLS[clinicSlug];
-  }
 
   const googleReviewEnabled = typeof profile.google_review_enabled === 'boolean'
     ? profile.google_review_enabled

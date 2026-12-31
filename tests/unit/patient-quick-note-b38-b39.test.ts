@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
@@ -15,6 +15,7 @@ import {
   parsePatientMetadata,
 } from '@/components/dashboard/patients/smartProfile';
 import { buildWhatsAppHref as buildWhatsAppUtilityHref } from '@/lib/utils/whatsapp';
+import { buildPublicReviewUrl, buildReviewRequestMessage } from '@/lib/services/reviewRequest';
 
 function renderPatientProfile(phone: string | null, metadata: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(
@@ -202,36 +203,46 @@ describe('B38/B39 — wiring guard', () => {
     expect(whatsappUtils).not.toContain("defaultCountryCode = '962'");
   });
 
-  it('the patient detail page offers the review request action and disables it without a phone', () => {
-    expect(detailPage).toContain("buildWhatsAppHref(reviewPhone, REVIEW_REQUEST_MESSAGE)");
+  it('the patient detail page offers the review request action in the header and disables it without a phone', () => {
+    expect(detailPage).toContain("buildWhatsAppHref(reviewPhone, buildReviewRequestMessage(clinicName, reviewLinks.publicUrl, reviewLinks.googleUrl))");
+    expect(detailPage).toContain('buildPublicReviewUrl(');
+    expect(detailPage).toContain('config.subdomainReady === true');
     expect(detailPage).toContain("typeof patient?.metadata?.phone === 'string'");
     expect(detailPage).toContain('disabled={!reviewWhatsAppHref}');
     expect(detailPage).toContain('window.open(reviewWhatsAppHref,');
-    expect(detailPage).toContain("t('patientRecord.requestReview')");
-    expect(detailPage).toContain('https://amal-x-ray-center.dentairec.com/reviews');
+    const actionIndex = detailPage.indexOf("t('patientRecord.requestReview')");
+    expect(actionIndex).toBeGreaterThan(-1);
+    expect(actionIndex).toBeLessThan(detailPage.indexOf('<details className="relative"'));
+    expect(detailPage).not.toContain('amal-x-ray-center');
+    expect(detailPage).not.toContain('g.page/r/CXCE9MGSfk0qEAE/review');
   });
 
-  it('keeps the review URL raw and valid after WhatsApp message encoding', () => {
-    const messageMatch = detailPage.match(/const REVIEW_REQUEST_MESSAGE = `([\s\S]*?)`;/);
-    expect(messageMatch).not.toBeNull();
+  it('builds tenant-scoped public reviews URLs for canonical and fallback hosts', () => {
+    expect(buildPublicReviewUrl('https://sample-clinic.dentairec.example', 'sample-clinic', true, 'https://platform.example'))
+      .toBe('https://sample-clinic.dentairec.example/reviews');
+    expect(buildPublicReviewUrl('https://www.dentairec.example/c/sample-clinic', 'sample-clinic', false, 'https://platform.example'))
+      .toBe('https://www.dentairec.example/sample-clinic/reviews');
+    expect(buildPublicReviewUrl(null, 'sample-clinic', false, 'https://platform.example'))
+      .toBe('https://platform.example/sample-clinic/reviews');
+  });
 
-    const message = messageMatch![1];
-    const reviewUrl = 'https://amal-x-ray-center.dentairec.com/reviews';
+  it('builds WhatsApp review requests from the current synthetic clinic settings', () => {
+    const reviewUrl = 'https://sample-clinic.dentairec.com/reviews';
+    const googleUrl = 'https://g.page/r/sample-clinic-review/review';
+    const message = buildReviewRequestMessage('Sample Dental Clinic', reviewUrl, googleUrl);
     expect(message.split(/\r?\n/)).toContain(reviewUrl);
-    expect(message).not.toContain(`[${reviewUrl}](${reviewUrl})`);
+    expect(message.split(/\r?\n/)).toContain(googleUrl);
+    expect(message).not.toContain('amal-x-ray-center');
+    expect(message).not.toContain('[${reviewUrl}](${reviewUrl})');
     expect(message).not.toMatch(/https:\/(?!\/)/);
 
     const whatsAppHref = buildWhatsAppHref('059 875 7557', message);
     expect(whatsAppHref).not.toBeNull();
-
     const whatsAppUrl = new URL(whatsAppHref!);
     expect(whatsAppUrl.origin).toBe('https://wa.me');
     expect(whatsAppUrl.pathname).toBe('/970598757557');
     expect(whatsAppUrl.searchParams.get('text')).toBe(message);
-
-    const links = Array.from(message.matchAll(/https?:\/\/[^\s]+/g), ([url]) => url);
-    expect(links).toEqual([reviewUrl]);
-    expect(new URL(links[0]).href).toBe(reviewUrl);
+    expect(Array.from(message.matchAll(/https?:\/\/[^\s]+/g), ([url]) => url)).toEqual([reviewUrl, googleUrl]);
   });
 
   it('the quick-note button opens the composer instead of toggling the notes block', () => {

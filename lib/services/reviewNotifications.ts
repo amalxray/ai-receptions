@@ -1,20 +1,19 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
+﻿import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
-import { createInAppNotification } from '@/lib/notifications/inAppNotifier';
+import { enqueueAndDeliverReviewNotification } from '@/lib/services/reviewNotificationDelivery';
 import { getEmailProvider } from '@/lib/communications/email/provider';
 import { getAppBaseUrl } from '@/lib/communications/links';
 
 /**
- * Phase 4c — new-review notifications (fire-and-forget).
+ * New-review notification delivery with a durable retry queue.
  *
  * Called from POST /api/public/reviews after a successful insert.
- * Never throws: every failure is logged and swallowed so the review
- * flow is never broken by a notification problem.
+ * The review is already stored before delivery is attempted. In-app failures
+ * remain pending in the service-only outbox for scheduled retries.
  *
  * Two channels:
- *  1. In-app (Dashboard bell) — always attempted via createInAppNotification.
- *  2. Email (Resend) — to clinic owners; silently skipped when no provider
- *     is configured (noop) or no owner email can be resolved.
+ *  1. In-app (Dashboard bell) — persisted idempotently and retried from the outbox.
+ *  2. Email (Resend) — best-effort to clinic owners; not repeated by retries.
  */
 
 export type NewReviewNotification = {
@@ -69,25 +68,14 @@ async function resolveOwnerEmails(clinicId: string): Promise<string[]> {
 export async function notifyNewReview(params: NewReviewNotification): Promise<void> {
   const { clinicId, clinicSlug, clinicName, reviewId, rating, authorName, comment } = params;
   const link = `/dashboard/${clinicSlug}/reviews`;
-  const title = `⭐ تقييم جديد من ${authorName}`;
-  const body = `${stars(rating)} (${rating}/5) — ${snippet(comment)}`;
-
-  // 1) In-app notification (Dashboard bell) — fail-safe internally.
-  try {
-    await createInAppNotification({
-      clinicId,
-      event: 'system',
-      title,
-      body,
-      link,
-    });
-  } catch (err) {
-    logEvent('review_notify_inapp_failed', {
-      clinic_id: clinicId,
-      review_id: reviewId,
-      error: err instanceof Error ? err.message : String(err),
-    }, 'warn');
-  }
+  await enqueueAndDeliverReviewNotification({
+    clinicId,
+    clinicSlug,
+    reviewId,
+    rating,
+    authorName,
+    comment,
+  });
 
   // 2) Email to clinic owners — skipped silently when unconfigured.
   try {

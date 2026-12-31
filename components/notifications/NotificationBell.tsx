@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
@@ -91,6 +91,7 @@ export default function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState(false);
   const [muted, setMutedState] = useState(true);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const previousUnreadRef = useRef<number>(0);
@@ -138,7 +139,10 @@ export default function NotificationBell() {
         `/api/clinic/notifications?clinic_id=${encodeURIComponent(clinicId)}&limit=5`,
         { headers }
       );
-      if (!res.ok) return;
+      if (!res.ok) {
+        setFetchError(true);
+        return;
+      }
       const data = await res.json();
       const nextList: InAppNotification[] = data.notifications || [];
       const nextCount: number = data.unreadCount || 0;
@@ -155,11 +159,12 @@ export default function NotificationBell() {
         });
       }
 
+      setFetchError(false);
       previousUnreadRef.current = nextCount;
       setNotifications(nextList);
       setUnreadCount(nextCount);
     } catch {
-      // Background poll silently fails
+      setFetchError(true);
     } finally {
       if (!isPolling) setLoading(false);
     }
@@ -263,10 +268,13 @@ export default function NotificationBell() {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        aria-label={t('notifications.button')}
+        aria-label={fetchError ? `${t('notifications.button')} — ${t('notifications.loadFailed')}` : t('notifications.button')}
         className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800/80 transition-all focus:outline-none"
       >
         <Bell className="w-5 h-5" />
+        {fetchError && (
+          <span className="absolute -bottom-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white" aria-hidden="true">!</span>
+        )}
         {unreadCount > 0 && (
           <span className="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-[11px] font-bold text-white shadow-lg shadow-rose-500/40 animate-pulse">
             {unreadCount > 99 ? '99+' : unreadCount}
@@ -317,6 +325,15 @@ export default function NotificationBell() {
               )}
             </div>
           </div>
+
+          {fetchError && (
+            <div className="flex items-center justify-between gap-3 border-b border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200" role="alert">
+              <span>{t('notifications.loadFailed')}</span>
+              <button type="button" onClick={() => void fetchNotifications()} className="shrink-0 rounded-md px-2 py-1 font-semibold hover:bg-rose-500/20">
+                {t('notifications.retry')}
+              </button>
+            </div>
+          )}
 
           {/* List */}
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/60">

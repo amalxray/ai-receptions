@@ -1,4 +1,4 @@
-{
+﻿{
   "switchToArabic": "العربية",
   "switchToEnglish": "English",
   "navGroups": {
@@ -1066,6 +1066,8 @@
     "sendReview": "إرسال طلب تقييم عبر واتساب",
     "noPatientPhone": "لا يوجد رقم هاتف مسجل للمريض",
     "requestReview": "طلب تقييم",
+    "reviewSettingsLoading": "جارٍ تحميل روابط التقييم...",
+    "reviewSettingsUnavailable": "تعذر تحميل روابط التقييم؛ يمكن استخدام رابط صفحة المنشأة فقط.",
     "retry": "إعادة المحاولة",
     "tabsLabel": "أقسام ملف المريض",
     "contactDetails": "تفاصيل التواصل",
@@ -1452,7 +1454,9 @@
     "hoursAgo": "منذ {count} ساعة",
     "daysAgo": "منذ {count} يوم",
     "newClinicNotification": "إشعار جديد في العيادة",
-    "newDashboardNotification": "لديك إشعار جديد في لوحة التحكم."
+    "newDashboardNotification": "لديك إشعار جديد في لوحة التحكم.",
+    "loadFailed": "تعذر تحميل الإشعارات. تحقق من الاتصال وحاول مجدداً.",
+    "retry": "إعادة المحاولة"
   },
   "patientPanel": {
     "tabsLabel": "أقسام ملف المريض",

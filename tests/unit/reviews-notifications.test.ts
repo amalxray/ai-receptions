@@ -1,7 +1,8 @@
-/**
+﻿/**
  * Phase 4c — review notification helpers (pure parts) + integration contract.
  */
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
 
 function stars(rating: number): string {
   return '⭐'.repeat(Math.max(1, Math.min(5, Math.round(rating))));
@@ -28,24 +29,22 @@ describe('Review notifications (Phase 4c)', () => {
     expect(snippet('x'.repeat(200)).length).toBe(121);
   });
 
-  it('ج) notifyNewReview module exists with fail-safe contract', async () => {
-    const fs = await import('fs');
-    const src = fs.readFileSync('lib/services/reviewNotifications.ts', 'utf8');
-    expect(src).toContain('export async function notifyNewReview');
-    expect(src).toContain('createInAppNotification');
-    expect(src).toContain('getEmailProvider');
-    expect(src).toContain('resolveOwnerEmails');
-    expect(src).toContain('auth.admin.getUserById');
-    // Never throws: failures logged, not re-raised.
-    expect(src).not.toMatch(/throw new Error\(`Failed to persist/);
-  });
-
-  it('د) public route calls notify fire-and-forget after insert', async () => {
-    const fs = await import('fs');
-    const src = fs.readFileSync('app/api/public/reviews/route.ts', 'utf8');
-    expect(src).toContain('void notifyNewReview(');
-    expect(src).toContain('.catch(');
-    expect(src).toContain('resolveClinicName');
+  it('ج) review notifications use a durable outbox and bounded retry schedule', async () => {
+    const service = fs.readFileSync('lib/services/reviewNotifications.ts', 'utf8');
+    const delivery = fs.readFileSync('lib/services/reviewNotificationDelivery.ts', 'utf8');
+    const migration = fs.readFileSync('supabase/migrations/20261231000200_review_notification_delivery.sql', 'utf8');
+    expect(service).toContain('await enqueueAndDeliverReviewNotification');
+    expect(delivery).toContain('retryPendingReviewNotifications');
+    expect(delivery).toContain('next_attempt_at');
+    expect(delivery).toContain('claim_review_notification_outbox');
+    expect(delivery).toContain('lease_token');
+    expect(migration).toContain('for update skip locked');
+    expect(migration).toContain('lease_expires_at <= now()');
+    expect(delivery).toContain('sourceReviewId: reviewId');
+    expect(migration).toContain('after insert on public.clinic_reviews');
+    expect(migration).toContain('on conflict (review_id) do nothing');
+    expect(migration).toContain('notifications_inapp_source_review_uidx');
+    expect(migration).toContain('enable row level security');
   });
 
   it('هـ) dashboard has distinct unpublish button for published reviews', async () => {

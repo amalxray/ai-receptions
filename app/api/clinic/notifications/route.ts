@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
+import { authorizeClinicRequest } from '@/lib/services/clinicAuthorization';
 import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/server/logging';
@@ -22,6 +23,17 @@ const createInAppSchema = z.object({
  * Reads the tenant id from the query string. `clinic_id` is the codebase-wide
  * convention; `clinicId` is accepted as a back-compat alias.
  */
+async function requireClinicMembership(request: Request, clinicId: string): Promise<NextResponse | null> {
+  const authorization = await authorizeClinicRequest(request, clinicId);
+  if (!authorization.authorized) {
+    return NextResponse.json(
+      { error: authorization.status === 401 ? 'Unauthorized' : 'Forbidden' },
+      { status: authorization.status }
+    );
+  }
+  return null;
+}
+
 function readClinicId(request: NextRequest): string | null {
   const { searchParams } = new URL(request.url);
   return searchParams.get('clinic_id') ?? searchParams.get('clinicId');
@@ -86,6 +98,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'clinicId is required' }, { status: 400 });
     }
 
+    const authorizationError = await requireClinicMembership(request, clinicId);
+    if (authorizationError) return authorizationError;
+
     // Query in-app notifications for this clinic
     const { data: notifications, error } = await supabaseAdmin
       .from('notifications')
@@ -143,6 +158,9 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'clinicId is required' }, { status: 400 });
     }
 
+    const authorizationError = await requireClinicMembership(request, clinicId);
+    if (authorizationError) return authorizationError;
+
     const body = await request.json().catch(() => ({}));
     const parsed = markReadSchema.safeParse(body);
     if (!parsed.success) {
@@ -199,6 +217,9 @@ export async function POST(request: NextRequest) {
     if (!clinicId) {
       return NextResponse.json({ error: 'clinicId is required' }, { status: 400 });
     }
+
+    const authorizationError = await requireClinicMembership(request, clinicId);
+    if (authorizationError) return authorizationError;
 
     const raw = await request.json().catch(() => ({}));
     const parsed = createInAppSchema.safeParse(raw);
