@@ -141,6 +141,7 @@ export default function PatientDetailPage() {
   const profileFilesTab = filesTabKey(enabledActivities);
 
   const [tab, setTab] = useState<PatientFileTabKey>('overview');
+  const [sessionsTabVisited, setSessionsTabVisited] = useState(false);
   /**
    * `activity_type` resolves asynchronously, so a requested tab can briefly be
    * one this activity does not have (e.g. 'sessions' inside an imaging center).
@@ -225,6 +226,12 @@ export default function PatientDetailPage() {
    * loads its own full rows), so the two never fetch the same thing twice.
    */
   const [requestsById, setRequestsById] = useState<Record<string, { label: string; status: string }>>({});
+
+  useEffect(() => {
+    if (effectiveTab === 'sessions' && !imagingMode) {
+      setSessionsTabVisited(true);
+    }
+  }, [effectiveTab, imagingMode]);
 
   const reviewPhone =
     patient?.phone ??
@@ -1305,8 +1312,12 @@ export default function PatientDetailPage() {
 
             {/* Dental treatment plan (N26) — `effectiveTab` can never be
                 'sessions' inside an imaging center (the tab does not exist). */}
-            {effectiveTab === 'sessions' && !imagingMode && (
-              <div className="space-y-6">
+            {!imagingMode && sessionsTabVisited && (
+              <div
+                hidden={effectiveTab !== 'sessions'}
+                aria-hidden={effectiveTab !== 'sessions'}
+                className={`space-y-6 ${effectiveTab === 'sessions' ? '' : 'hidden'}`}
+              >
                 {panoramaFile && (
                   <button
                     type="button"
@@ -1316,7 +1327,7 @@ export default function PatientDetailPage() {
                     }}
                     className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
                   >
-                    عرض الأشعة وتحليلها
+                    عرض الأشعة
                   </button>
                 )}
                 <PatientTreatmentPlansPanel

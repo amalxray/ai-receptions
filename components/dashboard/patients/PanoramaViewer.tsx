@@ -2,8 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, Sparkles, X } from 'lucide-react';
-import AiXrayAnalyzer from '@/components/features/AiXrayAnalyzer';
+import { Loader2, X } from 'lucide-react';
+import AiXrayAnalyzer, {
+  isPanoramaAnalysis,
+  type PanoramaAnalysis,
+  type SavedPanoramaAnnotations,
+} from '@/components/features/AiXrayAnalyzer';
 import { getCachedMedicalFileUrl } from '@/lib/services/medicalFileSignedUrlCache';
 
 type PanoramaViewerProps = {
@@ -15,6 +19,40 @@ type PanoramaViewerProps = {
   visible: boolean;
   onClose: () => void;
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isSavedAnnotation(value: unknown): value is SavedPanoramaAnnotations['annotations'][number] {
+  if (!isRecord(value)) return false;
+  return (
+    (value.tool === 'rectangle' || value.tool === 'circle' || value.tool === 'arrow') &&
+    typeof value.x === 'number' &&
+    Number.isFinite(value.x) &&
+    typeof value.y === 'number' &&
+    Number.isFinite(value.y) &&
+    typeof value.width === 'number' &&
+    Number.isFinite(value.width) &&
+    typeof value.height === 'number' &&
+    Number.isFinite(value.height) &&
+    typeof value.flipX === 'boolean' &&
+    typeof value.flipY === 'boolean' &&
+    typeof value.className === 'string'
+  );
+}
+
+function isSavedAnnotations(value: unknown): value is SavedPanoramaAnnotations {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.image_width === 'number' &&
+    typeof value.image_height === 'number' &&
+    typeof value.created_at === 'string' &&
+    Array.isArray(value.annotations) &&
+    value.annotations.every(isSavedAnnotation)
+  );
+}
 
 export default function PanoramaViewer({
   clinicId,
@@ -31,7 +69,11 @@ export default function PanoramaViewer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imageFileError, setImageFileError] = useState<string | null>(null);
-  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [savedAnalysis, setSavedAnalysis] = useState<PanoramaAnalysis | null>(null);
+  const [savedAnnotations, setSavedAnnotations] = useState<SavedPanoramaAnnotations | null>(null);
+  const [analysisHistoryLoading, setAnalysisHistoryLoading] = useState(true);
+  const [analysisHistoryFileId, setAnalysisHistoryFileId] = useState<string | null>(null);
+  const [analysisHistoryError, setAnalysisHistoryError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const requestIdRef = useRef(0);
   const currentFileKeyRef = useRef<string | null>(null);
@@ -60,7 +102,6 @@ export default function PanoramaViewer({
       imageUrlFileKeyRef.current = null;
       setImageUrl(null);
       setImageFile(null);
-      setAnalysisOpen(false);
       setRetryCount(0);
     }
 
@@ -80,7 +121,6 @@ export default function PanoramaViewer({
       });
       if (requestId !== requestIdRef.current) return;
       imageUrlFileKeyRef.current = fileKey;
-      setImageUrl(signedUrl);
 
       const response = await fetch(signedUrl, { mode: 'cors', cache: 'no-store' });
       if (!response.ok) {
@@ -91,13 +131,18 @@ export default function PanoramaViewer({
       if (requestId !== requestIdRef.current) return;
 
       setImageFile(new File([blob], filenameRef.current, { type: blob.type }));
+      setImageUrl(signedUrl);
       loadedFileKeyRef.current = fileKey;
     } catch (caught) {
       if (requestId !== requestIdRef.current) return;
       const message =
         caught instanceof Error ? caught.message : 'تعذر تحميل صورة الأشعة.';
-      if (signedUrl) setImageFileError(message);
-      else setError(message);
+      if (signedUrl) {
+        setImageUrl(signedUrl);
+        setImageFileError(message);
+      } else {
+        setError(message);
+      }
     } finally {
       if (requestId === requestIdRef.current) {
         loadingFileKeyRef.current = null;
@@ -105,6 +150,77 @@ export default function PanoramaViewer({
       }
     }
   }, [clinicId, medicalFileId]);
+
+  useEffect(() => {
+    let active = true;
+    setAnalysisHistoryLoading(true);
+    setAnalysisHistoryFileId(null);
+    setAnalysisHistoryError(null);
+    setSavedAnalysis(null);
+    setSavedAnnotations(null);
+
+    void (async () => {
+      try {
+        const headers = await authHeadersRef.current();
+        const params = new URLSearchParams({
+          clinic_id: clinicId,
+          patient_id: patientId,
+          medical_file_id: medicalFileId,
+        });
+        const response = await fetch(
+          `/api/ai/panorama-analyze/results?${params.toString()}`,
+          { headers, cache: 'no-store' },
+        );
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const message =
+            isRecord(payload) && typeof payload.error === 'string'
+              ? payload.error
+              : 'تعذر التحقق من نتائج تحليل الأشعة المحفوظة.';
+          throw new Error(message);
+        }
+        if (!isRecord(payload) || !isRecord(payload.data)) {
+          throw new Error('تعذر قراءة نتائج تحليل الأشعة المحفوظة.');
+        }
+        const analysisValue = payload.data.analysis;
+        const annotationsValue = payload.data.annotations;
+        let analysis: PanoramaAnalysis | null;
+        let annotations: SavedPanoramaAnnotations | null;
+        if (analysisValue === null) {
+          analysis = null;
+        } else if (isPanoramaAnalysis(analysisValue)) {
+          analysis = analysisValue;
+        } else {
+          throw new Error('صيغة نتائج تحليل الأشعة المحفوظة غير صالحة.');
+        }
+        if (annotationsValue === null) {
+          annotations = null;
+        } else if (isSavedAnnotations(annotationsValue)) {
+          annotations = annotationsValue;
+        } else {
+          throw new Error('صيغة نتائج تحليل الأشعة المحفوظة غير صالحة.');
+        }
+        if (!active) return;
+        setSavedAnalysis(analysis);
+        setSavedAnnotations(annotations);
+        setAnalysisHistoryFileId(medicalFileId);
+      } catch (caught) {
+        if (!active) return;
+        setAnalysisHistoryError(
+          caught instanceof Error
+            ? caught.message
+            : 'تعذر التحقق من نتائج تحليل الأشعة المحفوظة.',
+        );
+        setAnalysisHistoryFileId(medicalFileId);
+      } finally {
+        if (active) setAnalysisHistoryLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [clinicId, medicalFileId, patientId]);
 
   useEffect(() => {
     void loadImage();
@@ -151,7 +267,7 @@ export default function PanoramaViewer({
           onClick={onClose}
           className="rounded-lg border border-slate-700 bg-slate-800/60 px-4 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-700"
         >
-          إغلاق
+          {t('patientRecord.closeViewer')}
         </button>
       </div>
     </div>
@@ -159,30 +275,15 @@ export default function PanoramaViewer({
     <>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/90 px-4 py-3">
         <span className="min-w-0 truncate text-sm font-semibold text-slate-200">{filename}</span>
-        <div className="flex items-center gap-2">
-          {imageFile && (
-            <button
-              type="button"
-              onClick={() => setAnalysisOpen((open) => !open)}
-              className="flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/20"
-            >
-              <Sparkles className="h-3 w-3" />
-              <span>
-                {analysisOpen
-                  ? t('patientRecord.closeAnalysis')
-                  : t('patientRecord.analyzeXray')}
-              </span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-700"
-            aria-label={t('patientRecord.closeViewer')}
-          >
-            <X className="h-3 w-3" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-700"
+          aria-label={t('patientRecord.closeViewer')}
+        >
+          <X className="h-3 w-3" />
+          <span className="sr-only">{t('patientRecord.closeAnalysis')}</span>
+        </button>
       </header>
 
       {loading && (
@@ -202,7 +303,6 @@ export default function PanoramaViewer({
           </button>
         </div>
       )}
-
       <div className="min-h-0 overflow-hidden bg-slate-950">
         <AiXrayAnalyzer
           clinicId={clinicId}
@@ -212,7 +312,13 @@ export default function PanoramaViewer({
           imageUrl={imageUrl}
           imageFile={imageFile ?? undefined}
           imageAlt={filename}
-          viewOnly={!analysisOpen}
+          analysisHistoryFileId={analysisHistoryFileId}
+          analysisHistoryLoading={analysisHistoryLoading}
+          analysisHistoryError={analysisHistoryError}
+          savedAnalysis={savedAnalysis}
+          savedAnnotations={savedAnnotations}
+          autoAnalyzeOnConsent
+          viewOnly={false}
           onImageError={handleImageError}
         />
       </div>
@@ -223,7 +329,7 @@ export default function PanoramaViewer({
     <section
       hidden={!visible}
       aria-hidden={!visible}
-      className={`${visible ? '' : 'hidden'} relative mx-auto flex w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/95`}
+      className={`${visible ? '' : 'hidden'} relative flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/95`}
       aria-label={t('patientRecord.panoramaAnalysis')}
     >
       {content}
