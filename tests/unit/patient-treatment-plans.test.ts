@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendTreatmentPlanItem,
+  areDuplicateTreatmentPlanItems,
   calculateTreatmentPlanCost,
   fdiToothAssignmentSchema,
   isValidFdiToothNumber,
@@ -8,6 +10,44 @@ import {
 } from '@/lib/patients/treatmentPlans';
 
 describe('FDI treatment plan contracts', () => {
+  it('prevents the same procedure from being added twice to the same teeth and stage without blocking valid procedures', () => {
+    const base = {
+      service_id: 'svc-1',
+      service_name: 'Restoration',
+      description: 'Composite filling',
+      stage_number: 1,
+      tooth_assignment: { system: 'FDI' as const, scope: 'teeth' as const, tooth_numbers: [16] },
+    };
+
+    const first = appendTreatmentPlanItem([], base);
+    expect(first).toEqual({ ok: true, items: [base] });
+    if (!first.ok) throw new Error('Expected first procedure to be accepted');
+
+    const anotherProcedure = appendTreatmentPlanItem(first.items, { ...base, service_id: 'svc-2', service_name: 'Root canal' });
+    expect(anotherProcedure.ok).toBe(true);
+    if (!anotherProcedure.ok) throw new Error('Expected a different procedure on the same tooth to be accepted');
+
+    expect(appendTreatmentPlanItem(anotherProcedure.items, base)).toEqual({ ok: false, reason: 'duplicate' });
+    expect(areDuplicateTreatmentPlanItems(base, { ...base, tooth_assignment: { ...base.tooth_assignment, tooth_numbers: [17] } })).toBe(false);
+    expect(areDuplicateTreatmentPlanItems(base, { ...base, stage_number: 2 })).toBe(false);
+  });
+
+  it('matches manually named procedures and treats full-mouth assignment as overlapping selected teeth', () => {
+    const manual = {
+      service_id: null,
+      service_name: 'إجراء يدوي',
+      description: 'حشوة',
+      stage_number: 1,
+      tooth_assignment: { system: 'FDI' as const, scope: 'full_mouth' as const, tooth_numbers: [] as [] },
+    };
+    expect(areDuplicateTreatmentPlanItems(manual, {
+      ...manual,
+      service_name: ' إجراء يدوي ',
+      tooth_assignment: { system: 'FDI', scope: 'teeth', tooth_numbers: [16] },
+    })).toBe(true);
+    expect(areDuplicateTreatmentPlanItems(manual, { ...manual, description: 'تنظيف' })).toBe(false);
+  });
+
   it('accepts every permanent and primary FDI position and rejects invalid positions', () => {
     for (const quadrant of [1, 2, 3, 4]) {
       for (let position = 1; position <= 8; position += 1) expect(isValidFdiToothNumber(quadrant * 10 + position)).toBe(true);

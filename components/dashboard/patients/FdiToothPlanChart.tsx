@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { ScanLine } from 'lucide-react';
 import type { FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 
@@ -10,8 +10,87 @@ export type FdiToothPlanItem = {
   tooth_assignment: FdiToothAssignment;
 };
 
+export type FdiToothDentition = 'permanent' | 'primary' | 'all';
+export type FdiToothModel = 'realistic' | '3d' | 'medical' | 'clinical';
+
 type ToothState = 'none' | 'watch' | 'planned' | 'completed';
-type Quadrant = { label: string; arch: 'upper' | 'lower'; side: 'right' | 'left'; numbers: number[] };
+type ToothKind = 'central-incisor' | 'lateral-incisor' | 'canine' | 'premolar' | 'molar' | 'primary-molar';
+type Quadrant = {
+  label: string;
+  arch: 'upper' | 'lower';
+  side: 'right' | 'left';
+  dentition: 'permanent' | 'primary';
+  numbers: number[];
+};
+
+export const FDI_TOOTH_MODELS: ReadonlyArray<{ id: FdiToothModel; label: string }> = [
+  { id: 'realistic', label: 'تشريحي واقعي' },
+  { id: '3d', label: 'ثلاثي الأبعاد' },
+  { id: 'medical', label: 'تشريحي طبي' },
+  { id: 'clinical', label: 'سريري واقعي' },
+];
+
+export const DEFAULT_FDI_TOOTH_MODEL: FdiToothModel = '3d';
+
+const PERMANENT_QUADRANTS: Quadrant[] = [
+  { label: 'الفك العلوي الأيمن · 18→11', arch: 'upper', side: 'right', dentition: 'permanent', numbers: [18, 17, 16, 15, 14, 13, 12, 11] },
+  { label: 'الفك العلوي الأيسر · 21→28', arch: 'upper', side: 'left', dentition: 'permanent', numbers: [21, 22, 23, 24, 25, 26, 27, 28] },
+  { label: 'الفك السفلي الأيسر · 31→38', arch: 'lower', side: 'left', dentition: 'permanent', numbers: [31, 32, 33, 34, 35, 36, 37, 38] },
+  { label: 'الفك السفلي الأيمن · 48→41', arch: 'lower', side: 'right', dentition: 'permanent', numbers: [48, 47, 46, 45, 44, 43, 42, 41] },
+];
+
+const PRIMARY_QUADRANTS: Quadrant[] = [
+  { label: 'الفك العلوي الأيمن · 55→51', arch: 'upper', side: 'right', dentition: 'primary', numbers: [55, 54, 53, 52, 51] },
+  { label: 'الفك العلوي الأيسر · 61→65', arch: 'upper', side: 'left', dentition: 'primary', numbers: [61, 62, 63, 64, 65] },
+  { label: 'الفك السفلي الأيسر · 71→75', arch: 'lower', side: 'left', dentition: 'primary', numbers: [71, 72, 73, 74, 75] },
+  { label: 'الفك السفلي الأيمن · 85→81', arch: 'lower', side: 'right', dentition: 'primary', numbers: [85, 84, 83, 82, 81] },
+];
+
+const ALL_QUADRANTS: Quadrant[] = [...PERMANENT_QUADRANTS, ...PRIMARY_QUADRANTS];
+
+const SHAPE_PATHS: Record<Exclude<ToothKind, 'primary-molar'>, { crown: string; roots: string[] }> = {
+  'central-incisor': {
+    crown: 'M14 42 Q10 36 13 29 L18 25 Q26 23 34 25 L39 29 Q42 36 38 42 L34 58 Q26 63 18 58 Z',
+    roots: ['M20 42 C19 32 21 18 24 8 Q26 4 28 8 C31 18 33 32 32 42 Z'],
+  },
+  'lateral-incisor': {
+    crown: 'M16 42 Q13 36 16 30 L20 26 Q26 24 32 26 L36 30 Q39 36 36 42 L33 57 Q26 62 19 57 Z',
+    roots: ['M21 42 C20 33 22 19 24 9 Q26 5 28 9 C30 19 32 33 31 42 Z'],
+  },
+  canine: {
+    crown: 'M12 42 Q9 38 12 33 L21 32 L26 22 L31 32 L40 33 Q43 38 40 42 L36 59 Q26 64 16 59 Z',
+    roots: ['M18 42 C16 28 20 11 23 4 Q26 0 29 4 C32 11 36 28 34 42 Z'],
+  },
+  premolar: {
+    crown: 'M10 43 Q8 39 11 34 L17 30 L22 34 L26 27 L30 34 L35 30 L41 34 Q44 39 42 43 L38 57 Q26 63 14 57 Z',
+    roots: ['M15 43 C12 31 14 17 19 8 Q22 5 25 12 L26 43 Z', 'M26 43 L27 12 Q30 5 33 8 C38 17 40 31 37 43 Z'],
+  },
+  molar: {
+    crown: 'M8 44 Q6 40 9 34 L15 29 L21 33 L26 27 L31 33 L37 29 L43 34 Q46 40 44 44 L40 57 Q26 64 12 57 Z',
+    roots: ['M13 43 C10 32 12 18 17 7 Q20 4 23 9 L26 43 Z', 'M26 43 L29 9 Q32 4 35 7 C40 18 42 32 39 43 Z', 'M27 43 L30 10 Q33 4 36 8 C41 18 43 31 40 43 Z'],
+  },
+};
+
+const STATE_LABELS: Record<ToothState, string> = {
+  none: 'بلا إجراء',
+  watch: 'مؤجل',
+  planned: 'داخل الخطة',
+  completed: 'مكتمل في الخطة',
+};
+
+const STATE_BADGES: Record<ToothState, string> = {
+  none: 'bg-slate-100 text-slate-700',
+  watch: 'bg-amber-100 text-amber-900',
+  planned: 'bg-blue-100 text-blue-900',
+  completed: 'bg-emerald-100 text-emerald-900',
+};
+
+const STATE_DOTS: Record<ToothState, string> = {
+  none: 'bg-slate-400',
+  watch: 'bg-amber-500',
+  planned: 'bg-blue-600',
+  completed: 'bg-emerald-600',
+};
 
 export function inferDentitionFromFdiAssignment(
   assignment: FdiToothAssignment,
@@ -25,27 +104,69 @@ export function inferDentitionFromFdiAssignment(
   return 'permanent';
 }
 
-const PERMANENT_QUADRANTS: Quadrant[] = [
-  { label: 'الفك العلوي الأيمن · 18→11', arch: 'upper', side: 'right', numbers: [18, 17, 16, 15, 14, 13, 12, 11] },
-  { label: 'الفك العلوي الأيسر · 21→28', arch: 'upper', side: 'left', numbers: [21, 22, 23, 24, 25, 26, 27, 28] },
-  { label: 'الفك السفلي الأيمن · 48→41', arch: 'lower', side: 'right', numbers: [48, 47, 46, 45, 44, 43, 42, 41] },
-  { label: 'الفك السفلي الأيسر · 31→38', arch: 'lower', side: 'left', numbers: [31, 32, 33, 34, 35, 36, 37, 38] },
-];
+export function getFdiQuadrants(dentition: FdiToothDentition): Quadrant[] {
+  if (dentition === 'permanent') return PERMANENT_QUADRANTS;
+  if (dentition === 'primary') return PRIMARY_QUADRANTS;
+  return ALL_QUADRANTS;
+}
 
-const PRIMARY_QUADRANTS: Quadrant[] = [
-  { label: 'الفك العلوي الأيمن · 55→51', arch: 'upper', side: 'right', numbers: [55, 54, 53, 52, 51] },
-  { label: 'الفك العلوي الأيسر · 61→65', arch: 'upper', side: 'left', numbers: [61, 62, 63, 64, 65] },
-  { label: 'الفك السفلي الأيمن · 85→81', arch: 'lower', side: 'right', numbers: [85, 84, 83, 82, 81] },
-  { label: 'الفك السفلي الأيسر · 71→75', arch: 'lower', side: 'left', numbers: [71, 72, 73, 74, 75] },
-];
+export function getFdiTeeth(dentition: FdiToothDentition): number[] {
+  return getFdiQuadrants(dentition).flatMap((quadrant) => quadrant.numbers);
+}
 
-function kindFor(number: number, dentition: 'permanent' | 'primary') {
+export function getToothKind(number: number, dentition: 'permanent' | 'primary'): ToothKind {
   const position = number % 10;
   if (position === 1) return 'central-incisor';
   if (position === 2) return 'lateral-incisor';
   if (position === 3) return 'canine';
   if (dentition === 'primary') return 'primary-molar';
   return position <= 5 ? 'premolar' : 'molar';
+}
+
+export function getToothKindLabel(kind: ToothKind): string {
+  if (kind === 'central-incisor') return 'قاطع مركزي';
+  if (kind === 'lateral-incisor') return 'قاطع جانبي';
+  if (kind === 'canine') return 'ناب';
+  if (kind === 'premolar') return 'ضاحك';
+  if (kind === 'primary-molar') return 'ضرس لبني';
+  return 'ضرس دائم';
+}
+
+export function getSurfaceGuidance(kind: ToothKind): string {
+  return kind === 'premolar' || kind === 'molar' || kind === 'primary-molar' ? 'إطباق' : 'مدّ';
+}
+
+export function assignmentsOverlap(
+  left: FdiToothAssignment,
+  right: FdiToothAssignment,
+): boolean {
+  if (left.scope === 'full_mouth' || right.scope === 'full_mouth') return true;
+  return left.tooth_numbers.some((number) => right.tooth_numbers.includes(number));
+}
+
+export function getLinkedPlanItems<T extends { tooth_assignment: FdiToothAssignment }>(
+  items: readonly T[],
+  assignment: FdiToothAssignment,
+): T[] {
+  if (assignment.scope === 'full_mouth') return [...items];
+  return items.filter((item) =>
+    item.tooth_assignment.scope === 'full_mouth'
+      || (item.tooth_assignment.scope === 'teeth'
+        && item.tooth_assignment.tooth_numbers.some((number) => assignment.tooth_numbers.includes(number))),
+  );
+}
+
+export function getToothSource(number: number, dentition: 'permanent' | 'primary'): string {
+  if (dentition === 'primary') {
+    if (number >= 51 && number <= 55) return String(number);
+    if (number >= 61 && number <= 65) return String(number - 10);
+    if (number >= 71 && number <= 75) return String(number);
+    return String(number - 10);
+  }
+  if (number >= 11 && number <= 18) return String(number);
+  if (number >= 21 && number <= 28) return String(number - 10);
+  if (number >= 31 && number <= 38) return String(number);
+  return String(number - 10);
 }
 
 function toothState(number: number, items: readonly FdiToothPlanItem[]): ToothState {
@@ -57,68 +178,25 @@ function toothState(number: number, items: readonly FdiToothPlanItem[]): ToothSt
   return 'none';
 }
 
-function ToothSvg({
-  number,
-  arch,
-  side,
-  dentition,
-  status,
-  selected,
-}: {
+function ToothImage({ number, dentition, arch, side }: {
   number: number;
+  dentition: 'permanent' | 'primary';
   arch: Quadrant['arch'];
   side: Quadrant['side'];
-  dentition: 'permanent' | 'primary';
-  status: ToothState;
-  selected: boolean;
 }) {
-  const kind = kindFor(number, dentition);
-  const fill = status === 'planned' ? '#dbeafe' : status === 'watch' ? '#fef3c7' : status === 'completed' ? '#dcfce7' : '#fffdf7';
-  const stroke = selected ? '#4338ca' : status === 'planned' ? '#2563eb' : status === 'watch' ? '#d97706' : status === 'completed' ? '#16a34a' : '#8793a3';
-  const roots = kind === 'central-incisor' || kind === 'lateral-incisor'
-    ? [<path key="root" d="M18 42C17 31 19 17 23 7Q26 3 29 7C33 17 35 31 34 42Z" />]
-    : kind === 'canine'
-      ? [<path key="root" d="M18 42C16 28 20 11 23 4Q26 0 29 4C32 11 36 28 34 42Z" />]
-      : kind === 'premolar'
-        ? [<path key="root-a" d="M15 43C12 31 14 17 19 8Q22 5 25 12L26 43Z" />, <path key="root-b" d="M26 43L27 12Q30 5 33 8C38 17 40 31 37 43Z" />]
-        : arch === 'upper'
-          ? [<path key="root-a" d="M12 43C9 31 11 18 16 8Q19 4 22 10L25 43Z" />, <path key="root-b" d="M23 43L24 9Q26 4 28 9L29 43Z" />, <path key="root-c" d="M27 43L30 10Q33 4 36 8C41 18 43 31 40 43Z" />]
-          : [<path key="root-a" d="M13 43C10 32 12 18 17 7Q20 4 23 9L26 43Z" />, <path key="root-b" d="M26 43L29 9Q32 4 35 7C40 18 42 32 39 43Z" />];
-  const crown = kind === 'central-incisor'
-    ? 'M13 42Q10 38 12 33L15 29Q26 27 37 29L40 33Q42 38 39 42L36 58Q26 62 16 58Z'
-    : kind === 'lateral-incisor'
-      ? 'M15 42Q12 38 14 33L17 30Q26 28 35 30L38 33Q40 38 37 42L35 57Q26 61 17 57Z'
-      : kind === 'canine'
-        ? 'M12 42Q9 38 12 33L21 32L26 23L31 32L40 33Q43 38 40 42L36 59Q26 64 16 59Z'
-        : kind === 'premolar'
-          ? 'M10 43Q8 39 11 34L17 30L22 34L26 27L30 34L35 30L41 34Q44 39 42 43L38 57Q26 63 14 57Z'
-          : kind === 'primary-molar'
-            ? 'M8 43Q6 39 9 34L15 29L21 32L26 26L31 32L37 29L43 34Q46 39 44 43L40 57Q26 63 12 57Z'
-            : 'M8 44Q6 40 9 34L15 29L21 33L26 27L31 33L37 29L43 34Q46 40 44 44L40 57Q26 64 12 57Z';
-  const fissures = kind === 'central-incisor' || kind === 'lateral-incisor'
-      ? 'M15 33Q26 36 37 33M26 36V42M16 46Q26 49 36 46'
-    : kind === 'canine'
-      ? 'M26 28V39M17 45Q26 48 35 45'
-      : kind === 'premolar'
-      ? 'M16 37L21 41L26 36L31 41L36 37M26 37V49'
-      : kind === 'primary-molar'
-        ? 'M14 35L20 40L26 35L32 40L38 35M20 40L17 47M32 40L35 47M26 35V49M17 48Q26 51 35 48'
-        : arch === 'lower'
-          ? 'M13 35L19 40L24 35L29 40L34 35L39 40M19 40L17 47M29 40L31 47M24 35V49M17 48Q26 51 35 48'
-          : 'M14 35L20 40L26 35L32 40L38 35M20 40L18 47M32 40L34 47M26 35V49M18 48Q26 51 34 48';
-  const accent = status === 'planned' ? '#2563eb' : status === 'watch' ? '#d97706' : status === 'completed' ? '#16a34a' : '#94a3b8';
-
   return (
-    <svg viewBox="0 0 52 72" className="h-11 w-7 drop-shadow-sm sm:h-12 sm:w-8" aria-hidden="true" data-fdi-shape={kind} data-dentition={dentition}>
+    <svg viewBox="0 0 52 72" className="h-full w-full" aria-hidden="true">
       <g transform={arch === 'lower' ? 'rotate(180 26 36)' : undefined}>
         <g transform={side === 'right' ? 'translate(52 0) scale(-1 1)' : undefined}>
           <g transform={dentition === 'primary' ? 'translate(5 4) scale(.81 .88)' : undefined}>
-            <g fill={fill} stroke={stroke} strokeWidth={selected ? 1.8 : 1.25} strokeLinejoin="round">
-              {roots}
-              <path d={crown} />
-            </g>
-            <path d={fissures} fill="none" stroke="#8794a5" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" opacity=".72" />
-            {status !== 'none' && <circle cx="26" cy="50" r="4.2" fill={accent} stroke="#fff" strokeWidth="1.5" />}
+            <image
+              href={`/dental-teeth/measured/${getToothSource(number, dentition)}.svg`}
+              x="0"
+              y="0"
+              width="52"
+              height="72"
+              preserveAspectRatio="xMidYMid meet"
+            />
           </g>
         </g>
       </g>
@@ -126,7 +204,50 @@ function ToothSvg({
   );
 }
 
-function ToothButton({ number, arch, side, dentition, status, selected, readOnly, onSelect }: {
+function ToothDrawing({ kind, arch, side, dentition, model }: {
+  kind: ToothKind;
+  arch: Quadrant['arch'];
+  side: Quadrant['side'];
+  dentition: 'permanent' | 'primary';
+  model: Exclude<FdiToothModel, '3d'>;
+}) {
+  const shape = SHAPE_PATHS[kind === 'primary-molar' ? 'molar' : kind];
+  const roots = (kind === 'molar' || kind === 'primary-molar') && arch === 'lower'
+    ? shape.roots.slice(0, 2)
+    : shape.roots;
+  const fissures = kind === 'central-incisor' || kind === 'lateral-incisor'
+    ? 'M15 33Q26 36 37 33M26 36V42M16 46Q26 49 36 46'
+    : kind === 'canine'
+      ? 'M26 28V39M17 45Q26 48 35 45'
+      : kind === 'premolar'
+        ? 'M16 37L21 41L26 36L31 41L36 37M26 37V49'
+        : kind === 'primary-molar'
+          ? 'M14 35L20 40L26 35L32 40L38 35M20 40L17 47M32 40L35 47M26 35V49M17 48Q26 51 35 48'
+          : arch === 'lower'
+            ? 'M13 35L19 40L24 35L29 40L34 35L39 40M19 40L17 47M29 40L31 47M24 35V49M17 48Q26 51 35 48'
+            : 'M14 35L20 40L26 35L32 40L38 35M20 40L18 47M32 40L34 47M26 35V49M18 48Q26 51 34 48';
+  const fill = model === 'clinical' ? '#e2e8f0' : '#ffffff';
+  const stroke = model === 'clinical' ? '#475569' : '#334155';
+  const strokeWidth = model === 'clinical' ? 1.2 : 1.5;
+
+  return (
+    <svg viewBox="0 0 52 72" className="h-full w-full" aria-hidden="true">
+      <g transform={arch === 'lower' ? 'rotate(180 26 36)' : undefined}>
+        <g transform={side === 'right' ? 'translate(52 0) scale(-1 1)' : undefined}>
+          <g transform={dentition === 'primary' ? 'translate(5 4) scale(.81 .88)' : undefined}>
+            <g fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round">
+              {roots.map((path, index) => <path key={`root-${index}`} d={path} />)}
+              <path d={shape.crown} />
+            </g>
+            <path d={fissures} fill="none" stroke={stroke} strokeWidth={model === 'clinical' ? 0.9 : 1} strokeLinecap="round" strokeLinejoin="round" opacity=".72" />
+          </g>
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+function ToothButton({ number, arch, side, dentition, status, selected, readOnly, onSelect, model }: {
   number: number;
   arch: Quadrant['arch'];
   side: Quadrant['side'];
@@ -135,14 +256,47 @@ function ToothButton({ number, arch, side, dentition, status, selected, readOnly
   selected: boolean;
   readOnly: boolean;
   onSelect: (number: number, additive: boolean) => void;
+  model: FdiToothModel;
 }) {
-  const kind = kindFor(number, dentition);
-  const kindLabel = kind === 'central-incisor' ? 'قاطع مركزي' : kind === 'lateral-incisor' ? 'قاطع جانبي' : kind === 'canine' ? 'ناب' : kind === 'premolar' ? 'ضاحك' : kind === 'primary-molar' ? 'ضرس لبني' : 'ضرس دائم';
-  const stateRing = status === 'planned' ? 'ring-1 ring-blue-200' : status === 'watch' ? 'ring-1 ring-amber-300' : status === 'completed' ? 'ring-1 ring-green-300' : '';
+  const kind = getToothKind(number, dentition);
+  const kindLabel = getToothKindLabel(kind);
+  const surface = getSurfaceGuidance(kind);
+  const stateLabel = STATE_LABELS[status];
+  const stateRing = status === 'planned'
+    ? 'ring-1 ring-blue-300'
+    : status === 'watch'
+      ? 'ring-1 ring-amber-300'
+      : status === 'completed'
+        ? 'ring-1 ring-emerald-300'
+        : '';
+
   return (
-    <button type="button" data-fdi-tooth={number} data-tooth-state={status} aria-label={`اختيار السن FDI ${number} · ${kindLabel}`} aria-pressed={selected} disabled={readOnly} onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'bg-indigo-50 ring-2 ring-indigo-500' : `${stateRing} ${readOnly ? '' : 'hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : ''}`}>
-      <ToothSvg number={number} arch={arch} side={side} dentition={dentition} status={status} selected={selected} />
-      <span className={`text-[10px] font-extrabold tabular-nums sm:text-[11px] ${selected ? 'text-indigo-800' : 'text-slate-700'}`}>{number}</span>
+    <button
+      type="button"
+      data-fdi-tooth={number}
+      data-tooth-state={status}
+      data-model={model}
+      data-render={model === '3d' ? 'image' : 'svg'}
+      data-selected={selected ? 'true' : 'false'}
+      aria-label={`${selected ? 'سن محدد' : 'سن'} FDI ${number} · ${kindLabel} · ${stateLabel}`}
+      title={`${kindLabel} · ${stateLabel}`}
+      aria-pressed={selected}
+      disabled={readOnly}
+      onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)}
+      className={`flex min-w-0 flex-col items-center gap-0.5 rounded-xl border p-0.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500' : `border-slate-200 bg-white ${stateRing} ${readOnly ? '' : 'hover:border-slate-300 hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
+    >
+      <span className="flex h-16 w-full items-center justify-center sm:h-20">
+        {model === '3d'
+          ? <ToothImage number={number} dentition={dentition} arch={arch} side={side} />
+          : <ToothDrawing kind={kind} arch={arch} side={side} dentition={dentition} model={model} />}
+      </span>
+      <span className="flex w-full flex-col items-center gap-0.5">
+        <span className={`text-[11px] font-extrabold tabular-nums leading-none ${selected ? 'text-indigo-800' : 'text-slate-800'}`}>{number}</span>
+        <span className="sr-only">{kindLabel}{model === 'clinical' ? ` · ${surface}` : ''}</span>
+        <span className={`inline-flex h-3 w-3 items-center justify-center rounded-full ${STATE_BADGES[status]}`} title={stateLabel} aria-hidden="true">
+          <i className={`h-1.5 w-1.5 rounded-full ${STATE_DOTS[status]}`} aria-hidden="true" />
+        </span>
+      </span>
     </button>
   );
 }
@@ -153,17 +307,23 @@ export function FdiToothPlanChart({
   items,
   onAssignmentChange,
   readOnly = false,
+  model: modelProp,
+  onModelChange,
 }: {
-  dentition: 'permanent' | 'primary';
+  dentition: FdiToothDentition;
   assignment: FdiToothAssignment;
   items: readonly FdiToothPlanItem[];
   onAssignmentChange: (assignment: FdiToothAssignment) => void;
   readOnly?: boolean;
+  model?: FdiToothModel;
+  onModelChange?: (model: FdiToothModel) => void;
 }) {
+  const [internalModel, setInternalModel] = useState<FdiToothModel>(DEFAULT_FDI_TOOTH_MODEL);
+  const model = modelProp ?? internalModel;
   const [multiSelect, setMultiSelect] = useState(false);
-  const quadrants = dentition === 'permanent' ? PERMANENT_QUADRANTS : PRIMARY_QUADRANTS;
+  const quadrants = getFdiQuadrants(dentition);
   const selected = assignment.scope === 'full_mouth'
-    ? quadrants.flatMap((quadrant) => quadrant.numbers)
+    ? getFdiTeeth(dentition)
     : assignment.tooth_numbers;
   const onSelect = (number: number, additive: boolean) => {
     if (readOnly) return;
@@ -174,24 +334,77 @@ export function FdiToothPlanChart({
         : [...selected, number].sort((a, b) => a - b);
     onAssignmentChange({ system: 'FDI', scope: 'teeth', tooth_numbers: next });
   };
+  const changeModel = (next: FdiToothModel) => {
+    if (modelProp) onModelChange?.(next);
+    else setInternalModel(next);
+  };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4" aria-label="مخطط الأسنان FDI">
+    <section
+      className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4"
+      aria-label="مخطط الأسنان FDI"
+      data-model={model}
+      data-dentition={dentition}
+      data-tooth-count={getFdiTeeth(dentition).length}
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-800"><ScanLine className="h-3.5 w-3.5" /> FDI / ISO 3950</span>
         {!readOnly && <button type="button" aria-pressed={assignment.scope === 'full_mouth'} onClick={() => onAssignmentChange(assignment.scope === 'full_mouth' ? { system: 'FDI', scope: 'teeth', tooth_numbers: [] } : { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] })} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${assignment.scope === 'full_mouth' ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>كامل الفم</button>}
         {!readOnly && <button type="button" aria-pressed={multiSelect} onClick={() => setMultiSelect((value) => !value)} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${multiSelect ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{multiSelect ? 'إنهاء التعدد' : 'اختيار عدة أسنان'}</button>}
         {readOnly && <span className="text-[10px] font-bold text-slate-500">نطاق الخطة المعتمدة</span>}
       </div>
-      <div dir="ltr" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-[10px] font-extrabold text-slate-600">النموذج</span>
+        <div role="group" aria-label="اختيار نموذج عرض الأسنان" className="flex flex-wrap gap-1">
+          {FDI_TOOTH_MODELS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              aria-pressed={model === entry.id}
+              onClick={() => changeModel(entry.id)}
+              className={`min-h-8 rounded-lg px-2 text-[10px] font-bold ${model === entry.id ? 'bg-indigo-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-[10px] font-semibold text-slate-500">
+          {dentition === 'all' ? '32 دائمًا + 20 لبنى = 52 سنًا' : dentition === 'permanent' ? '32 سنًا دائمًا' : '20 سناً لبنياً'}
+        </span>
+      </div>
+
+      <div dir="ltr" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {quadrants.map((quadrant) => (
           <div key={quadrant.label} dir="ltr" className="min-w-0">
             <p dir="rtl" className="mb-1 text-right text-[10px] font-bold text-slate-700 sm:text-[11px]">{quadrant.label}</p>
             <div className="grid grid-cols-8 gap-0.5">
-              {quadrant.numbers.map((number) => <ToothButton key={number} number={number} arch={quadrant.arch} side={quadrant.side} dentition={dentition} status={toothState(number, items)} selected={selected.includes(number)} readOnly={readOnly} onSelect={onSelect} />)}
+              {quadrant.numbers.map((number) => (
+                <ToothButton
+                  key={number}
+                  number={number}
+                  arch={quadrant.arch}
+                  side={quadrant.side}
+                  dentition={quadrant.dentition}
+                  status={toothState(number, items)}
+                  selected={selected.includes(number)}
+                  readOnly={readOnly}
+                  onSelect={onSelect}
+                  model={model}
+                />
+              ))}
             </div>
           </div>
         ))}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2 text-[10px] text-slate-600">
+        <span className="font-bold text-slate-700">دليل حالة الخطة:</span>
+        <span><i className="me-1 inline-block h-2 w-2 rounded-full bg-blue-600" aria-hidden="true" />داخل الخطة</span>
+        <span><i className="me-1 inline-block h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />مؤجل</span>
+        <span><i className="me-1 inline-block h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />مكتمل في الخطة</span>
+        <span><i className="me-1 inline-block h-2 w-2 rounded-full bg-slate-400" aria-hidden="true" />بلا إجراء</span>
+        <span className="font-semibold text-slate-500">هذه حالات الخطة، وليست تشخيصاً سريرياً للسن.</span>
       </div>
     </section>
   );

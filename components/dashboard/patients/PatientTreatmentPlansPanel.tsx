@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileSignature, Plus, RefreshCw, Save, Send, X } from 'lucide-react';
-import { FdiToothPlanChart, inferDentitionFromFdiAssignment, type FdiToothPlanItem } from './FdiToothPlanChart';
-import type { FdiToothAssignment } from '@/lib/patients/treatmentPlans';
+import { FdiToothPlanChart, getLinkedPlanItems, type FdiToothPlanItem } from './FdiToothPlanChart';
+import { appendTreatmentPlanItem, areDuplicateTreatmentPlanItems, type FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
 
 type PlanItem = FdiToothPlanItem & {
@@ -25,6 +25,29 @@ type Plan = { id: string; title: string; current_approved_version_id: string | n
 const versionStatusAr: Record<string, string> = { draft: 'مسودة', pending_approval: 'بانتظار الموافقة', approved: 'معتمد', declined: 'مرفوض', superseded: 'مستبدل' };
 type Service = { id: string; name: string; price: number | null; pricing_type: string; active: boolean; deleted_at?: string | null };
 type DraftItem = { service_id: string; service_name: string; description: string; diagnosis: string; clinical_note: string; stage_number: number; quantity: number; unit_price_override: number | null; tooth_assignment: FdiToothAssignment };
+type PlanDisplayItem = {
+  id: string;
+  status: FdiToothPlanItem['status'];
+  tooth_assignment: FdiToothAssignment;
+  service_name: string;
+  description: string;
+  diagnosis: string;
+  stage_number: number;
+};
+const PROCEDURE_STATUS_LABELS: Record<FdiToothPlanItem['status'], string> = {
+  required: 'مطلوب',
+  in_progress: 'قيد التنفيذ',
+  completed: 'مكتمل',
+  deferred: 'مؤجل',
+  cancelled: 'ملغي',
+};
+const PROCEDURE_STATUS_BADGES: Record<FdiToothPlanItem['status'], string> = {
+  required: 'bg-blue-100 text-blue-900',
+  in_progress: 'bg-indigo-100 text-indigo-900',
+  completed: 'bg-emerald-100 text-emerald-900',
+  deferred: 'bg-amber-100 text-amber-900',
+  cancelled: 'bg-rose-100 text-rose-900',
+};
 const emptyAssignment: FdiToothAssignment = { system: 'FDI', scope: 'teeth', tooth_numbers: [] };
 const errorText: Record<string, string> = {
   PLAN_ESTIMATE_REQUIRED: 'يلزم إدخال تقدير للخدمة قبل حفظ الخطة.',
@@ -49,6 +72,28 @@ function assignmentLabel(assignment: FdiToothAssignment) {
   return assignment.tooth_numbers.length ? `FDI ${assignment.tooth_numbers.join('، ')}` : 'لم تُحدد الأسنان';
 }
 function apiError(body: { error?: string } | null) { return errorText[body?.error ?? ''] ?? body?.error ?? 'حدث خطأ غير متوقع.'; }
+function toDisplayItems(editable: boolean, draftItems: DraftItem[], currentItems: PlanItem[]): PlanDisplayItem[] {
+  if (!editable) {
+    return currentItems.map((item) => ({
+      id: item.id,
+      status: item.status,
+      tooth_assignment: item.tooth_assignment,
+      service_name: item.service_name_snapshot,
+      description: item.description ?? '',
+      diagnosis: item.diagnosis ?? '',
+      stage_number: item.stage_number,
+    }));
+  }
+  return draftItems.map((item, index) => ({
+    id: `draft-${index}`,
+    status: 'required',
+    tooth_assignment: item.tooth_assignment,
+    service_name: item.service_name,
+    description: item.description,
+    diagnosis: item.diagnosis,
+    stage_number: item.stage_number,
+  }));
+}
 
 export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHeaders, chartContext = 'plan', onChartContextChange }: {
   clinicId: string | null;
@@ -67,7 +112,7 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
   const [selectedVersionId, setSelectedVersionId] = useState('');
   const [activeItemKey, setActiveItemKey] = useState('');
   const [newAssignment, setNewAssignment] = useState<FdiToothAssignment>(emptyAssignment);
-  const [dentition, setDentition] = useState<'permanent' | 'primary'>('permanent');
+  const [dentition, setDentition] = useState<'permanent' | 'primary' | 'all'>('all');
   const [title, setTitle] = useState('خطة علاج جديدة');
   const [changeSummary, setChangeSummary] = useState('');
   const [discount, setDiscount] = useState('0');
@@ -133,9 +178,16 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
   const activeDraftIndex = activeItemKey.startsWith('draft-') ? Number(activeItemKey.slice('draft-'.length)) : -1;
   const planSummary = useMemo(() => currentItems.reduce((sum, item) => sum + Number(item.line_subtotal || 0), 0), [currentItems]);
 
-  useEffect(() => {
-    setDentition(inferDentitionFromFdiAssignment(activeAssignment, dentition));
-  }, [activeAssignment, setDentition]);
+  const displayItems = toDisplayItems(editable, draftItems, currentItems);
+  const selectedProcedures = useMemo(() => getLinkedPlanItems(displayItems, activeAssignment), [displayItems, activeAssignment]);
+  const newProcedureCandidate = {
+    service_id: newServiceId === 'manual' ? null : newServiceId || null,
+    service_name: newServiceId === 'manual' ? newServiceName : services.find((service) => service.id === newServiceId)?.name ?? '',
+    description: newDescription,
+    stage_number: Math.max(1, Number(newStage) || 1),
+    tooth_assignment: newAssignment,
+  };
+  const newProcedureHasDuplicate = editable && draftItems.some((item) => areDuplicateTreatmentPlanItems(item, newProcedureCandidate));
 
   const selectVersion = (versionId: string) => {
     setSelectedVersionId(versionId);
@@ -188,14 +240,43 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
     }
     const assignment = newAssignment;
     if (assignment.scope === 'teeth' && !assignment.tooth_numbers.length) { setError('اختر سناً واحداً أو أكثر، أو اختر كامل الفم.'); return; }
-    setDraftItems((items) => [...items, { service_id: isManual ? '' : service!.id, service_name: isManual ? newServiceName.trim() : service!.name, description: newDescription.trim(), diagnosis: newDiagnosis.trim(), clinical_note: newClinicalNote.trim(), stage_number: Math.max(1, Number(newStage) || 1), quantity: Math.max(0.01, Number(newQuantity) || 1), unit_price_override: isManual || newOverride !== '' ? Number(newOverride) : null, tooth_assignment: assignment }]);
+    const candidate = {
+      service_id: isManual ? null : service!.id,
+      service_name: isManual ? newServiceName.trim() : service!.name,
+      description: newDescription.trim(),
+      stage_number: Math.max(1, Number(newStage) || 1),
+      tooth_assignment: assignment,
+    };
+    const nextItems = appendTreatmentPlanItem(draftItems, {
+      service_id: isManual ? '' : service!.id,
+      service_name: candidate.service_name,
+      description: candidate.description,
+      diagnosis: newDiagnosis.trim(),
+      clinical_note: newClinicalNote.trim(),
+      stage_number: candidate.stage_number,
+      quantity: Math.max(0.01, Number(newQuantity) || 1),
+      unit_price_override: isManual || newOverride !== '' ? Number(newOverride) : null,
+      tooth_assignment: assignment,
+    });
+    if (!nextItems.ok) {
+      setError('هذا الإجراء مرتبط بالفعل بالسن المحدد في المرحلة نفسها.');
+      return;
+    }
+    setDraftItems(nextItems.items);
     setNewServiceId(''); setNewServiceName(''); setNewDescription(''); setNewDiagnosis(''); setNewClinicalNote(''); setNewOverride(''); setNewAssignment(emptyAssignment); setActiveItemKey(''); setError('');
   };
   const syncActiveAssignment = (assignment: FdiToothAssignment) => {
     if (!editable) return;
     if (!activeItemKey) { setNewAssignment(assignment); return; }
     const index = Number(activeItemKey.replace('draft-', ''));
-    if (Number.isInteger(index) && draftItems[index]) setDraftItems((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, tooth_assignment: assignment } : item));
+    if (!Number.isInteger(index) || !draftItems[index]) return;
+    const updatedItem = { ...draftItems[index], tooth_assignment: assignment };
+    if (draftItems.some((item, itemIndex) => itemIndex !== index && areDuplicateTreatmentPlanItems(item, updatedItem))) {
+      setError('هذا الإجراء مرتبط بالفعل بالسن المحدد في المرحلة نفسها.');
+      return;
+    }
+    setDraftItems((items) => items.map((item, itemIndex) => itemIndex === index ? updatedItem : item));
+    setError('');
   };
   const persist = async (submit: boolean) => {
     setBusy(true); setError(''); setNotice('');
@@ -264,7 +345,7 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
           </div>
           <label className="mt-3 block text-xs font-semibold text-slate-700">عنوان الخطة<input disabled={!editable} value={arabicPatientDisplay(title)} onChange={(event) => setTitle(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-100" /></label>
           {editable && <label className="mt-3 block text-xs font-semibold text-slate-700">ملخص التغيير<input value={changeSummary} onChange={(event) => setChangeSummary(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" placeholder="سبب أو ملخص التعديل" /></label>}
-          <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => setDentition('permanent')} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${dentition === 'permanent' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600'}`}>دائمة</button><button onClick={() => setDentition('primary')} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${dentition === 'primary' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600'}`}>لبنية</button></div>
+          <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => setDentition('all')} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${dentition === 'all' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600'}`}>الكل</button><button onClick={() => setDentition('permanent')} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${dentition === 'permanent' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600'}`}>دائمة</button><button onClick={() => setDentition('primary')} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${dentition === 'primary' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600'}`}>لبنية</button></div>
           {chartContext === 'plan' ? (
             <div className="mt-3" onClick={() => onChartContextChange?.('plan')}><FdiToothPlanChart dentition={dentition} assignment={activeAssignment} items={chartItems} onAssignmentChange={syncActiveAssignment} /></div>
           ) : (
@@ -272,6 +353,35 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
               المخطط مشغّل الآن في سياق الجلسة؛ اختيارات الخطة محفوظة كما هي.
             </div>
           )}
+          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-900">إجراءات الخطة المرتبطة بالأسنان المحددة</h3>
+              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700">{selectedProcedures.length}</span>
+            </div>
+            {activeAssignment.scope === 'teeth' && activeAssignment.tooth_numbers.length === 0 ? (
+              <p className="mt-2 text-[11px] text-slate-600">اختر سناً أو أكثر في المخطط لعرض إجراءات الخطة المرتبطة به.</p>
+            ) : selectedProcedures.length === 0 ? (
+              <p className="mt-2 text-[11px] text-slate-700">لا توجد إجراءات خطة مرتبطة بهذه الأسنان. يمكنك إنشاء إجراء جديد وربطه بالخطة.</p>
+            ) : (
+              <>
+                {activeAssignment.scope === 'full_mouth' && <p className="mt-1 text-[10px] font-semibold text-amber-800">النطاق كامل الفم: تُعرض جميع عناصر الخطة.</p>}
+                <ul className="mt-2 max-h-64 space-y-2 overflow-auto">
+                  {selectedProcedures.map((item) => (
+                    <li key={item.id} className="rounded-lg border border-slate-200 bg-white p-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <b className="text-xs text-slate-900">{arabicPatientDisplay(item.service_name)}</b>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">المرحلة {item.stage_number}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${PROCEDURE_STATUS_BADGES[item.status]}`}>{PROCEDURE_STATUS_LABELS[item.status]}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-600">{arabicPatientDisplay(item.description) || '—'}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">الأسنان: {assignmentLabel(item.tooth_assignment)} · التشخيص: {arabicPatientDisplay(item.diagnosis) || '—'}</p>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p className="mt-2 text-[10px] leading-5 text-slate-500">حالة السن في المخطط تُظهر علاقتها بالخطة فقط، بينما حالة الإجراء هنا هي حالة العنصر السريرية الفعلية ولا تُخلط بينهما.</p>
+          </div>
           {editable && activeDraftIndex >= 0 && draftItems[activeDraftIndex] && <div className="mt-3 grid gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-700">تشخيص الإجراء المحدد<input value={draftItems[activeDraftIndex].diagnosis} onChange={(event) => setDraftItems((items) => items.map((item, index) => index === activeDraftIndex ? { ...item, diagnosis: event.target.value } : item))} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3" /></label><label className="text-xs font-semibold text-slate-700">ملاحظة سريرية<input value={draftItems[activeDraftIndex].clinical_note} onChange={(event) => setDraftItems((items) => items.map((item, index) => index === activeDraftIndex ? { ...item, clinical_note: event.target.value } : item))} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3" /></label></div>}
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600"><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-blue-500" />ضمن الخطة</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />مؤجل</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-green-600" />مكتمل</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-indigo-500" />محدد</span></div>
           <p className="mt-2 text-xs text-slate-500">{activeItemKey ? `نطاق الإجراء المحدد: ${assignmentLabel(activeAssignment)}` : `نطاق الإجراء الجديد: ${assignmentLabel(newAssignment)}. اختر الأسنان قبل الإضافة.`}</p>
@@ -279,14 +389,18 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
       </div>
       <div className="space-y-4">
         {editable && <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <h3 className="font-bold text-slate-900">إضافة إجراء إلى المسودة</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-bold text-slate-900">إضافة إجراء إلى المسودة</h3>
+            {activeItemKey && <button type="button" onClick={() => { setActiveItemKey(''); setNewAssignment(emptyAssignment); setError(''); }} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"><Plus size={14} /> إجراء جديد</button>}
+          </div>
           <label className="mt-3 block text-xs font-semibold text-slate-700">الخدمة<select value={newServiceId} onChange={(event) => setNewServiceId(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"><option value="">اختر خدمة من كتالوج العيادة</option>{services.map((service) => <option key={service.id} value={service.id}>{arabicPatientDisplay(service.name)} · {service.price == null ? 'يحتاج تقديراً' : money(service.price, currency)}</option>)}<option value="manual">إجراء يدوي غير موجود في الكتالوج</option></select></label>
           {newServiceId === 'manual' && <label className="mt-3 block text-xs font-semibold text-slate-700">اسم الإجراء اليدوي<input value={newServiceName} onChange={(event) => setNewServiceName(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>}
           <label className="mt-3 block text-xs font-semibold text-slate-700">وصف الإجراء<input value={newDescription} onChange={(event) => setNewDescription(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>
           <div className="mt-3 grid gap-2 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-700">التشخيص<input value={newDiagnosis} onChange={(event) => setNewDiagnosis(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label><label className="text-xs font-semibold text-slate-700">ملاحظة سريرية<textarea value={newClinicalNote} onChange={(event) => setNewClinicalNote(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 p-2 text-sm" /></label></div>
           <div className="mt-3 grid grid-cols-3 gap-2"><label className="text-xs font-semibold text-slate-700">المرحلة<input type="number" min="1" value={newStage} onChange={(event) => setNewStage(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2" /></label><label className="text-xs font-semibold text-slate-700">الكمية<input type="number" min="0.01" step="any" value={newQuantity} onChange={(event) => setNewQuantity(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2" /></label><label className="text-xs font-semibold text-slate-700">{newServiceId === 'manual' ? 'التقدير المطلوب' : 'تقدير يدوي (اختياري)'}<input type="number" min="0" step="0.01" required={newServiceId === 'manual'} value={newOverride} onChange={(event) => setNewOverride(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2" placeholder={newServiceId === 'manual' ? 'أدخل السعر' : 'اختياري'} /></label></div>
           <p className="mt-2 text-xs text-slate-500">تُثبت الأسعار والتقديرات والخصومات والضريبة بعملة العيادة ({currency}). حدد الأسنان في المخطط أو اختر «كامل الفم» قبل إضافة الإجراء. التقدير اليدوي والخصم والضريبة تتطلب صلاحية مالية مناسبة.</p>
-          <button type="button" onClick={addDraftItem} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl border border-indigo-200 px-4 text-sm font-bold text-indigo-700 hover:bg-indigo-50"><Plus size={15} /> إضافة إجراء</button>
+          {newAssignment.scope === 'teeth' && newAssignment.tooth_numbers.length > 0 && newProcedureHasDuplicate && <p role="alert" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] font-semibold text-amber-900">الإجراء نفسه موجود بالفعل على هذا السن في المرحلة نفسها. يمكنك اختيار إجراء مختلف أو مرحلة أخرى.</p>}
+          <button type="button" onClick={addDraftItem} disabled={busy || newProcedureHasDuplicate} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl border border-indigo-200 px-4 text-sm font-bold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"><Plus size={15} /> إضافة إجراء</button>
         </div>}
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold text-slate-900">عناصر الخطة</h3>{!editable && selectedVersion && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{versionStatusAr[selectedVersion.status] ?? 'حالة محفوظة'}</span>}</div>
