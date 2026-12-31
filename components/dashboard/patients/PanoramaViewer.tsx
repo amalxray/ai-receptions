@@ -20,6 +20,7 @@ type PanoramaViewerProps = {
   mode?: 'view' | 'analysis';
   visible: boolean;
   onClose: () => void;
+  onAnalyzeRequest?: () => void;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -62,10 +63,11 @@ export default function PanoramaViewer({
   medicalFileId,
   filename,
   authHeaders,
-  manualStart = false,
+  manualStart = true,
   mode = 'analysis',
   visible,
   onClose,
+  onAnalyzeRequest,
 }: PanoramaViewerProps) {
   const t = useTranslations('dashboard');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -324,6 +326,7 @@ export default function PanoramaViewer({
           autoAnalyzeOnConsent
           manualStart={manualStart}
           viewOnly={mode === 'view'}
+          onAnalyzeRequest={onAnalyzeRequest}
           onImageError={handleImageError}
         />
       </div>

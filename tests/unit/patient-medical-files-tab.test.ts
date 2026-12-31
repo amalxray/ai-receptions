@@ -186,6 +186,7 @@ describe('panorama analysis capability', () => {
 
     expect(patientFiles).toContain("variant === 'imaging' && (");
     expect(patientFiles).toContain("onOpenPanorama(file, variant === 'imaging' ? 'view' : 'analysis')");
+    expect(patientFiles).toContain("onClick={() => onOpenPanorama(file, variant === 'imaging' ? 'view' : 'analysis')}");
     expect(patientFiles).toContain("onOpenPanorama(file, 'analysis')");
     expect(patientFiles).toContain("t('patientFiles.analyzePanorama')");
     expect(patientPage.match(/<PanoramaViewer\b/g)).toHaveLength(1);
@@ -193,6 +194,7 @@ describe('panorama analysis capability', () => {
     expect(patientPage).toContain('mode={panoramaMode}');
     expect(viewer.match(/<AiXrayAnalyzer\b/g)).toHaveLength(1);
     expect(viewer).toContain('viewOnly={mode === \'view\'}');
+    expect(viewer).toContain('manualStart = true');
     expect(viewer).toContain('medicalFileId={medicalFileId}');
     expect(viewer).toContain('}, [clinicId, medicalFileId]);');
     expect(analyzer).toMatch(/!autoAnalyzeOnConsent \|\|\s+manualStart \|\|\s+viewOnly \|\|/);
@@ -287,9 +289,11 @@ describe('medical image preview and upload safety', () => {
     expect(viewer).not.toContain('max-w-5xl');
     expect(analyzer).toContain('analysisHistoryFileId');
     expect(analyzer).toContain('autoAnalysisFileRef.current === medicalFileId');
-    expect(patientPage).toContain('manualStart={imagingMode}');
+    expect(patientPage).toContain('manualStart');
+    expect(patientPage).toContain("onAnalyzeRequest={() => setPanoramaMode('analysis')}");
+    expect(viewer).toContain('onAnalyzeRequest={onAnalyzeRequest}');
     expect(analyzer).toContain('xl:grid-cols-[minmax(16rem,24%)_minmax(0,52%)_minmax(16rem,24%)]');
-    expect(analyzer).toMatch(/manualStart\s*\?\s*'ابدأ التحليل'\s*:\s*'تحليل الأشعة'/);
+    expect(analyzer).toContain('تحليل صورة الأشعة');
     expect(analyzer).toContain('manualStart ||');
     expect(analyzer).toContain('<option value={0.4}>سريع 40%</option>');
     expect(analyzer).toContain('<option value={0.25}>متوازن 25%</option>');
@@ -300,6 +304,13 @@ describe('medical image preview and upload safety', () => {
     expect(analyzer.indexOf('aria-label="عارض صورة الأشعة"')).toBeLessThan(
       analyzer.indexOf('aria-label="نتائج تحليل الأشعة"'),
     );
+    expect(analyzer.indexOf('aria-label="أدوات محطة تحليل الأشعة"')).toBeLessThan(
+      analyzer.indexOf('<div ref={viewportRef}'),
+    );
+    expect(analyzer).toContain('تحريك صورة الأشعة');
+    expect(analyzer).toContain('className="order-1 min-w-0 space-y-3 xl:order-2"');
+    expect(analyzer).toContain('className="order-2 min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col xl:order-1"');
+    expect(analyzer).toContain('className="order-3 min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col xl:order-3"');
     expect(analyzer).toContain('لا توجد نتيجة محفوظة. يلزم تأكيد موافقة المريض قبل بدء تحليل الأشعة.');
     expect(analyzer).not.toContain('تحليل بالذكاء الاصطناعي');
   });
