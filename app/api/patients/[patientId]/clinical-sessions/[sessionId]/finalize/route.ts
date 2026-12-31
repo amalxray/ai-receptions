@@ -39,7 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     return NextResponse.json({ data: { session_id: sessionId, status: 'finalized' } });
   } catch (error) {
     const code = error instanceof Error ? error.message : (error as { message?: string })?.message ?? 'TREATMENT_SESSION_FINALIZE_FAILED';
-    const status = code.includes('NOT_FOUND') ? 404 : code === 'CLINICAL_PROVIDER_REQUIRED' || code === 'CLINICAL_PROVIDER_LOOKUP_FAILED' || code === 'CLINICAL_APPROVER_REQUIRED' || code === 'CLINICAL_ACTION_NOT_ALLOWED_FOR_ACCOUNTANT' || code === 'PROVIDER_LINK_AMBIGUOUS' ? 403 : code.includes('ALREADY_COMPLETED') || code.includes('DRAFT') ? 409 : 400;
+    const status = code.includes('NOT_FOUND') ? 404 : code === 'CLINICAL_PROVIDER_REQUIRED' || code === 'CLINICAL_PROVIDER_LOOKUP_FAILED' || code === 'CLINICAL_APPROVER_REQUIRED' || code === 'CLINICAL_ACTION_NOT_ALLOWED_FOR_ACCOUNTANT' || code === 'PROVIDER_LINK_AMBIGUOUS' ? 403 : code.includes('ALREADY_COMPLETED') || code.includes('DUPLICATED_IN_SESSION') || code.includes('DRAFT') ? 409 : 400;
     return NextResponse.json({ error: code }, { status });
   }
 }

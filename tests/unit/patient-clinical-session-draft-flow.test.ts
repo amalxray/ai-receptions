@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { treatmentSessionDraftSchema } from '@/lib/patients/clinicalSessions';
+import {
+  hasDuplicatePlannedProcedureSelection,
+  summarizePlanItemToothProgress,
+  treatmentSessionDraftSchema,
+} from '@/lib/patients/clinicalSessions';
 
 const baseProcedure = {
   service_name_snapshot: 'Clinical exam',
@@ -16,6 +20,52 @@ const baseSession = {
 };
 
 describe('clinical session draft flow', () => {
+  it('blocks a duplicate plan item on overlapping teeth within one session only', () => {
+    const assignment = { system: 'FDI' as const, scope: 'teeth' as const, tooth_numbers: [11, 12] };
+    const sameItem = { plan_item_id: 'plan-item-1', tooth_assignment: assignment };
+
+    expect(hasDuplicatePlannedProcedureSelection([sameItem], sameItem)).toBe(true);
+    expect(hasDuplicatePlannedProcedureSelection(
+      [sameItem],
+      { plan_item_id: 'plan-item-2', tooth_assignment: assignment },
+    )).toBe(false);
+    expect(hasDuplicatePlannedProcedureSelection(
+      [sameItem],
+      { plan_item_id: 'plan-item-1', tooth_assignment: { ...assignment, tooth_numbers: [13] } },
+    )).toBe(false);
+    expect(hasDuplicatePlannedProcedureSelection(
+      [sameItem],
+      { plan_item_id: 'plan-item-1', tooth_assignment: { ...assignment, tooth_numbers: [12, 13] } },
+    )).toBe(true);
+    expect(hasDuplicatePlannedProcedureSelection(
+      [{ plan_item_id: 'plan-item-3', tooth_assignment: { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] } }],
+      { plan_item_id: 'plan-item-3', tooth_assignment: { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] } },
+    )).toBe(true);
+    expect(hasDuplicatePlannedProcedureSelection(
+      [{ plan_item_id: 'plan-item-3', tooth_assignment: { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] } }],
+      { plan_item_id: 'plan-item-3', tooth_assignment: assignment },
+    )).toBe(true);
+    expect(hasDuplicatePlannedProcedureSelection(
+      [sameItem],
+      { plan_item_id: 'plan-item-2', tooth_assignment: assignment },
+    )).toBe(false);
+  });
+
+  it('aggregates finalized tooth execution and leaves draft or superseded records out', () => {
+    const summary = summarizePlanItemToothProgress([
+      { status: 'draft', procedures: [{ plan_item_id: 'item', tooth_executions: [{ tooth_number: 11, execution_status: 'completed' }] }] },
+      { status: 'superseded', procedures: [{ plan_item_id: 'item', tooth_executions: [{ tooth_number: 12, execution_status: 'completed' }] }] },
+      { status: 'finalized', procedures: [{ plan_item_id: 'item', tooth_executions: [
+        { tooth_number: 11, execution_status: 'partial' },
+        { tooth_number: 12, execution_status: 'completed' },
+      ] }] },
+      { status: 'finalized', procedures: [{ plan_item_id: 'item', tooth_executions: [{ tooth_number: 11, execution_status: 'completed' }] }] },
+      { status: 'finalized', procedures: [{ plan_item_id: 'item', tooth_executions: [{ tooth_number: 14, execution_status: 'partial' }] }] },
+    ], 'item', [11, 12, 13, 14]);
+
+    expect(summary).toEqual({ completed: [11, 12], started: [14], remaining: [13] });
+  });
+
   it('requires provider, visit time and one described procedure; clinical narrative stays optional', () => {
     const parsed = treatmentSessionDraftSchema.safeParse(baseSession);
     expect(parsed.success).toBe(true);
@@ -45,6 +95,50 @@ describe('clinical session draft flow', () => {
     }).success).toBe(false);
   });
 
+  it('rejects duplicate linked item teeth in an API draft while allowing another item on the same tooth', () => {
+    const link = {
+      plan_id: '22222222-2222-4222-8222-222222222222',
+      plan_version_id: '33333333-3333-4333-8333-333333333333',
+      plan_item_id: '44444444-4444-4444-8444-444444444444',
+    };
+    const linkedProcedure = { ...baseProcedure, ...link };
+    const duplicate = treatmentSessionDraftSchema.safeParse({
+      ...baseSession,
+      procedures: [linkedProcedure, { ...linkedProcedure }],
+    });
+    expect(duplicate.success).toBe(false);
+    if (!duplicate.success) {
+      expect(duplicate.error.issues.some((issue) => issue.message === 'PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION')).toBe(true);
+    }
+
+    const overlappingRange = treatmentSessionDraftSchema.safeParse({
+      ...baseSession,
+      procedures: [
+        { ...linkedProcedure, tooth_assignment: { system: 'FDI', scope: 'teeth', tooth_numbers: [11, 12] } },
+        { ...linkedProcedure, tooth_assignment: { system: 'FDI', scope: 'teeth', tooth_numbers: [12, 13] } },
+      ],
+    });
+    expect(overlappingRange.success).toBe(false);
+
+    const wholeMouthAndTooth = treatmentSessionDraftSchema.safeParse({
+      ...baseSession,
+      procedures: [
+        { ...linkedProcedure, tooth_assignment: { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] } },
+        linkedProcedure,
+      ],
+    });
+    expect(wholeMouthAndTooth.success).toBe(false);
+
+    const differentPlanItem = treatmentSessionDraftSchema.safeParse({
+      ...baseSession,
+      procedures: [
+        linkedProcedure,
+        { ...linkedProcedure, plan_item_id: '55555555-5555-4555-8555-555555555555' },
+      ],
+    });
+    expect(differentPlanItem.success).toBe(true);
+  });
+
   it('keeps selected plan actions separate until added and retains draft inputs when save fails', () => {
     const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
     expect(panel).toContain('procedures: procedures.map');
@@ -54,6 +148,7 @@ describe('clinical session draft flow', () => {
     expect(panel).toContain('setError(cause instanceof Error ? cause.message');
     expect(panel).toContain('TREATMENT_PLAN_VERSION_NOT_APPROVED');
     expect(panel).toContain('await load()');
+    expect(panel).toContain('hasDuplicatePlannedProcedureSelection');
   });
 
   it('presents the clinical session in workflow order and keeps draft save separate from approval', () => {

@@ -7,6 +7,10 @@ import {
   inferDentitionFromFdiAssignment,
   type FdiToothPlanItem,
 } from '@/components/dashboard/patients/FdiToothPlanChart';
+import {
+  hasDuplicatePlannedProcedureSelection,
+  summarizePlanItemToothProgress,
+} from '@/lib/patients/clinicalSessions';
 import type { FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
 import SignedImagePreviewButton from '@/components/dashboard/clinic/SignedImagePreviewButton';
@@ -68,6 +72,7 @@ const sessionErrorAr: Record<string, string> = {
   TREATMENT_SESSION_PROCEDURE_REQUIRED: 'أضف إجراءً واحداً على الأقل قبل الاعتماد.',
   TREATMENT_SESSION_EXECUTED_TEETH_REQUIRED: 'حدد نتيجة التنفيذ لكل سن مرتبط بالإجراء.',
   PLAN_ITEM_TOOTH_ALREADY_COMPLETED: 'هذا السن مسجل كمكتمل سابقاً لهذا الإجراء؛ لم يُحتسب مرة أخرى.',
+  PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION: 'لا يمكن تكرار عنصر الخطة نفسه على السن نفسه داخل الجلسة.',
   COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH: 'لا يمكن اعتماد الإجراء مكتملًا مع وجود سن غير مكتمل.',
   INVALID_TREATMENT_SESSION_DRAFT: 'راجع بيانات الجلسة والإجراءات والأسنان المحددة.',
   TREATMENT_SESSION_IMMUTABLE: 'الجلسة المعتمدة غير قابلة للتعديل؛ أنشئ تصحيحاً موثقاً.',
@@ -407,6 +412,13 @@ export default function PatientClinicalSessionsPanel({
       setError('وثق معيار اكتمال إجراء كامل الفم.');
       return;
     }
+    if (hasDuplicatePlannedProcedureSelection(
+      procedures.map((item) => ({ plan_item_id: item.itemId || null, tooth_assignment: item.assignment })),
+      { plan_item_id: procedure.itemId || null, tooth_assignment: procedure.assignment },
+    )) {
+      setError('عنصر الخطة نفسه مضاف بالفعل لهذا السن ضمن الجلسة. عدّل الإجراء المضاف بدلاً من تكراره.');
+      return;
+    }
     setProcedures((current) => [...current, { ...procedure, key: crypto.randomUUID(), teeth: [...procedure.teeth] }]);
     setProcedure(emptyProcedure());
     onChartContextChange?.('plan');
@@ -594,6 +606,9 @@ export default function PatientClinicalSessionsPanel({
                 .flatMap((version) => version.items.map((item) => ({ plan, version, item }))),
             ).map(({ plan, version, item }) => {
               const itemProgress = executionByItem.get(item.id) as any;
+              const toothProgress = item.tooth_assignment.scope === 'teeth'
+                ? summarizePlanItemToothProgress(sessions, item.id, item.tooth_assignment.tooth_numbers)
+                : null;
               return (
                 <div key={item.id} className="rounded-xl bg-white p-3 text-xs">
                   <b>{arabicPatientDisplay(item.service_name_snapshot)}</b>
@@ -602,9 +617,20 @@ export default function PatientClinicalSessionsPanel({
                     {itemProgress?.execution_status === 'completed'
                       ? 'مكتمل بالتنفيذ الموثق'
                       : itemProgress?.execution_status === 'in_progress'
-                        ? `تنفيذ جزئي · اكتمل ${itemProgress.completed_teeth} وبقي ${itemProgress.remaining_teeth}`
-                        : 'لم يسجل تنفيذ معتمد'}
+                        ? 'بدأ التنفيذ'
+                        : 'مخطط — لم يسجل تنفيذ معتمد'}
                   </div>
+                  {toothProgress ? (
+                    <div className="mt-2 grid gap-1 text-slate-600">
+                      <p>مكتمل: {toothProgress.completed.length ? toothProgress.completed.map((number) => `FDI ${number}`).join('، ') : '—'}</p>
+                      <p>بدأ ولم يكتمل: {toothProgress.started.length ? toothProgress.started.map((number) => `FDI ${number}`).join('، ') : '—'}</p>
+                      <p>متبقٍ (لم يبدأ): {toothProgress.remaining.length ? toothProgress.remaining.map((number) => `FDI ${number}`).join('، ') : '—'}</p>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-slate-600">
+                      {itemProgress?.execution_status === 'completed' ? 'لا يوجد متبقٍ' : itemProgress?.execution_status === 'in_progress' ? 'متبقٍ: استكمال معيار الإجراء' : 'متبقٍ: الإجراء لم يبدأ'}
+                    </p>
+                  )}
                   <div className="mt-1 text-slate-500">{arabicPatientDisplay(plan.title)} · الإصدار {version.version_number}</div>
                 </div>
               );

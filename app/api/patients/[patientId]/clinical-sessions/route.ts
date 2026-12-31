@@ -8,7 +8,7 @@ const uuid = z.string().uuid();
 function fail(error: unknown) {
   const code = error instanceof Error ? error.message : 'TREATMENT_SESSION_REQUEST_FAILED';
   const status = code.includes('NOT_FOUND') ? 404 : code.includes('PERMISSION') || code.includes('PROVIDER') ? 403
-    : code.includes('IMMUTABLE') || code.includes('ALREADY_COMPLETED') || code.includes('TARGET_NOT_FINALIZED') ? 409
+    : code.includes('IMMUTABLE') || code.includes('ALREADY_COMPLETED') || code.includes('DUPLICATED_IN_SESSION') || code.includes('TARGET_NOT_FINALIZED') ? 409
       : code.includes('LOOKUP_FAILED') ? 503 : 400;
   return NextResponse.json({ error: code }, { status });
 }
@@ -38,7 +38,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     if (access.response) return access.response;
     await patientInDentalClinic(clinicId, patientId);
     const parsed = treatmentSessionDraftSchema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'INVALID_TREATMENT_SESSION_DRAFT', details: parsed.error.flatten() }, { status: 400 });
+    if (!parsed.success) {
+      if (parsed.error.issues.some((issue) => issue.message === 'PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION')) {
+        return NextResponse.json({ error: 'PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION' }, { status: 409 });
+      }
+      return NextResponse.json({ error: 'INVALID_TREATMENT_SESSION_DRAFT', details: parsed.error.flatten() }, { status: 400 });
+    }
     const sessionId = await saveTreatmentSessionDraft({ mode: 'create', clinicId, patientId, actorUserId: access.userId!, input: parsed.data });
     return NextResponse.json({ data: { session_id: sessionId, status: 'draft' } }, { status: 201 });
   } catch (error) { return fail(error); }

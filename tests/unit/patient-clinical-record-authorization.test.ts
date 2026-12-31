@@ -248,6 +248,11 @@ describe('clinical-record API authorization boundary', () => {
     await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('PLAN_ITEM_TOOTH_ALREADY_COMPLETED');
   });
 
+  it('maps finalize RPC error PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION to the correct code', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION' } });
+    await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION');
+  });
+
   it('maps finalize RPC error CORRECTION_TARGET_NOT_FINALIZED to the correct code', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'CORRECTION_TARGET_NOT_FINALIZED' } });
     await expect(finalizeTreatmentSession('clinic-a', 'patient-a', 'session-a', 'doctor-a')).rejects.toThrow('CORRECTION_TARGET_NOT_FINALIZED');
