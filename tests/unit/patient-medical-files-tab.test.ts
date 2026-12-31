@@ -6,6 +6,7 @@ import {
   formatFileSize,
   CATEGORY_METAS,
   inferMimeFromFilename,
+  isAnalyzablePanoramaFile,
   resolveUploadFileType,
   type MedicalCategory,
 } from '@/components/dashboard/patients/PatientMedicalFilesTab';
@@ -131,6 +132,41 @@ describe('upload selection helpers', () => {
   });
 });
 
+describe('panorama analysis capability', () => {
+  const file = (
+    filename: string,
+    mime_type: string,
+    medical_category: string | null = 'panorama',
+    size_bytes = 1024,
+  ) => ({
+    original_filename: filename,
+    mime_type,
+    medical_category: medical_category as MedicalCategory | null,
+    size_bytes,
+  });
+
+  it.each([
+    ['image/jpeg', 'panorama.jpg'],
+    ['image/jpeg', 'panorama.jpeg'],
+    ['image/png', 'panorama.png'],
+    ['image/webp', 'panorama.webp'],
+  ])('allows %s (%s) within the server limit', (mime, filename) => {
+    expect(isAnalyzablePanoramaFile(file(filename, mime))).toBe(true);
+  });
+
+  it('uses the filename only when the stored MIME is generic', () => {
+    expect(isAnalyzablePanoramaFile(file('panorama.jpg', 'application/octet-stream'))).toBe(true);
+    expect(isAnalyzablePanoramaFile(file('study.dcm', 'application/dicom'))).toBe(false);
+    expect(isAnalyzablePanoramaFile(file('panorama.dcm', 'image/jpeg'))).toBe(false);
+  });
+
+  it('does not enable analysis for PDFs, CBCT/DICOM categories, or oversized images', () => {
+    expect(isAnalyzablePanoramaFile(file('study.pdf', 'application/pdf'))).toBe(false);
+    expect(isAnalyzablePanoramaFile(file('cbct.png', 'image/png', 'cbct'))).toBe(false);
+    expect(isAnalyzablePanoramaFile(file('panorama.png', 'image/png', 'panorama', 20 * 1024 * 1024 + 1))).toBe(false);
+  });
+});
+
 describe('category ↔ server contract', () => {
   it('buckets every persisted MedicalFileType into a real category', () => {
     const valid = new Set<MedicalCategory>(Object.keys(CATEGORY_METAS) as MedicalCategory[]);
@@ -182,15 +218,27 @@ describe('medical image preview and upload safety', () => {
   const readSource = (relativePath: string) =>
     readFileSync(resolve(projectRoot, relativePath), 'utf8');
 
-  it('preserves original patient images and does not load or analyze them on mount', () => {
+  it('keeps one patient-page viewer and a single image element across both file tabs', () => {
+    const patientPage = readSource('app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx');
     const patientFiles = readSource('components/dashboard/patients/PatientMedicalFilesTab.tsx');
+    const viewer = readSource('components/dashboard/patients/PanoramaViewer.tsx');
     const financialFiles = readSource('components/dashboard/patients/PatientFinancialFilesPanel.tsx');
-    const panoramaAnalysis = readSource('components/dashboard/patients/PanoramaAiAnalysis.tsx');
+    const analyzer = readSource('components/features/AiXrayAnalyzer.tsx');
 
     expect(patientFiles).not.toContain('optimizeImageForUpload');
     expect(financialFiles).not.toContain('optimizeImageForUpload');
-    expect(panoramaAnalysis).not.toMatch(/useEffect\s*\(/);
-    expect(panoramaAnalysis).toContain('onClick={() => void openAnalysis()}');
+    expect(patientFiles).not.toContain('PanoramaViewer');
+    expect(patientPage.match(/<PanoramaViewer\b/g)).toHaveLength(1);
+    expect(patientPage).toContain("onOpenPanorama={(file) => openPanorama(file, 'files')}");
+    expect(patientPage).toContain("onOpenPanorama={(file) => openPanorama(file, 'studies')}");
+    expect(patientPage.indexOf('<PanoramaViewer')).toBeLessThan(
+      patientPage.indexOf('<div className="min-h-[40vh]">'),
+    );
+    expect(patientPage).toContain('visible={panoramaViewerOpen && panoramaSourceTab === effectiveTab}');
+    expect(viewer).toContain('loadedFileKeyRef.current === fileKey');
+    expect(viewer).toContain('imageUrlFileKeyRef.current === fileKey');
+    expect(viewer).not.toContain('fixed inset-0');
+    expect(analyzer.match(/<img\b/g)).toHaveLength(1);
   });
 
   it('uses an authenticated transformed preview only after the user clicks preview', () => {

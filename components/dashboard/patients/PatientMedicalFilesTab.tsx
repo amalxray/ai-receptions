@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import SignedImagePreviewButton from '@/components/dashboard/clinic/SignedImagePreviewButton';
 import PatientPdfPreviewButton, { isPdfMedicalFile } from '@/components/dashboard/patients/PatientPdfPreviewButton';
-import PanoramaViewer from '@/components/dashboard/patients/PanoramaViewer';
 import {
   getMedicalClientUploadId,
   startMedicalTusUpload,
@@ -92,6 +91,32 @@ export function inferMimeFromFilename(filename?: string | null): string {
   if (name.endsWith('.webm')) return 'video/webm';
   if (name.endsWith('.mov')) return 'video/quicktime';
   return 'application/octet-stream';
+}
+
+const ANALYZABLE_PANORAMA_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_ANALYZABLE_PANORAMA_BYTES = 20 * 1024 * 1024;
+
+export function isAnalyzablePanoramaFile(
+  file: Pick<MedicalFileRow, 'medical_category' | 'mime_type' | 'size_bytes' | 'original_filename'>,
+): boolean {
+  if (
+    file.medical_category !== 'panorama' ||
+    !Number.isFinite(file.size_bytes) ||
+    file.size_bytes <= 0 ||
+    file.size_bytes > MAX_ANALYZABLE_PANORAMA_BYTES
+  ) {
+    return false;
+  }
+
+  if (file.original_filename?.toLowerCase().endsWith('.dcm')) return false;
+
+  const declaredMime = file.mime_type.split(';', 1)[0].trim().toLowerCase();
+  if (declaredMime === 'application/dicom') return false;
+  const mime =
+    !declaredMime || declaredMime === 'application/octet-stream'
+      ? inferMimeFromFilename(file.original_filename)
+      : declaredMime;
+  return ANALYZABLE_PANORAMA_MIMES.has(mime);
 }
 
 export function resolveUploadFileType(
@@ -239,9 +264,6 @@ export default function PatientMedicalFilesTab({
   const [pendingUpload, setPendingUpload] = useState<File | null>(null);
   const [uploadCategory, setUploadCategory] = useState<MedicalCategory>('other');
   const [showUploadTypeModal, setShowUploadTypeModal] = useState(false);
-  const [panoramaViewerOpen, setPanoramaViewerOpen] = useState(false);
-  const [currentPanoramaFile, setCurrentPanoramaFile] = useState<MedicalFileRow | null>(null);
-
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const filesRef = useRef<MedicalFileRow[]>([]);
   const nextCursorRef = useRef<{ created_at: string; id: string } | null>(null);
@@ -835,7 +857,8 @@ export default function PatientMedicalFilesTab({
                 file.medical_category,
               );
               const meta = CATEGORY_METAS[cat];
-              const isImage = file.file_type === 'image' || file.mime_type.startsWith('image/');
+              const isImage = file.mime_type.toLowerCase().startsWith('image/');
+              const canAnalyzePanorama = isAnalyzablePanoramaFile(file);
               const isPdf = isPdfMedicalFile(file);
               const isBusy = busyActionId === file.id;
               /** N30 — which referral produced this study (imaging variant only). */
@@ -852,7 +875,7 @@ export default function PatientMedicalFilesTab({
                   }}
                   whileHover={{ y: -3 }}
                   className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border ${meta.border} bg-slate-900/80 p-4 shadow-sm backdrop-blur-sm transition-all duration-200 ${meta.glow} hover:border-opacity-80 ${
-                    cat === 'panorama' && isImage ? 'sm:col-span-2 lg:col-span-3' : ''
+                    canAnalyzePanorama ? 'sm:col-span-2 lg:col-span-3' : ''
                   }`}
                 >
                   <div>
@@ -896,17 +919,10 @@ export default function PatientMedicalFilesTab({
 
                   <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
                     <div className="flex items-center gap-1.5">
-                      {cat === 'panorama' && isImage ? (
+                      {canAnalyzePanorama && onOpenPanorama ? (
                         <button
                           type="button"
-onClick={() => {
-  if (onOpenPanorama) {
-    onOpenPanorama(file);
-  } else {
-    setCurrentPanoramaFile(file);
-    setPanoramaViewerOpen(true);
-  }
-}}
+                          onClick={() => onOpenPanorama(file)}
                           disabled={isBusy}
                           className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-600 hover:bg-slate-700 hover:text-white transition disabled:opacity-50"
                           title={t('patientFiles.viewPanorama')}
@@ -914,22 +930,24 @@ onClick={() => {
                           <span>🖼️</span>
                           <span>{t('patientFiles.viewPanorama')}</span>
                         </button>
-                      ) : (
-                        <SignedImagePreviewButton
-                          fileId={file.id}
-                          clinicId={clinicId}
-                          filename={file.original_filename ?? t('patientFiles.image')}
-                          authHeaders={authHeaders}
-                        />
-                      )}
-
-                      {isPdf && (
+                      ) : isPdf ? (
                         <PatientPdfPreviewButton
                           fileId={file.id}
                           clinicId={clinicId}
                           filename={file.original_filename ?? t('patientFiles.pdfFile')}
                           authHeaders={authHeaders}
                         />
+                      ) : isImage ? (
+                        <SignedImagePreviewButton
+                          fileId={file.id}
+                          clinicId={clinicId}
+                          filename={file.original_filename ?? t('patientFiles.image')}
+                          authHeaders={authHeaders}
+                        />
+                      ) : (
+                        <span className="px-2 text-[11px] text-slate-500">
+                          المعاينة غير مدعومة لهذا النوع
+                        </span>
                       )}
 
                       <button
@@ -1016,19 +1034,6 @@ onClick={() => {
             </div>
           </motion.div>
         </div>
-      )}
-      {panoramaViewerOpen && currentPanoramaFile && (
-        <PanoramaViewer
-          clinicId={clinicId}
-          patientId={patientId}
-          medicalFileId={currentPanoramaFile.id}
-          filename={currentPanoramaFile.original_filename ?? t('patientFiles.panoramaImage')}
-          authHeaders={authHeaders}
-          onClose={() => {
-            setPanoramaViewerOpen(false);
-            setCurrentPanoramaFile(null);
-          }}
-        />
       )}
     </div>
   );

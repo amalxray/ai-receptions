@@ -5,7 +5,10 @@ import { CalendarDays, Mail, Pencil, Phone, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import PatientMedicalFilesTab from '@/components/dashboard/patients/PatientMedicalFilesTab';
+import PatientMedicalFilesTab, {
+  type MedicalFileRow,
+} from '@/components/dashboard/patients/PatientMedicalFilesTab';
+import PanoramaViewer from '@/components/dashboard/patients/PanoramaViewer';
 import PatientSessionsPanel from '@/components/dashboard/patients/PatientSessionsPanel';
 import Skeleton from '@/components/ui/Skeleton';
 import {
@@ -87,6 +90,8 @@ export default function PatientPanel({
   const t = useTranslations('dashboard');
   const [tab, setTab] = useState<PanelTabKey>('info');
   const [filesCount, setFilesCount] = useState<number | null>(null);
+  const [panoramaFile, setPanoramaFile] = useState<Pick<MedicalFileRow, 'id' | 'original_filename'> | null>(null);
+  const [panoramaViewerOpen, setPanoramaViewerOpen] = useState(false);
   const { spawn, layer } = usePressRipple();
 
   const tone = patientStatusTone(patient.status);
@@ -238,6 +243,20 @@ export default function PatientPanel({
         </div>
       </nav>
 
+      {clinicId && panoramaFile && (
+        <div className={`relative mt-4 ${tab === 'files' && panoramaViewerOpen ? '' : 'hidden'}`}>
+          <PanoramaViewer
+            clinicId={clinicId}
+            patientId={patient.id}
+            medicalFileId={panoramaFile.id}
+            filename={panoramaFile.original_filename ?? 'panorama'}
+            authHeaders={authHeaders}
+            visible={tab === 'files' && panoramaViewerOpen}
+            onClose={() => setPanoramaViewerOpen(false)}
+          />
+        </div>
+      )}
+
       <div className="relative mt-6">
         <AnimatePresence mode="wait">
           <motion.div
@@ -280,6 +299,10 @@ export default function PatientPanel({
                 patientId={patient.id}
                 authHeaders={authHeaders}
                 onCountChange={setFilesCount}
+                onOpenPanorama={(file) => {
+                  setPanoramaFile({ id: file.id, original_filename: file.original_filename });
+                  setPanoramaViewerOpen(true);
+                }}
               />
             ) : null}
           </motion.div>
@@ -619,9 +642,10 @@ type FilesTabProps = {
   patientId: string;
   authHeaders: () => Promise<Record<string, string>>;
   onCountChange: (count: number) => void;
+  onOpenPanorama: (file: MedicalFileRow) => void;
 };
 
-function FilesTab({ clinicId, patientId, authHeaders, onCountChange }: FilesTabProps) {
+function FilesTab({ clinicId, patientId, authHeaders, onCountChange, onOpenPanorama }: FilesTabProps) {
   const t = useTranslations('dashboard');
   // The clinic context resolves asynchronously; a skeleton beats a flash of text.
   if (!clinicId) return <Skeleton className="h-40 w-full" />;
@@ -646,6 +670,7 @@ function FilesTab({ clinicId, patientId, authHeaders, onCountChange }: FilesTabP
         patientId={patientId}
         authHeaders={authHeaders}
         onCountChange={onCountChange}
+        onOpenPanorama={onOpenPanorama}
       />
     </div>
   );
