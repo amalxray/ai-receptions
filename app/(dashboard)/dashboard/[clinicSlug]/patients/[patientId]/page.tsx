@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useClinicContext } from '@/lib/useClinicContext';
@@ -37,6 +38,7 @@ import {
 import PatientAppointmentsPanel, { type PatientAppointmentRow } from '@/components/dashboard/patients/PatientAppointmentsPanel';
 import PatientSessionsPanel, { SessionsSkeleton } from '@/components/dashboard/patients/PatientSessionsPanel';
 import PatientClinicalSessionsPanel from '@/components/dashboard/patients/PatientClinicalSessionsPanel';
+import DentalSectionChooser from '@/components/dashboard/patients/DentalSectionChooser';
 import PatientPrescriptionsPanel from '@/components/dashboard/patients/PatientPrescriptionsPanel';
 import PatientTreatmentPlansPanel from '@/components/dashboard/patients/PatientTreatmentPlansPanel';
 import PatientImagingRequestsPanel from '@/components/dashboard/patients/PatientImagingRequestsPanel';
@@ -140,9 +142,11 @@ export default function PatientDetailPage() {
   const requiresClinicalCompletion = requiresClinicalTreatmentCompletion(enabledActivities);
   const studiesTab: PatientFileTabKey = 'studies';
   const profileFilesTab = filesTabKey(enabledActivities);
+  const reduceMotion = useReducedMotion();
 
   const [tab, setTab] = useState<PatientFileTabKey>('overview');
   const [sessionsTabVisited, setSessionsTabVisited] = useState(false);
+  const [dentalSection, setDentalSection] = useState<'chooser' | 'plan' | 'session' | 'tracking'>('chooser');
   /**
    * `activity_type` resolves asynchronously, so a requested tab can briefly be
    * one this activity does not have (e.g. 'sessions' inside an imaging center).
@@ -1345,48 +1349,80 @@ export default function PatientDetailPage() {
                     عرض الأشعة
                   </button>
                 )}
-                <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                  <div className="mb-4">
-                    <h2 className="text-base font-bold text-slate-900">خطة العلاج · ما هو مطلوب</h2>
-                    <p className="mt-1 text-sm text-slate-600">تُسجّل الخطة الإجراءات المقترحة؛ ولا تعني أن الإجراء نُفّذ.</p>
-                  </div>
-                  <PatientTreatmentPlansPanel
-                    clinicId={clinicId}
-                    patientId={patient.id}
-                    authHeaders={authHeaders}
-                    chartContext={dentalChartContext}
-                    onChartContextChange={setDentalChartContext}
-                  />
-                </section>
-                {clinicId && (
-                  <section className="rounded-2xl border border-cyan-200 bg-cyan-50/60 p-3 sm:p-5">
-                    <div className="mb-4">
-                      <h2 className="text-base font-bold text-slate-900">الجلسات السريرية المنظمة · ما نُفّذ فعلياً</h2>
-                      <p className="mt-1 text-sm text-slate-600">سجّل ما حدث في الجلسة هنا؛ يبقى منفصلاً عن خطة العلاج.</p>
-                    </div>
-                    <PatientClinicalSessionsPanel
-                      clinicId={clinicId}
-                      patientId={patient.id}
-                      authHeaders={authHeaders}
-                      patientName={patient.name}
-                      chartContext={dentalChartContext}
-                      onChartContextChange={setDentalChartContext}
-                    />
-                  </section>
-                )}
-                <details className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <summary className="cursor-pointer text-sm font-bold text-slate-800">سجل الجلسات السابق · قراءة فقط</summary>
-                  <p className="mt-2 text-xs text-slate-500">سجل تاريخي محفوظ بصيغته السابقة؛ لا يُعدّ بديلاً عن توثيق الجلسات المنظمة.</p>
-                  <div className="mt-4">
-                    <PatientSessionsPanel
-                      variant="full"
-                      clinicId={clinicId}
-                      authHeaders={authHeaders}
-                      sessions={sessions}
-                      readOnly
-                    />
-                  </div>
-                </details>
+                <AnimatePresence mode="wait" initial={false}>
+                  {dentalSection === 'chooser' ? (
+                    <DentalSectionChooser key="dental-section-chooser" onSelect={setDentalSection} />
+                  ) : (
+                    <motion.section
+                      key={`dental-section-${dentalSection}`}
+                      initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+                      transition={{ duration: reduceMotion ? 0 : 0.18 }}
+                      className="space-y-4"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setDentalSection('chooser')}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 motion-reduce:transition-none"
+                      >
+                        <ArrowRight size={16} aria-hidden="true" /> جميع أقسام العلاج
+                      </button>
+
+                      <div className={dentalSection === 'plan' ? 'block' : 'hidden'} aria-hidden={dentalSection !== 'plan'}>
+                        <section className="rounded-3xl border border-sky-200 bg-gradient-to-br from-sky-50/70 via-white to-blue-50/50 p-3 shadow-[0_12px_36px_-26px_rgba(2,132,199,0.35)] sm:p-5">
+                          <div className="mb-4 border-b border-sky-100 pb-3">
+                            <h2 className="text-lg font-extrabold text-sky-950">خطة العلاج والأسنان</h2>
+                            <p className="mt-1 text-sm text-slate-600">ماذا يحتاج المريض؟ تُسجّل الخطة العلاج المقترح ولا تعني أن الإجراء نُفّذ.</p>
+                          </div>
+                          <PatientTreatmentPlansPanel
+                            clinicId={clinicId}
+                            patientId={patient.id}
+                            authHeaders={authHeaders}
+                            chartContext={dentalChartContext}
+                            onChartContextChange={setDentalChartContext}
+                          />
+                        </section>
+                      </div>
+
+                      {clinicId && (
+                        <div className={dentalSection === 'session' || dentalSection === 'tracking' ? 'block' : 'hidden'} aria-hidden={dentalSection !== 'session' && dentalSection !== 'tracking'}>
+                          <section className={`rounded-3xl border p-3 shadow-[0_12px_36px_-26px_rgba(5,150,105,0.35)] sm:p-5 ${dentalSection === 'tracking' ? 'border-violet-200 bg-gradient-to-br from-violet-50/70 via-white to-purple-50/50' : 'border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-green-50/50'}`}>
+                            <div className={`mb-4 border-b pb-3 ${dentalSection === 'tracking' ? 'border-violet-100' : 'border-emerald-100'}`}>
+                              <h2 className={`text-lg font-extrabold ${dentalSection === 'tracking' ? 'text-violet-950' : 'text-emerald-950'}`}>{dentalSection === 'tracking' ? 'متابعة العلاج وسجل الجلسات' : 'تسجيل جلسة علاجية'}</h2>
+                              <p className="mt-1 text-sm text-slate-600">{dentalSection === 'tracking' ? 'إلى أين وصل العلاج؟ التقدم يحسب من التنفيذ السريري المعتمد فقط.' : 'ماذا فعل الطبيب؟ سجّل التنفيذ الفعلي دون تعديل خطة العلاج.'}</p>
+                            </div>
+                            <PatientClinicalSessionsPanel
+                              clinicId={clinicId}
+                              patientId={patient.id}
+                              authHeaders={authHeaders}
+                              patientName={patient.name}
+                              chartContext={dentalChartContext}
+                              onChartContextChange={setDentalChartContext}
+                              view={dentalSection === 'tracking' ? 'tracking' : 'entry'}
+                              onNavigateToEntry={() => setDentalSection('session')}
+                            />
+                            {dentalSection === 'tracking' && (
+                              <details className="mt-4 rounded-2xl border border-violet-200 bg-white/80 p-4">
+                                <summary className="cursor-pointer text-sm font-bold text-violet-950">السجل التاريخي السابق · قراءة فقط</summary>
+                                <p className="mt-2 text-xs text-slate-500">سجل محفوظ بصيغته التاريخية؛ لا يُعدّ بديلاً عن توثيق الجلسات المنظمة.</p>
+                                <div className="mt-4">
+                                  <PatientSessionsPanel
+                                    variant="full"
+                                    clinicId={clinicId}
+                                    authHeaders={authHeaders}
+                                    sessions={sessions}
+                                    readOnly
+                                  />
+                                </div>
+                              </details>
+                            )}
+                          </section>
+                        </div>
+                      )}
+                    </motion.section>
+                  )}
+                </AnimatePresence>
               </div>
             )}
 

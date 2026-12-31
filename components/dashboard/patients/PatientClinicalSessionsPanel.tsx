@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { FilePlus2, FileText, Image as ImageIcon, Printer, Plus, Save, Send, X } from 'lucide-react';
 import {
   FdiToothPlanChart,
@@ -137,6 +137,8 @@ export default function PatientClinicalSessionsPanel({
   patientName,
   chartContext = 'plan',
   onChartContextChange,
+  view = 'all',
+  onNavigateToEntry,
 }: {
   clinicId: string | null;
   patientId: string;
@@ -144,6 +146,8 @@ export default function PatientClinicalSessionsPanel({
   patientName: string;
   chartContext?: 'plan' | 'session';
   onChartContextChange?: (context: 'plan' | 'session') => void;
+  view?: 'all' | 'entry' | 'tracking';
+  onNavigateToEntry?: () => void;
 }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [progress, setProgress] = useState<Array<Record<string, any>>>([]);
@@ -158,6 +162,7 @@ export default function PatientClinicalSessionsPanel({
   const [notice, setNotice] = useState('');
   const [editingId, setEditingId] = useState('');
   const [correctionTarget, setCorrectionTarget] = useState('');
+  const [editorOpen, setEditorOpen] = useState(false);
   const [correctionReason, setCorrectionReason] = useState('');
   const [providerId, setProviderId] = useState('');
   const [occurredAt, setOccurredAt] = useState(localDateTime());
@@ -172,6 +177,9 @@ export default function PatientClinicalSessionsPanel({
   const [procedure, setProcedure] = useState<ProcedureDraft>(emptyProcedure);
   const [procedures, setProcedures] = useState<ProcedureDraft[]>([]);
   const [printSession, setPrintSession] = useState<Session | null>(null);
+  const showEntry = view !== 'tracking';
+  const showTracking = view !== 'entry';
+
   const sessionAttachedFileIds = useMemo(
     () => new Set(sessions.flatMap((session) => session.files ?? []).map((file) => String(file.medical_file_id ?? file.id ?? ''))),
     [sessions],
@@ -254,6 +262,9 @@ export default function PatientClinicalSessionsPanel({
     () => new Map(progress.map((item) => [String(item.plan_item_id), item])),
     [progress],
   );
+  const draftSessions = useMemo(() => sessions.filter((session) => session.status === 'draft'), [sessions]);
+  const recordedSessions = useMemo(() => sessions.filter((session) => session.status !== 'draft'), [sessions]);
+  const orderedSessions = useMemo(() => [...draftSessions, ...recordedSessions], [draftSessions, recordedSessions]);
 
   const selectedPlan = plans.find((plan) => plan.id === procedure.planId);
   const selectedVersion = selectedPlan?.versions.find((version) => version.id === procedure.versionId);
@@ -344,6 +355,8 @@ export default function PatientClinicalSessionsPanel({
   };
 
   const resetDraft = () => {
+    setEditorOpen(true);
+    onNavigateToEntry?.();
     onChartContextChange?.('plan');
     setEditingId('');
     setCorrectionTarget('');
@@ -487,6 +500,8 @@ export default function PatientClinicalSessionsPanel({
   };
 
   const startCorrection = (session: Session) => {
+    setEditorOpen(true);
+    onNavigateToEntry?.();
     setCorrectionTarget(session.id);
     setCorrectionReason('');
     setEditingId('');
@@ -583,21 +598,23 @@ export default function PatientClinicalSessionsPanel({
   };
 
   return (
-    <section className="space-y-4 text-slate-800" dir="rtl" aria-label="الجلسات العلاجية المنظمة" data-patient-medical-form="sessions">
+    <section className="space-y-4 text-slate-800" dir="rtl" aria-label={showTracking ? 'متابعة العلاج وسجل الجلسات' : 'تسجيل جلسة علاجية'} data-patient-medical-form="sessions">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div>
-          <h2 className="font-bold text-slate-900">الجلسات والتنفيذ العلاجي</h2>
+          <h2 className="font-bold text-slate-900">{showTracking ? 'متابعة التنفيذ العلاجي' : 'تسجيل جلسة علاجية'}</h2>
           <p className="mt-1 text-xs text-slate-600">لا يُحتسب التنفيذ ولا يتغير تقدم الخطة إلا بعد الاعتماد السريري.</p>
         </div>
-        <button type="button" onClick={resetDraft} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white">
-          <Plus size={16} /> جلسة جديدة
-        </button>
+        {view !== 'entry' && (
+          <button type="button" onClick={resetDraft} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white transition hover:bg-emerald-700 motion-reduce:transition-none">
+            <Plus size={16} /> جلسة جديدة
+          </button>
+        )}
       </div>
 
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
       {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
-      {plans.some((plan) => plan.versions.some((version) => version.status === 'approved')) && (
+      {showTracking && plans.some((plan) => plan.versions.some((version) => version.status === 'approved')) && (
         <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
           <h3 className="font-bold text-indigo-950">تقدم تنفيذ الخطة المعتمدة</h3>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -640,8 +657,21 @@ export default function PatientClinicalSessionsPanel({
         </div>
       )}
 
-      {!loading && sessions.map((session) => (
-        <article key={session.id} className="rounded-2xl border border-slate-200 bg-white p-4">
+      {showTracking && !loading && orderedSessions.length > 0 && (
+        <div className="space-y-5">
+          {orderedSessions.map((session, index) => (
+            <Fragment key={session.id}>
+              {index === 0 && draftSessions.length > 0 && (
+                <h3 className="flex items-center gap-2 text-sm font-extrabold text-amber-900">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" /> المسودات · لم تُعتمد سريرياً
+                </h3>
+              )}
+              {index === draftSessions.length && recordedSessions.length > 0 && (
+                <h3 className="flex items-center gap-2 text-sm font-extrabold text-violet-950">
+                  <span className="h-2 w-2 rounded-full bg-violet-500" /> الجلسات المعتمدة والتصحيحات الموثقة
+                </h3>
+              )}
+        <article className={`rounded-2xl border bg-white p-4 ${session.status === 'draft' ? 'border-amber-200' : 'border-violet-100 shadow-sm'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-bold text-slate-900">جلسة {new Date(session.occurred_at ?? session.created_at).toLocaleString('ar')}</h3>
@@ -664,6 +694,8 @@ export default function PatientClinicalSessionsPanel({
                 <button
                   disabled={busy}
                   onClick={() => {
+                    setEditorOpen(true);
+                    onNavigateToEntry?.();
                     setEditingId(session.id);
                     setCorrectionTarget('');
                     setProviderId(String(session.provider_id ?? ''));
@@ -761,13 +793,27 @@ export default function PatientClinicalSessionsPanel({
             </label>
           )}
         </article>
-      ))}
+            </Fragment>
+          ))}
+        </div>
+      )}
 
-      {!loading && sessions.length === 0 && (
+      {showTracking && !loading && sessions.length === 0 && (
         <p className="rounded-xl border border-dashed p-6 text-center text-sm text-slate-500">لا توجد جلسات علاجية منظمة بعد.</p>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
+      {showEntry && !editorOpen && (
+        <div className="rounded-3xl border border-dashed border-emerald-300 bg-gradient-to-br from-emerald-50 to-white p-6 text-center shadow-sm sm:p-10">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-100 text-emerald-700"><Plus size={24} aria-hidden="true" /></span>
+          <h3 className="mt-4 text-lg font-extrabold text-emerald-950">جاهز لتسجيل ما تم في العلاج؟</h3>
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-600">اختَر جلسة جديدة لبدء التوثيق. لن تُعدّل هذه الخطوة خطة العلاج أو تنشئ فاتورة.</p>
+          <button type="button" onClick={resetDraft} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 motion-reduce:transform-none motion-reduce:transition-none">
+            <Plus size={17} aria-hidden="true" /> جلسة جديدة
+          </button>
+        </div>
+      )}
+
+      {showEntry && editorOpen && <div className="rounded-2xl border border-emerald-200 bg-white p-3 shadow-sm sm:p-5">
         <p className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs leading-5 text-indigo-950">
           المطلوب للاعتماد: الطبيب المسؤول، تاريخ ووقت الجلسة، وإجراء واحد مضاف على الأقل. بقية الحقول اختيارية. اختيار إجراء من الخطة لا يضيفه حتى تضغط «إضافة الإجراء».
         </p>
@@ -1105,7 +1151,7 @@ export default function PatientClinicalSessionsPanel({
             </button>
           </section>
         </div>
-      </div>
+      </div>}
 
       {printSession && (
         <div id="clinical-session-print" dir="rtl" className="hidden print:block">
