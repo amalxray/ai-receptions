@@ -336,7 +336,7 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
     </header>
     {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
     {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(290px,.95fr)]">
+    <div className="grid gap-4">
       <div className="space-y-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="grid gap-3 sm:grid-cols-2">

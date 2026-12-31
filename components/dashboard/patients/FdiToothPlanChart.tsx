@@ -285,7 +285,7 @@ function ToothButton({ number, arch, side, dentition, status, selected, readOnly
       onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)}
       className={`flex min-w-0 flex-col items-center gap-0.5 rounded-xl border p-0.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500' : `border-slate-200 bg-white ${stateRing} ${readOnly ? '' : 'hover:border-slate-300 hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
     >
-      <span className="flex h-16 w-full items-center justify-center sm:h-20">
+      <span className="flex h-14 w-full items-center justify-center sm:h-16 xl:h-20">
         {model === '3d'
           ? <ToothImage number={number} dentition={dentition} arch={arch} side={side} />
           : <ToothDrawing kind={kind} arch={arch} side={side} dentition={dentition} model={model} />}
@@ -322,6 +322,10 @@ export function FdiToothPlanChart({
   const model = modelProp ?? internalModel;
   const [multiSelect, setMultiSelect] = useState(false);
   const quadrants = getFdiQuadrants(dentition);
+  const arches: Quadrant['arch'][] = ['upper', 'lower'];
+  const displayedDentitions: Array<Quadrant['dentition']> = dentition === 'all'
+    ? ['permanent', 'primary']
+    : [dentition];
   const selected = assignment.scope === 'full_mouth'
     ? getFdiTeeth(dentition)
     : assignment.tooth_numbers;
@@ -374,26 +378,60 @@ export function FdiToothPlanChart({
         </span>
       </div>
 
-      <div dir="ltr" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {quadrants.map((quadrant) => (
-          <div key={quadrant.label} dir="ltr" className="min-w-0">
-            <p dir="rtl" className="mb-1 text-right text-[10px] font-bold text-slate-700 sm:text-[11px]">{quadrant.label}</p>
-            <div className="grid grid-cols-8 gap-0.5">
-              {quadrant.numbers.map((number) => (
-                <ToothButton
-                  key={number}
-                  number={number}
-                  arch={quadrant.arch}
-                  side={quadrant.side}
-                  dentition={quadrant.dentition}
-                  status={toothState(number, items)}
-                  selected={selected.includes(number)}
-                  readOnly={readOnly}
-                  onSelect={onSelect}
-                  model={model}
-                />
-              ))}
-            </div>
+      <div dir="ltr" className="space-y-4">
+        {displayedDentitions.map((toothDentition) => (
+          <div key={toothDentition} data-fdi-dentition={toothDentition} className="space-y-2">
+            {dentition === 'all' && (
+              <h3 dir="rtl" className="border-b border-slate-200 pb-1 text-sm font-extrabold text-slate-800">
+                {toothDentition === 'permanent' ? 'الأسنان الدائمة' : 'الأسنان اللبنية'}
+              </h3>
+            )}
+            {arches.map((arch) => {
+              const jawQuadrants = quadrants
+                .filter((quadrant) => quadrant.arch === arch && quadrant.dentition === toothDentition)
+                .sort((a, b) => (a.side === 'right' ? 0 : 1) - (b.side === 'right' ? 0 : 1));
+              if (!jawQuadrants.length) return null;
+
+              return (
+                <div key={arch} data-fdi-arch={arch} className="space-y-1">
+                  <h4 dir="rtl" className="text-right text-xs font-bold text-slate-700">
+                    {arch === 'upper' ? 'الفك العلوي' : 'الفك السفلي'}
+                  </h4>
+                  <div className="grid grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] gap-1 sm:gap-2">
+                    {jawQuadrants.map((quadrant, index) => (
+                      <React.Fragment key={quadrant.label}>
+                        {index === 1 && <span className="row-span-1 bg-indigo-200" aria-hidden="true" />}
+                        <div
+                          dir="ltr"
+                          data-fdi-quadrant={`${quadrant.dentition}-${quadrant.arch}-${quadrant.side}`}
+                          className="min-w-0 rounded-xl bg-slate-50/70 p-2"
+                        >
+                          <p dir="rtl" className="mb-1 text-right text-[10px] font-bold text-slate-700 sm:text-[11px]">
+                            {quadrant.label.split(' · ')[0]} · <bdi dir="ltr">{quadrant.numbers[0]}→{quadrant.numbers[quadrant.numbers.length - 1]}</bdi>
+                          </p>
+                          <div className="grid grid-cols-4 gap-1 sm:grid-cols-8 sm:gap-1.5">
+                            {quadrant.numbers.map((number) => (
+                              <ToothButton
+                                key={number}
+                                number={number}
+                                arch={quadrant.arch}
+                                side={quadrant.side}
+                                dentition={quadrant.dentition}
+                                status={toothState(number, items)}
+                                selected={selected.includes(number)}
+                                readOnly={readOnly}
+                                onSelect={onSelect}
+                                model={model}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>
