@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { getPatientBalanceBadge } from '../../lib/utils/patientBalanceBadge';
 
 describe('patient treatment completion and file closure', () => {
   it('uses the derived patient_balances view for file closure', () => {
@@ -28,6 +29,23 @@ describe('patient treatment completion and file closure', () => {
     expect(page).toContain('إنهاء العلاج سريرياً');
     expect(page).toContain('إغلاق ملف المريض');
     expect(page).toContain('العلاج مكتمل');
+  });
+
+  it('does not present a missing balance as settled and refreshes the close-modal dependencies', () => {
+    const page = readFileSync(resolve(process.cwd(), 'app/(dashboard)/dashboard/[clinicSlug]/patients/[patientId]/page.tsx'), 'utf8');
+    expect(page).toContain('getPatientBalanceBadge(');
+    expect(getPatientBalanceBadge('open', false, 0).label).toBe('الحساب مسوّى');
+    expect(getPatientBalanceBadge('open', false, 32.5).label).toContain('حساب مديون');
+    expect(getPatientBalanceBadge('open', true, 0).label).toContain('الرصيد غير متاح');
+    expect(getPatientBalanceBadge('open', true, 0).label).not.toContain('مسوّى');
+    expect(getPatientBalanceBadge('closed', true, 0).label).toBe('الملف مغلق');
+
+    const modalCallback = page.slice(page.indexOf('const openTreatmentModal'), page.indexOf('const confirmTreatmentAction'));
+    const dependencies = modalCallback.slice(modalCallback.lastIndexOf('['), modalCallback.lastIndexOf(']') + 1);
+    expect(dependencies).toContain('treatmentClosureSummary.balance_missing');
+    expect(dependencies).toContain('treatmentClosureSummary.invoice_count');
+    expect(dependencies).toContain('requiresClinicalCompletion');
+    expect(dependencies).toContain('outstandingDebt');
   });
 
   it('guards lifecycle writes against stale metadata and repeated close requests', () => {

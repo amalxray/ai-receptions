@@ -56,6 +56,25 @@ describe('clinical session draft flow', () => {
     expect(panel).toContain('await load()');
   });
 
+  it('presents the clinical session in workflow order and keeps draft save separate from approval', () => {
+    const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
+    const sections = [
+      'الطبيب المسؤول وتاريخ الجلسة',
+      '1. معلومات الزيارة والشكوى',
+      '2. الفحص والتشخيص',
+      '3. ماذا فعل الطبيب خلال الجلسة؟',
+      '4. المتابعة (اختياري)',
+    ].map((heading) => panel.indexOf(heading));
+
+    expect(sections.every((index) => index >= 0)).toBe(true);
+    expect(sections).toEqual([...sections].sort((a, b) => a - b));
+    expect(panel).toContain('onClick={() => void saveDraft()}');
+    expect(panel).toContain('onClick={() => void finalize(editingId || correctionTarget)}');
+    expect(panel).toContain('إجراء منفصل للمسودة المحفوظة');
+    expect(panel).toContain('grid gap-3 sm:grid-cols-2');
+    expect(panel).toContain('<details className="mt-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">');
+  });
+
   it('links plan item to session procedure with FDI tooth, stage, service_id, and plan ids', () => {
     const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
     // PlanItem type includes service_id
