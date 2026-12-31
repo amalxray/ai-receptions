@@ -170,7 +170,7 @@ export async function saveTreatmentSessionDraft(params: { mode: 'create' | 'upda
     p_session_id: params.sessionId ?? null, p_target_session_id: params.targetSessionId ?? null, p_payload: payload,
   });
   if (error) {
-    const known = ['SESSION_DRAFT_NOT_FOUND','SESSION_CORRECTION_TARGET_REQUIRED','CORRECTION_TARGET_NOT_FINALIZED','SESSION_CORRECTION_REASON_REQUIRED','SESSION_CORRECTION_REVISION_MISMATCH','INVALID_TREATMENT_SESSION_PROCEDURES','TREATMENT_PLAN_VERSION_NOT_APPROVED','EXECUTED_TEETH_OUTSIDE_APPROVED_PLAN_ITEM','FULL_MOUTH_PLAN_ITEM_REQUIRES_FULL_MOUTH_EXECUTION'];
+    const known = ['SESSION_DRAFT_NOT_FOUND','SESSION_CORRECTION_TARGET_REQUIRED','CORRECTION_TARGET_NOT_FINALIZED','SESSION_CORRECTION_REASON_REQUIRED','SESSION_CORRECTION_REVISION_MISMATCH','INVALID_TREATMENT_SESSION_PROCEDURES','TREATMENT_PLAN_VERSION_NOT_APPROVED','EXECUTED_TEETH_OUTSIDE_APPROVED_PLAN_ITEM','FULL_MOUTH_PLAN_ITEM_REQUIRES_FULL_MOUTH_EXECUTION','PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION'];
     const found = known.find((code) => error.message.includes(code));
     throw new Error(found ?? 'TREATMENT_SESSION_SAVE_FAILED');
   }
@@ -181,7 +181,7 @@ export async function saveTreatmentSessionDraft(params: { mode: 'create' | 'upda
 
 export async function finalizeTreatmentSession(clinicId: string, patientId: string, sessionId: string, actorUserId: string) {
   const { data, error } = await supabaseAdmin.rpc('finalize_patient_treatment_session', { p_clinic_id: clinicId, p_patient_id: patientId, p_session_id: sessionId, p_actor_user_id: actorUserId });
-  if (error) throw new Error(error.message.includes('PLAN_ITEM_TOOTH_ALREADY_COMPLETED') ? 'PLAN_ITEM_TOOTH_ALREADY_COMPLETED' : error.message.includes('SESSION_PROVIDER_AND_TIME_REQUIRED') ? 'TREATMENT_SESSION_PROVIDER_AND_TIME_REQUIRED' : error.message.includes('SESSION_PROCEDURE_REQUIRED') ? 'TREATMENT_SESSION_PROCEDURE_REQUIRED' : error.message.includes('SESSION_EXECUTED_TEETH_REQUIRED') ? 'TREATMENT_SESSION_EXECUTED_TEETH_REQUIRED' : error.message.includes('COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH') ? 'COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH' : error.message.includes('CORRECTION_TARGET_NOT_FINALIZED') ? 'CORRECTION_TARGET_NOT_FINALIZED' : 'TREATMENT_SESSION_FINALIZE_FAILED');
+  if (error) throw new Error(error.message.includes('PLAN_ITEM_TOOTH_ALREADY_COMPLETED') ? 'PLAN_ITEM_TOOTH_ALREADY_COMPLETED' : error.message.includes('PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION') ? 'PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION' : error.message.includes('SESSION_PROVIDER_AND_TIME_REQUIRED') ? 'TREATMENT_SESSION_PROVIDER_AND_TIME_REQUIRED' : error.message.includes('SESSION_PROCEDURE_REQUIRED') ? 'TREATMENT_SESSION_PROCEDURE_REQUIRED' : error.message.includes('SESSION_EXECUTED_TEETH_REQUIRED') ? 'TREATMENT_SESSION_EXECUTED_TEETH_REQUIRED' : error.message.includes('COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH') ? 'COMPLETED_PROCEDURE_HAS_INCOMPLETE_TOOTH' : error.message.includes('CORRECTION_TARGET_NOT_FINALIZED') ? 'CORRECTION_TARGET_NOT_FINALIZED' : 'TREATMENT_SESSION_FINALIZE_FAILED');
   if (data !== true) throw new Error('TREATMENT_SESSION_NOT_DRAFT');
   await writeAuditLog({ clinicId, actorUserId, action: 'clinical_session_finalized', resourceType: 'patient_treatment_sessions', resourceId: sessionId, metadata: { patient_id: patientId } });
 }

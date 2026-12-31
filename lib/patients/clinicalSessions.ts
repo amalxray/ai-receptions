@@ -1,8 +1,30 @@
 import { z } from 'zod';
-import { fdiToothAssignmentSchema } from '@/lib/patients/treatmentPlans';
+import { fdiToothAssignmentSchema, type FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 
 export const SESSION_EXECUTION_STATUSES = ['partial', 'completed', 'not_performed'] as const;
 export const SESSION_TOOTH_EXECUTION_STATUSES = ['partial', 'completed'] as const;
+
+export type PlannedProcedureSelection = {
+  plan_item_id: string | null;
+  tooth_assignment: FdiToothAssignment;
+};
+
+export function hasDuplicatePlannedProcedureSelection(
+  existing: readonly PlannedProcedureSelection[],
+  candidate: PlannedProcedureSelection,
+): boolean {
+  if (!candidate.plan_item_id) return false;
+  const candidateAssignment = candidate.tooth_assignment;
+  if (candidateAssignment.scope === 'full_mouth') {
+    return existing.some((item) => item.plan_item_id === candidate.plan_item_id);
+  }
+  const candidateTeeth = candidateAssignment.tooth_numbers;
+  return existing.some((item) => {
+    if (item.plan_item_id !== candidate.plan_item_id) return false;
+    if (item.tooth_assignment.scope === 'full_mouth') return true;
+    return item.tooth_assignment.tooth_numbers.some((number) => candidateTeeth.includes(number));
+  });
+}
 
 const sessionToothExecutionSchema = z.object({
   tooth_number: z.number().int(),
@@ -77,6 +99,61 @@ export const treatmentSessionDraftSchema = z.object({
   follow_up_note: z.string().trim().max(3000).default(''),
   correction_reason: z.string().trim().max(3000).optional(),
   procedures: z.array(sessionProcedureInputSchema).min(1).max(100),
+}).superRefine((value, context) => {
+  const selections: PlannedProcedureSelection[] = [];
+  value.procedures.forEach((procedure, index) => {
+    const assignment: FdiToothAssignment = procedure.tooth_assignment.scope === 'full_mouth'
+      ? { system: 'FDI', scope: 'full_mouth', tooth_numbers: [] }
+      : { system: 'FDI', scope: 'teeth', tooth_numbers: procedure.tooth_assignment.tooth_numbers ?? [] };
+    const candidate = {
+      plan_item_id: procedure.plan_item_id ?? null,
+      tooth_assignment: assignment,
+    };
+    if (hasDuplicatePlannedProcedureSelection(selections, candidate)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['procedures', index, 'plan_item_id'],
+        message: 'PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION',
+      });
+    }
+    selections.push(candidate);
+  });
 });
 
 export type TreatmentSessionDraftInput = z.infer<typeof treatmentSessionDraftSchema>;
+
+export type PlanItemToothProgressSession = {
+  status: string;
+  procedures?: readonly {
+    plan_item_id?: string | null;
+    tooth_executions?: readonly {
+      tooth_number: number;
+      execution_status: 'partial' | 'completed';
+    }[];
+  }[];
+};
+
+export function summarizePlanItemToothProgress(
+  sessions: readonly PlanItemToothProgressSession[],
+  planItemId: string,
+  assignedTeeth: readonly number[],
+): { completed: number[]; started: number[]; remaining: number[] } {
+  const statusByTooth = new Map<number, 'partial' | 'completed'>();
+  for (const session of sessions) {
+    if (session.status !== 'finalized') continue;
+    for (const procedure of session.procedures ?? []) {
+      if (procedure.plan_item_id !== planItemId) continue;
+      for (const tooth of procedure.tooth_executions ?? []) {
+        if (tooth.execution_status === 'completed' || !statusByTooth.has(tooth.tooth_number)) {
+          statusByTooth.set(tooth.tooth_number, tooth.execution_status);
+        }
+      }
+    }
+  }
+
+  return {
+    completed: assignedTeeth.filter((number) => statusByTooth.get(number) === 'completed'),
+    started: assignedTeeth.filter((number) => statusByTooth.get(number) === 'partial'),
+    remaining: assignedTeeth.filter((number) => !statusByTooth.has(number)),
+  };
+}

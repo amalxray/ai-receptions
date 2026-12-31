@@ -14,11 +14,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
     await patientInDentalClinic(clinicId, patientId);
     await requireSessionInPatientScope(clinicId, patientId, sessionId);
     const parsed = treatmentSessionDraftSchema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success || !parsed.data.correction_reason?.trim()) return NextResponse.json({ error: 'INVALID_SESSION_CORRECTION', details: parsed.success ? undefined : parsed.error.flatten() }, { status: 400 });
+    if (!parsed.success) {
+      if (parsed.error.issues.some((issue) => issue.message === 'PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION')) {
+        return NextResponse.json({ error: 'PLAN_ITEM_TOOTH_DUPLICATED_IN_SESSION' }, { status: 409 });
+      }
+      return NextResponse.json({ error: 'INVALID_SESSION_CORRECTION', details: parsed.error.flatten() }, { status: 400 });
+    }
+    if (!parsed.data.correction_reason?.trim()) return NextResponse.json({ error: 'INVALID_SESSION_CORRECTION' }, { status: 400 });
     const id = await saveTreatmentSessionDraft({ mode: 'correction', clinicId, patientId, actorUserId: access.userId!, targetSessionId: sessionId, input: parsed.data });
     return NextResponse.json({ data: { session_id: id, corrects_session_id: sessionId, status: 'draft' } }, { status: 201 });
   } catch (error) {
     const code = error instanceof Error ? error.message : 'TREATMENT_SESSION_CORRECTION_FAILED';
-    return NextResponse.json({ error: code }, { status: code.includes('NOT_FOUND') ? 404 : code.includes('PROVIDER') || code.includes('CLINICAL') ? 403 : code.includes('FINALIZED') || code.includes('CORRECTION') ? 409 : 400 });
+    return NextResponse.json({ error: code }, { status: code.includes('NOT_FOUND') ? 404 : code.includes('PROVIDER') || code.includes('CLINICAL') ? 403 : code.includes('FINALIZED') || code.includes('CORRECTION') || code.includes('DUPLICATED_IN_SESSION') ? 409 : 400 });
   }
 }
