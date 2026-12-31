@@ -9,7 +9,6 @@ import {
   Move,
   MousePointer2,
   Pencil,
-  RotateCcw,
   Save,
   ScanLine,
   Search,
@@ -192,6 +191,26 @@ function ResetTransformSync({
   return null;
 }
 
+type ZoomAction = (step?: number, animationTime?: number) => void;
+
+function ZoomTransformSync({
+  zoomIn,
+  zoomOut,
+  target,
+}: {
+  zoomIn: ZoomAction;
+  zoomOut: ZoomAction;
+  target: { current: { zoomIn: ZoomAction; zoomOut: ZoomAction } | null };
+}) {
+  useEffect(() => {
+    target.current = { zoomIn, zoomOut };
+    return () => {
+      target.current = null;
+    };
+  }, [target, zoomIn, zoomOut]);
+  return null;
+}
+
 function getCategoryStyle(className: string, classId: number): CategoryStyle {
   const normalizedClass = className.trim().toLowerCase();
   const matchingCategory = Object.keys(categoryStyles).find((category) =>
@@ -228,6 +247,7 @@ export default function AiXrayAnalyzer({
   const imageRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const resetTransformRef = useRef<(() => void) | null>(null);
+  const zoomTransformRef = useRef<{ zoomIn: ZoomAction; zoomOut: ZoomAction } | null>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
   const annotationNodesRef = useRef(new Map<string, Konva.Node>());
@@ -244,6 +264,7 @@ export default function AiXrayAnalyzer({
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [drawingTool, setDrawingTool] = useState<DrawingTool>('select');
+  const [panMode, setPanMode] = useState(true);
   const [draftAnnotation, setDraftAnnotation] = useState<Annotation | null>(null);
   const [showTermPicker, setShowTermPicker] = useState(false);
   const [termSearch, setTermSearch] = useState('');
@@ -301,6 +322,7 @@ export default function AiXrayAnalyzer({
     setFlipX(false);
     setFlipY(false);
     setRotation(0);
+    setPanMode(true);
   }, []);
 
   const rotationFitScale =
@@ -357,6 +379,7 @@ export default function AiXrayAnalyzer({
     setSelectedAnnotationId(null);
     setEditMode(false);
     setDrawingTool('select');
+    setPanMode(true);
     setDraftAnnotation(null);
     setShowTermPicker(false);
     setAnnotationsDirty(false);
@@ -797,88 +820,10 @@ export default function AiXrayAnalyzer({
       >
 {!viewOnly && (
           <aside
-            className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
+            className="order-2 min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col xl:order-1"
             dir="rtl"
             aria-label="إعدادات تحليل الأشعة"
           >
-{((!hasAnalyzed && !autoAnalyzeOnConsent) || manualStart) && (
-            <div className="mb-3 space-y-2 rounded-xl border border-amber-300/30 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
-              <label className="flex cursor-pointer items-start gap-2">
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(event) => setConsent(event.target.checked)}
-                  className="mt-0.5 accent-indigo-600"
-                />
-                <span>✅ موافقة المريض (أو وليه) قبل التحليل.</span>
-              </label>
-            </div>
-          )}
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {(!autoAnalyzeOnConsent || manualStart) && (
-              <button
-                type="button"
-                onClick={() => analyzeImage('advanced')}
-                disabled={
-                  isAnalyzing ||
-                  !consent ||
-                  !imageFile ||
-                  (manualStart && !analysisHistoryReady)
-                }
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-600 px-4 py-2 text-sm font-bold text-white shadow transition disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isAnalyzing
-                  ? 'جارٍ تحليل الأشعة...'
-                  : manualStart
-                    ? 'ابدأ التحليل'
-                    : 'تحليل الأشعة'}
-              </button>
-            )}
-            {autoAnalyzeOnConsent && !manualStart && (
-              <p className="text-sm font-semibold text-cyan-200" role="status" aria-live="polite">
-                {analysisHistoryLoading
-                  ? 'جارٍ التحقق من التحليل المحفوظ...'
-                  : analysisHistoryError
-                    ? 'تعذر التحقق من التحليل المحفوظ.'
-                    : isAnalyzing
-                      ? 'جارٍ تحليل الأشعة...'
-                      : hasAnalyzed
-                        ? 'اكتمل تحليل الأشعة'
-                        : consent
-                          ? error
-                            ? 'تعذر تحليل الأشعة؛ ألغِ التأكيد ثم أعد تأكيده للمحاولة.'
-                            : imageFile
-                              ? 'جارٍ بدء تحليل الأشعة...'
-                              : 'جارٍ تجهيز صورة الأشعة...'
-                          : 'بانتظار تأكيد موافقة المريض'}
-              </p>
-            )}
-            <select
-              value={confidenceThreshold}
-              onChange={(event) => setConfidenceThreshold(Number(event.target.value))}
-              disabled={isAnalyzing}
-              className="min-h-10 rounded-xl border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
-            >
-              <option value={0.4}>سريع 40%</option>
-              <option value={0.25}>متوازن 25%</option>
-              <option value={0.15}>دقيق 15%</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => {
-                setEditMode((c) => !c);
-                setDrawingTool('select');
-                setSelectedAnnotationId(null);
-                setShowTermPicker(false);
-              }}
-              aria-pressed={editMode}
-              className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${
-                editMode ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {editMode ? 'إنهاء التحرير' : 'تحرير العلامات'}
-            </button>
-          </div>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-bold text-white">الفئات</h3>
@@ -954,7 +899,7 @@ export default function AiXrayAnalyzer({
           </aside>
           )}
 
-        <div className="min-w-0 space-y-3" dir="rtl">
+        <div className="order-1 min-w-0 space-y-3 xl:order-2" dir="rtl">
           {editMode && (
             <div
               className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/90 p-3 shadow-lg backdrop-blur-xl"
@@ -1058,7 +1003,107 @@ export default function AiXrayAnalyzer({
             dir="ltr"
             aria-label="عارض صورة الأشعة"
           >
-            <div className="flex flex-wrap items-center justify-center gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-2">
+            <div
+              className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/90 p-2 sm:p-3"
+              role="toolbar"
+              aria-label="أدوات محطة تحليل الأشعة"
+              dir="rtl"
+            >
+              {!viewOnly && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {((!hasAnalyzed && !autoAnalyzeOnConsent) || manualStart) && (
+                    <label className="flex min-h-10 items-center gap-2 rounded-lg border border-amber-300/30 bg-amber-50 px-3 text-xs font-semibold text-amber-950">
+                      <input
+                        type="checkbox"
+                        checked={consent}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setConsent(checked);
+                          if (!checked && !isAnalyzing) autoAnalysisFileRef.current = null;
+                        }}
+                        className="accent-indigo-600"
+                      />
+                      موافقة المريض قبل التحليل
+                    </label>
+                  )}
+                  {(!autoAnalyzeOnConsent || manualStart) && (
+                    <button
+                      type="button"
+                      onClick={() => analyzeImage('advanced')}
+                      disabled={
+                        isAnalyzing ||
+                        !consent ||
+                        !imageFile ||
+                        (manualStart && !analysisHistoryReady)
+                      }
+                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-600 px-4 py-2 text-sm font-bold text-white shadow transition disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isAnalyzing ? 'جارٍ تحليل الأشعة...' : 'تحليل صورة الأشعة'}
+                    </button>
+                  )}
+                  <label className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-600 bg-slate-800 px-2 text-xs text-slate-200">
+                    نمط الفحص
+                    <select
+                      value={confidenceThreshold}
+                      onChange={(event) => setConfidenceThreshold(Number(event.target.value))}
+                      disabled={isAnalyzing}
+                      className="min-h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-700"
+                    >
+                      <option value={0.4}>سريع 40%</option>
+                      <option value={0.25}>متوازن 25%</option>
+                      <option value={0.15}>دقيق 15%</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditMode((current) => !current);
+                      setDrawingTool('select');
+                      setSelectedAnnotationId(null);
+                      setShowTermPicker(false);
+                    }}
+                    aria-pressed={editMode}
+                    className={`inline-flex min-h-10 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition ${
+                      editMode ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                    }`}
+                  >
+                    {editMode ? 'إنهاء تحرير العلامات' : 'تحرير العلامات'}
+                  </button>
+                </div>
+              )}
+              {viewOnly && onAnalyzeRequest && (
+                <button
+                  type="button"
+                  onClick={onAnalyzeRequest}
+                  className="min-h-10 self-start rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                >
+                  تحليل صورة الأشعة
+                </button>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-2" dir="ltr">
+              <button
+                type="button"
+                onClick={() => zoomTransformRef.current?.zoomOut(0.2, 180)}
+                disabled={zoom <= 1}
+                aria-label="تصغير صورة البانوراما"
+                title="تصغير"
+                className="rounded-lg border border-slate-700 bg-slate-800/60 p-2 text-slate-300 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ZoomOut className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span className="min-w-12 text-center text-xs font-semibold tabular-nums text-slate-200" aria-live="polite">
+                {Math.round(zoom * 100)}٪
+              </span>
+              <button
+                type="button"
+                onClick={() => zoomTransformRef.current?.zoomIn(0.2, 180)}
+                disabled={zoom >= 4}
+                aria-label="تكبير صورة البانوراما"
+                title="تكبير"
+                className="rounded-lg border border-slate-700 bg-slate-800/60 p-2 text-slate-300 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ZoomIn className="h-4 w-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 onClick={() => setBrightness((v) => Math.min(200, v + 10))}
@@ -1117,22 +1162,33 @@ export default function AiXrayAnalyzer({
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  if (editMode) {
+                    setDrawingTool((tool) => tool === 'pan' ? 'select' : 'pan');
+                  } else {
+                    setPanMode((current) => !current);
+                  }
+                }}
+                aria-pressed={editMode ? drawingTool === 'pan' : panMode}
+                className={`rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
+                  (editMode ? drawingTool === 'pan' : panMode)
+                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100'
+                    : 'border-slate-700 bg-slate-800/60 text-slate-300 hover:bg-slate-700'
+                }`}
+                title="تحريك صورة الأشعة"
+              >
+                تحريك
+              </button>
+              <button
+                type="button"
                 onClick={resetView}
                 className="rounded-lg border border-slate-700 bg-slate-800/60 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 transition"
                 title="إعادة ضبط العرض كاملًا (تكبير/تحريك/سطوع/تباين/قلب/تدوير)"
               >
             Reset
           </button>
-          {viewOnly && onAnalyzeRequest && (
-            <button
-              type="button"
-              onClick={onAnalyzeRequest}
-              className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
-            >
-              تحليل الأشعة
-            </button>
-          )}
-        </div>
+              </div>
+            </div>
 
           <div ref={viewportRef} className="relative h-[min(45vh,28rem)] min-h-[14rem] w-full overflow-hidden touch-none sm:min-h-[18rem] lg:h-[min(48vh,32rem)]">
           <TransformWrapper
@@ -1150,13 +1206,14 @@ export default function AiXrayAnalyzer({
             pinch={{ step: 5, allowPanning: true }}
             panning={{
               velocityDisabled: true,
-              disabled: editMode && drawingTool !== 'pan',
+              disabled: editMode ? drawingTool !== 'pan' : !panMode,
             }}
             onTransform={(_ref, state) => setZoom(state.scale)}
           >
-            {({ zoomIn, zoomOut, resetTransform, state }) => (
+            {({ zoomIn, zoomOut, resetTransform }) => (
               <>
                 <ResetTransformSync resetTransform={resetTransform} target={resetTransformRef} />
+                <ZoomTransformSync zoomIn={zoomIn} zoomOut={zoomOut} target={zoomTransformRef} />
                 <TransformComponent
                   wrapperClass="!h-full !w-full"
                   contentClass="!relative !h-auto !w-full"
@@ -1392,58 +1449,6 @@ export default function AiXrayAnalyzer({
                   </div>
                 </TransformComponent>
 
-                <div
-                  className="absolute right-3 top-3 z-20 inline-flex items-center gap-1 rounded-xl border border-white/15 bg-slate-950/85 p-1 text-white shadow-lg backdrop-blur"
-                  dir="ltr"
-                  aria-label="أدوات تكبير صورة الأشعة"
-                >
-                  <button
-                    type="button"
-                    onClick={() => zoomOut(0.2, 180)}
-                    disabled={state.scale <= 1}
-                    aria-label="تصغير صورة البانوراما"
-                    title="تصغير"
-                    className="rounded-lg p-2 transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <ZoomOut className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  <span
-                    className="min-w-12 text-center text-xs font-semibold tabular-nums"
-                    aria-live="polite"
-                  >
-                    {Math.round(zoom * 100)}٪
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => zoomIn(0.2, 180)}
-                    disabled={state.scale >= 4}
-                    aria-label="تكبير صورة البانوراما"
-                    title="تكبير"
-                    className="rounded-lg p-2 transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <ZoomIn className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetView}
-                    disabled={
-                      zoom === 1 &&
-                      state.positionX === 0 &&
-                      state.positionY === 0 &&
-                      brightness === 100 &&
-                      contrast === 100 &&
-                      !flipX &&
-                      !flipY &&
-                      rotation === 0
-                    }
-                    aria-label="إعادة ضبط عرض الصورة بالكامل"
-                    title="إعادة ضبط التكبير والتحريك والسطوع والتباين والقلب والتدوير"
-                    className="rounded-lg p-2 transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-
                 <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-white/10 bg-slate-950/75 px-3 py-1.5 text-xs text-slate-200 backdrop-blur">
                   {viewTransformed
                     ? 'أعد ضبط العرض لتعديل الوسوم'
@@ -1552,7 +1557,7 @@ export default function AiXrayAnalyzer({
 
 {!viewOnly && (
           <aside
-            className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
+    className="order-3 min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col xl:order-3"
             dir="rtl"
             aria-label="نتائج تحليل الأشعة"
           >

@@ -902,9 +902,20 @@ export default function PatientMedicalFilesTab({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-bold text-slate-100" title={file.original_filename ?? t('patientFiles.noFilename')}>
-                          {file.original_filename ?? t('patientFiles.medicalFileNoName')}
-                        </p>
+                        {canAnalyzePanorama && onOpenPanorama ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenPanorama(file, variant === 'imaging' ? 'view' : 'analysis')}
+                            className="block max-w-full truncate text-start text-xs font-bold text-slate-100 underline-offset-2 hover:text-cyan-200 hover:underline"
+                            title={`${file.original_filename ?? t('patientFiles.noFilename')} · ${t('patientFiles.viewPanorama')}`}
+                          >
+                            {file.original_filename ?? t('patientFiles.medicalFileNoName')}
+                          </button>
+                        ) : (
+                          <p className="truncate text-xs font-bold text-slate-100" title={file.original_filename ?? t('patientFiles.noFilename')}>
+                            {file.original_filename ?? t('patientFiles.medicalFileNoName')}
+                          </p>
+                        )}
                         <p className="mt-1 text-[11px] text-slate-400">
                           {file.created_at ? new Date(file.created_at).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : t('patientFiles.dateUnknown')}
                         </p>
