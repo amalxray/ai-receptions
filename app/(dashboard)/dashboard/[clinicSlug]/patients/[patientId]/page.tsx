@@ -1163,6 +1163,7 @@ export default function PatientDetailPage() {
                 medicalFileId={panoramaFile.id}
                 filename={panoramaFile.original_filename ?? 'panorama'}
                 authHeaders={authHeaders}
+                manualStart={imagingMode}
                 mode={panoramaMode}
                 visible={panoramaViewerOpen && panoramaSourceTab === effectiveTab}
                 onClose={() => setPanoramaViewerOpen(false)}

@@ -195,7 +195,7 @@ describe('panorama analysis capability', () => {
     expect(viewer).toContain('viewOnly={mode === \'view\'}');
     expect(viewer).toContain('medicalFileId={medicalFileId}');
     expect(viewer).toContain('}, [clinicId, medicalFileId]);');
-    expect(analyzer).toMatch(/!autoAnalyzeOnConsent \|\|\s+viewOnly \|\|/);
+    expect(analyzer).toMatch(/!autoAnalyzeOnConsent \|\|\s+manualStart \|\|\s+viewOnly \|\|/);
   });
 });
 
@@ -282,14 +282,24 @@ describe('medical image preview and upload safety', () => {
     expect(patientPage).toContain('sessionsTabVisited');
     expect(patientPage).toContain("hidden={effectiveTab !== 'sessions'}");
     expect(viewer).toContain('autoAnalyzeOnConsent');
+    expect(viewer).toContain('manualStart={manualStart}');
     expect(viewer).not.toContain('analysisOpen');
     expect(viewer).not.toContain('max-w-5xl');
     expect(analyzer).toContain('analysisHistoryFileId');
     expect(analyzer).toContain('autoAnalysisFileRef.current === medicalFileId');
-    expect(analyzer).toContain('order-1 min-w-0 space-y-3 lg:order-1');
-    expect(analyzer).toContain('order-2 min-w-0 rounded-2xl');
-    expect(analyzer).toContain('lg:order-2');
-    expect(analyzer).toContain('order-3 min-w-0 rounded-2xl');
+    expect(patientPage).toContain('manualStart={imagingMode}');
+    expect(analyzer).toContain('xl:grid-cols-[minmax(16rem,24%)_minmax(0,52%)_minmax(16rem,24%)]');
+    expect(analyzer).toMatch(/manualStart\s*\?\s*'ابدأ التحليل'\s*:\s*'تحليل الأشعة'/);
+    expect(analyzer).toContain('manualStart ||');
+    expect(analyzer).toContain('<option value={0.4}>سريع 40%</option>');
+    expect(analyzer).toContain('<option value={0.25}>متوازن 25%</option>');
+    expect(analyzer).toContain('<option value={0.15}>دقيق 15%</option>');
+    expect(analyzer.indexOf('aria-label="إعدادات تحليل الأشعة"')).toBeLessThan(
+      analyzer.indexOf('aria-label="عارض صورة الأشعة"'),
+    );
+    expect(analyzer.indexOf('aria-label="عارض صورة الأشعة"')).toBeLessThan(
+      analyzer.indexOf('aria-label="نتائج تحليل الأشعة"'),
+    );
     expect(analyzer).toContain('لا توجد نتيجة محفوظة. يلزم تأكيد موافقة المريض قبل بدء تحليل الأشعة.');
     expect(analyzer).not.toContain('تحليل بالذكاء الاصطناعي');
   });
