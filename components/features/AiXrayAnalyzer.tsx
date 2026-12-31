@@ -142,6 +142,7 @@ export interface AiXrayAnalyzerProps {
   savedAnalysis?: PanoramaAnalysis | null;
   savedAnnotations?: SavedPanoramaAnnotations | null;
   autoAnalyzeOnConsent?: boolean;
+  manualStart?: boolean;
   viewOnly?: boolean;
   onAnalyzeRequest?: () => void;
 }
@@ -219,6 +220,7 @@ export default function AiXrayAnalyzer({
   savedAnalysis = null,
   savedAnnotations = null,
   autoAnalyzeOnConsent = false,
+  manualStart = false,
   viewOnly = false,
   onAnalyzeRequest,
 }: AiXrayAnalyzerProps) {
@@ -418,8 +420,10 @@ export default function AiXrayAnalyzer({
 
     setIsAnalyzing(true);
     setError(null);
-    setPredictions([]);
-    setHasAnalyzed(false);
+    if (!manualStart) {
+      setPredictions([]);
+      setHasAnalyzed(false);
+    }
     setActivePrediction(null);
     setHiddenCategories([]);
     setSelectedAnnotationId(null);
@@ -473,12 +477,14 @@ export default function AiXrayAnalyzer({
       );
     } finally {
       setIsAnalyzing(false);
+      if (manualStart) setConsent(false);
     }
   };
 
   useEffect(() => {
     if (
       !autoAnalyzeOnConsent ||
+      manualStart ||
       viewOnly ||
       !consent ||
       !imageFile ||
@@ -505,6 +511,7 @@ export default function AiXrayAnalyzer({
     imageFile,
     isAnalyzing,
     medicalFileId,
+    manualStart,
     savedAnalysis,
     viewOnly,
   ]);
@@ -728,7 +735,7 @@ export default function AiXrayAnalyzer({
           {autoAnalyzeOnConsent && analysisHistoryError && (
             <p role="alert">تعذر التحقق من النتائج المحفوظة؛ لم يبدأ تحليل جديد. {analysisHistoryError}</p>
           )}
-          {autoAnalyzeOnConsent && analysisHistoryReady && !savedAnalysis && (
+          {autoAnalyzeOnConsent && analysisHistoryReady && !savedAnalysis && !manualStart && (
             <>
               <p>لا توجد نتيجة محفوظة. يلزم تأكيد موافقة المريض قبل بدء تحليل الأشعة.</p>
               <label className="flex cursor-pointer items-start gap-2">
@@ -749,6 +756,9 @@ export default function AiXrayAnalyzer({
                 </span>
               </label>
             </>
+          )}
+          {autoAnalyzeOnConsent && analysisHistoryReady && !savedAnalysis && manualStart && (
+            <p>لا توجد نتيجة محفوظة. أكد الموافقة ثم اضغط «ابدأ التحليل» لبدء الفحص.</p>
           )}
           {!autoAnalyzeOnConsent && (
             <label className="flex cursor-pointer items-start gap-2">
@@ -782,16 +792,16 @@ export default function AiXrayAnalyzer({
       </AnimatePresence>
 
       <div
-        className={`grid min-w-0 gap-4 ${viewOnly ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-[minmax(0,1.9fr)_minmax(14rem,1fr)_minmax(14rem,1fr)]'}`}
+        className={`grid min-w-0 gap-4 ${viewOnly ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-[minmax(16rem,24%)_minmax(0,52%)_minmax(16rem,24%)]'}`}
         style={{ direction: 'ltr' }}
       >
 {!viewOnly && (
           <aside
-            className="order-2 min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col lg:order-2"
+            className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
             dir="rtl"
             aria-label="إعدادات تحليل الأشعة"
           >
-{!hasAnalyzed && !viewOnly && !autoAnalyzeOnConsent && (
+{((!hasAnalyzed && !autoAnalyzeOnConsent) || manualStart) && (
             <div className="mb-3 space-y-2 rounded-xl border border-amber-300/30 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
               <label className="flex cursor-pointer items-start gap-2">
                 <input
@@ -805,17 +815,26 @@ export default function AiXrayAnalyzer({
             </div>
           )}
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            {!autoAnalyzeOnConsent && (
+            {(!autoAnalyzeOnConsent || manualStart) && (
               <button
                 type="button"
                 onClick={() => analyzeImage('advanced')}
-                disabled={isAnalyzing || !consent || !imageFile}
+                disabled={
+                  isAnalyzing ||
+                  !consent ||
+                  !imageFile ||
+                  (manualStart && !analysisHistoryReady)
+                }
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-cyan-600 px-4 py-2 text-sm font-bold text-white shadow transition disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isAnalyzing ? 'جارٍ تحليل الأشعة...' : 'تحليل الأشعة'}
+                {isAnalyzing
+                  ? 'جارٍ تحليل الأشعة...'
+                  : manualStart
+                    ? 'ابدأ التحليل'
+                    : 'تحليل الأشعة'}
               </button>
             )}
-            {autoAnalyzeOnConsent && (
+            {autoAnalyzeOnConsent && !manualStart && (
               <p className="text-sm font-semibold text-cyan-200" role="status" aria-live="polite">
                 {analysisHistoryLoading
                   ? 'جارٍ التحقق من التحليل المحفوظ...'
@@ -935,7 +954,7 @@ export default function AiXrayAnalyzer({
           </aside>
           )}
 
-        <div className="order-1 min-w-0 space-y-3 lg:order-1" dir="rtl">
+        <div className="min-w-0 space-y-3" dir="rtl">
           {editMode && (
             <div
               className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/90 p-3 shadow-lg backdrop-blur-xl"
@@ -1533,7 +1552,7 @@ export default function AiXrayAnalyzer({
 
 {!viewOnly && (
           <aside
-            className="order-3 min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
+            className="min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-lg flex flex-col"
             dir="rtl"
             aria-label="نتائج تحليل الأشعة"
           >
