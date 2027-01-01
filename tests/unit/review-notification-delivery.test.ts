@@ -111,6 +111,24 @@ describe('review notification outbox claims', () => {
     expect(state.rpcCalls).toHaveLength(2);
   });
 
+  it('allows immediate and scheduled workers to overlap without duplicate delivery', async () => {
+    state.claimResults = [
+      { data: [claim('immediate-worker-token')], error: null },
+      { data: [], error: null },
+    ];
+    state.results = [{ data: { review_id: record.reviewId }, error: null }];
+
+    const [immediate, scheduled] = await Promise.all([
+      enqueueAndDeliverReviewNotification(record),
+      retryPendingReviewNotifications(),
+    ]);
+
+    expect(immediate).toBe(true);
+    expect(scheduled).toEqual({ found: 0, delivered: 0, failed: 0 });
+    expect(state.createInAppNotification).toHaveBeenCalledOnce();
+    expect(state.rpcCalls).toHaveLength(2);
+  });
+
   it('recovers an expired lease with a new token', async () => {
     state.claimResults = [{ data: [claim('recovered-token')], error: null }];
     state.results = [
@@ -139,10 +157,10 @@ describe('review notification outbox claims', () => {
     expect(state.logEvent).toHaveBeenCalledWith('review_notification_retry_state_failed', expect.any(Object), 'error');
   });
 
-  it('keeps failed sends pending, then retries without creating a duplicate', async () => {
+  it('keeps a failed immediate send pending for the scheduled worker without duplicating the alert', async () => {
     state.claimResults = [
       { data: [claim('lease-before-failure')], error: null },
-      { data: [claim('lease-after-expiry')], error: null },
+      { data: [claim('lease-after-retry-time')], error: null },
     ];
     state.createInAppNotification
       .mockResolvedValueOnce(null)
@@ -150,6 +168,8 @@ describe('review notification outbox claims', () => {
     state.results = [
       { data: { attempts: 0 }, error: null },
       { data: { review_id: record.reviewId }, error: null },
+      { data: { id: record.reviewId, clinic_id: record.clinicId, rating: 5, author_name: record.authorName, comment: record.comment }, error: null },
+      { data: { slug: record.clinicSlug }, error: null },
       { data: { review_id: record.reviewId }, error: null },
     ];
 
@@ -162,10 +182,14 @@ describe('review notification outbox claims', () => {
       lease_expires_at: null,
     });
 
-    await expect(enqueueAndDeliverReviewNotification(record)).resolves.toBe(true);
+    await expect(retryPendingReviewNotifications()).resolves.toEqual({ found: 1, delivered: 1, failed: 0 });
     expect(state.createInAppNotification).toHaveBeenCalledTimes(2);
+    expect(state.rpcCalls[1]).toEqual({
+      name: 'claim_review_notification_outbox',
+      args: { p_review_id: null, p_limit: 25 },
+    });
     expect(state.calls.filter(({ method, args }) => method === 'eq' && args[0] === 'lease_token')).toContainEqual({
-      table: 'review_notification_outbox', method: 'eq', args: ['lease_token', 'lease-after-expiry'],
+      table: 'review_notification_outbox', method: 'eq', args: ['lease_token', 'lease-after-retry-time'],
     });
   });
 });
