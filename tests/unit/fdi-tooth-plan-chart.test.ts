@@ -115,7 +115,7 @@ describe('FdiToothPlanChart approved designs', () => {
     expect(rendered.slice(32)).toEqual([55, 54, 53, 52, 51, 61, 62, 63, 64, 65, 85, 84, 83, 82, 81, 71, 72, 73, 74, 75]);
     expect(markup).toContain('<bdi dir="ltr">18→11</bdi>');
     expect(markup).toContain('<bdi dir="ltr">48→41</bdi>');
-    expect(markup).toContain('grid-cols-4 gap-1 sm:grid-cols-8 sm:gap-1.5');
+    expect(markup).toContain('grid-cols-8 gap-1.5 sm:gap-2');
   });
 
   it('keeps tooth selection disabled in read-only mode', () => {

@@ -149,6 +149,10 @@ describe('clinical session draft flow', () => {
     expect(panel).toContain('TREATMENT_PLAN_VERSION_NOT_APPROVED');
     expect(panel).toContain('await load()');
     expect(panel).toContain('hasDuplicatePlannedProcedureSelection');
+    expect(panel).toContain('PATIENT_NOT_FOUND:');
+    expect(panel).toContain('PATIENT_SCOPE_LOOKUP_FAILED:');
+    expect(panel).toContain('CLINICAL_RECORDS_NOT_AVAILABLE_FOR_NON_CLINIC:');
+    expect(panel).toContain('TREATMENT_SESSION_READ_FAILED:');
   });
 
   it('uses concise result choices and does not present a partial procedure as quantity zero', () => {
@@ -164,10 +168,11 @@ describe('clinical session draft flow', () => {
   it('presents the clinical session in workflow order and keeps draft save separate from approval', () => {
     const panel = readFileSync(resolve(process.cwd(), 'components/dashboard/patients/PatientClinicalSessionsPanel.tsx'), 'utf8');
     const sections = [
-      'الخطة والأسنان المرتبط بها',
+      '1. اختر السن أو الأسنان',
+      '2. تشخيص الحالة',
       'الطبيب المسؤول وتاريخ الجلسة',
-      'تفاصيل الزيارة والفحص والتشخيص',
-      'نتيجة العمل',
+      'تفاصيل الزيارة والفحص (اختياري)',
+      '3. الإجراء المنفذ',
       'المتابعة (اختياري)',
     ].map((heading) => panel.indexOf(heading));
 
@@ -177,7 +182,13 @@ describe('clinical session draft flow', () => {
     expect(panel).toContain('onClick={() => void finalize(editingId || correctionTarget)}');
     expect(panel).toContain('إجراء منفصل للمسودة المحفوظة');
     expect(panel).toContain('grid gap-3 sm:grid-cols-2');
-    expect(panel).toContain('<details className="mt-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">');
+    expect(panel).toContain('<details className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">');
+    const procedureDetailsStart = panel.indexOf('<details className="mt-3 rounded-xl border border-slate-200 bg-white p-3">');
+    const procedureDetails = panel.slice(procedureDetailsStart, panel.indexOf('</details>', procedureDetailsStart));
+    expect(procedureDetails).toContain('تشخيص الإجراء (اختياري إذا اختلف عن تشخيص الحالة)');
+    expect(panel).toContain('diagnosis_snapshot: item.diagnosis');
+    expect(panel).toContain('diagnosis,');
+    expect(panel).not.toContain('الخطة والأسنان المرتبط بها');
   });
 
   it('links plan item to session procedure with FDI tooth, stage, service_id, and plan ids', () => {
