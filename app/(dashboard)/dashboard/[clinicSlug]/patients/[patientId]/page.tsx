@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ScanLine } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useClinicContext } from '@/lib/useClinicContext';
@@ -1389,14 +1389,30 @@ export default function PatientDetailPage() {
                       setPanoramaMode('analysis');
                       setPanoramaViewerOpen(true);
                     }}
-                    className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                    className="group relative w-full overflow-hidden rounded-[22px] border border-cyan-300/70 bg-[radial-gradient(ellipse_at_12%_0%,rgba(34,211,238,0.19),transparent_42%),linear-gradient(125deg,rgba(224,242,254,0.96),rgba(255,255,255,0.84)_46%,rgba(224,231,255,0.9))] p-4 text-right shadow-[0_0_0_1px_rgba(59,130,246,0.16),0_16px_42px_-28px_rgba(14,165,233,0.8),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl transition duration-300 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-[0_0_0_1px_rgba(34,211,238,0.42),0_0_34px_-10px_rgba(34,211,238,0.48),0_22px_50px_-25px_rgba(79,70,229,0.62),inset_0_1px_0_rgba(255,255,255,0.95)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 motion-reduce:transform-none motion-reduce:transition-none sm:w-[min(100%,420px)]"
+                    aria-label="فتح الأشعة والصور"
                   >
-                    عرض الأشعة
+                    <span className="absolute inset-y-0 start-0 w-1 bg-gradient-to-b from-cyan-400 via-blue-500 to-indigo-500 opacity-80" aria-hidden="true" />
+                    <span className="flex items-center gap-3">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-200/90 bg-[linear-gradient(145deg,rgba(255,255,255,0.95),rgba(207,250,254,0.78)_58%,rgba(224,231,255,0.9))] text-cyan-700 shadow-[0_0_22px_-9px_rgba(6,182,212,0.9),inset_0_1px_0_rgba(255,255,255,0.95)] transition duration-300 group-hover:scale-105 group-hover:border-blue-200 group-hover:text-indigo-600 group-hover:drop-shadow-[0_0_9px_rgba(34,211,238,0.8)]" aria-hidden="true">
+                        <ScanLine size={25} strokeWidth={2.2} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-base font-extrabold text-slate-950">الأشعة والصور</span>
+                        <span className="mt-1 block text-xs leading-5 text-slate-600">افتح صور الأشعة ومراجعتها والتحليل المرتبط بها للمريض.</span>
+                      </span>
+                    </span>
                   </button>
                 )}
                 <AnimatePresence mode="wait" initial={false}>
                   {dentalSection === 'chooser' ? (
-                    <DentalSectionChooser key="dental-section-chooser" onSelect={setDentalSection} />
+                    <DentalSectionChooser
+                      key="dental-section-chooser"
+                      onSelect={(section) => {
+                        setDentalSection(section);
+                        setDentalChartContext(section === 'session' || section === 'tracking' ? 'session' : 'plan');
+                      }}
+                    />
                   ) : (
                     <motion.section
                       key={`dental-section-${dentalSection}`}
@@ -1408,14 +1424,17 @@ export default function PatientDetailPage() {
                     >
                       <button
                         type="button"
-                        onClick={() => setDentalSection('chooser')}
+                        onClick={() => {
+                          setDentalSection('chooser');
+                          setDentalChartContext('plan');
+                        }}
                         className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 motion-reduce:transition-none"
                       >
                         <ArrowRight size={16} aria-hidden="true" /> جميع أقسام العلاج
                       </button>
 
                       <div className={dentalSection === 'plan' ? 'block' : 'hidden'} aria-hidden={dentalSection !== 'plan'}>
-                        <section className="rounded-3xl border border-sky-200 bg-gradient-to-br from-sky-50/70 via-white to-blue-50/50 p-3 shadow-[0_12px_36px_-26px_rgba(2,132,199,0.35)] sm:p-5">
+                        <section className="rounded-3xl border border-sky-200/80 bg-[radial-gradient(ellipse_at_8%_0%,rgba(34,211,238,0.1),transparent_40%),linear-gradient(145deg,rgba(224,242,254,0.78),rgba(255,255,255,0.94)_55%,rgba(224,231,255,0.74))] p-2 shadow-[0_16px_42px_-28px_rgba(2,132,199,0.52)] backdrop-blur-xl sm:p-5">
                           <div className="mb-4 border-b border-sky-100 pb-3">
                             <h2 className="text-lg font-extrabold text-sky-950">خطة العلاج والأسنان</h2>
                             <p className="mt-1 text-sm text-slate-600">ماذا يحتاج المريض؟ تُسجّل الخطة العلاج المقترح ولا تعني أن الإجراء نُفّذ.</p>
@@ -1434,7 +1453,7 @@ export default function PatientDetailPage() {
                         <div className={dentalSection === 'session' || dentalSection === 'tracking' ? 'block' : 'hidden'} aria-hidden={dentalSection !== 'session' && dentalSection !== 'tracking'}>
                           <section className={`rounded-3xl border p-3 shadow-[0_12px_36px_-26px_rgba(5,150,105,0.35)] sm:p-5 ${dentalSection === 'tracking' ? 'border-violet-200 bg-gradient-to-br from-violet-50/70 via-white to-purple-50/50' : 'border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-green-50/50'}`}>
                             <div className={`mb-4 border-b pb-3 ${dentalSection === 'tracking' ? 'border-violet-100' : 'border-emerald-100'}`}>
-                              <h2 className={`text-lg font-extrabold ${dentalSection === 'tracking' ? 'text-violet-950' : 'text-emerald-950'}`}>{dentalSection === 'tracking' ? 'متابعة العلاج وسجل الجلسات' : 'تسجيل جلسة علاجية'}</h2>
+                              <h2 className={`text-lg font-extrabold ${dentalSection === 'tracking' ? 'text-violet-950' : 'text-emerald-950'}`}>{dentalSection === 'tracking' ? 'متابعة العلاج وسجل الجلسات' : 'تسجيل الحالة المرضية'}</h2>
                               <p className="mt-1 text-sm text-slate-600">{dentalSection === 'tracking' ? 'إلى أين وصل العلاج؟ التقدم يحسب من التنفيذ السريري المعتمد فقط.' : 'ماذا فعل الطبيب؟ سجّل التنفيذ الفعلي دون تعديل خطة العلاج.'}</p>
                             </div>
                             <PatientClinicalSessionsPanel
@@ -1445,7 +1464,10 @@ export default function PatientDetailPage() {
                               chartContext={dentalChartContext}
                               onChartContextChange={setDentalChartContext}
                               view={dentalSection === 'tracking' ? 'tracking' : 'entry'}
-                              onNavigateToEntry={() => setDentalSection('session')}
+                              onNavigateToEntry={() => {
+                                setDentalSection('session');
+                                setDentalChartContext('session');
+                              }}
                             />
                             {dentalSection === 'tracking' && (
                               <details className="mt-4 rounded-2xl border border-violet-200 bg-white/80 p-4">

@@ -283,9 +283,9 @@ function ToothButton({ number, arch, side, dentition, status, selected, readOnly
       aria-pressed={selected}
       disabled={readOnly}
       onClick={(event) => onSelect(number, event.shiftKey || event.ctrlKey || event.metaKey)}
-      className={`flex min-w-0 flex-col items-center gap-1 rounded-xl border p-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500' : `border-slate-200 bg-white ${stateRing} ${readOnly ? '' : 'hover:border-slate-300 hover:bg-slate-50'}`} ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
+      className={`flex min-w-0 flex-col items-center gap-1 rounded-xl border p-1 text-center transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${selected ? 'border-indigo-500 bg-gradient-to-br from-cyan-50 to-indigo-100 shadow-[0_0_0_2px_rgba(99,102,241,0.2),0_8px_18px_-12px_rgba(79,70,229,0.8)] ring-2 ring-indigo-500' : `border-sky-100/90 bg-white/85 ${stateRing} ${readOnly ? '' : 'hover:-translate-y-0.5 hover:border-cyan-300 hover:bg-cyan-50/80 hover:shadow-[0_8px_18px_-12px_rgba(14,165,233,0.8)]'}`} ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
     >
-      <span className="flex h-14 w-full items-center justify-center sm:h-16 xl:h-20">
+      <span className="flex h-16 w-full items-center justify-center sm:h-20 xl:h-24">
         {model === '3d'
           ? <ToothImage number={number} dentition={dentition} arch={arch} side={side} />
           : <ToothDrawing kind={kind} arch={arch} side={side} dentition={dentition} model={model} />}
@@ -348,7 +348,7 @@ export function FdiToothPlanChart({
 
   return (
     <section
-      className="min-w-0 rounded-[22px] border border-cyan-200/80 bg-white/65 p-2.5 shadow-[0_16px_45px_-30px_rgba(14,165,233,0.65)] backdrop-blur-xl sm:p-4"
+      className="min-w-0 rounded-[22px] border border-cyan-300/80 bg-[radial-gradient(ellipse_at_10%_0%,rgba(34,211,238,0.14),transparent_42%),linear-gradient(145deg,rgba(255,255,255,0.82),rgba(224,242,254,0.7)_55%,rgba(238,242,255,0.66))] p-1.5 shadow-[0_0_0_1px_rgba(255,255,255,0.9),0_16px_45px_-26px_rgba(14,165,233,0.72)] backdrop-blur-xl sm:p-4"
       aria-label="مخطط الأسنان FDI"
       data-model={model}
       data-dentition={dentition}
@@ -400,19 +400,19 @@ export function FdiToothPlanChart({
                   <h4 dir="rtl" className="text-right text-xs font-bold text-slate-700">
                     {arch === 'upper' ? 'الفك العلوي' : 'الفك السفلي'}
                   </h4>
-                  <div className="grid grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] gap-1 sm:gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] sm:gap-3">
                     {jawQuadrants.map((quadrant, index) => (
                       <React.Fragment key={quadrant.label}>
-                        {index === 1 && <span className="row-span-1 bg-indigo-200" aria-hidden="true" />}
+                        {index === 1 && <span className="hidden row-span-1 bg-indigo-200 sm:block" aria-hidden="true" />}
                         <div
                           dir="ltr"
                           data-fdi-quadrant={`${quadrant.dentition}-${quadrant.arch}-${quadrant.side}`}
-                          className="min-w-0 rounded-xl bg-slate-50/70 p-2"
+                          className="min-w-0 rounded-xl border border-white/80 bg-[linear-gradient(145deg,rgba(255,255,255,0.76),rgba(224,242,254,0.48))] p-1.5 sm:p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
                         >
                           <p dir="rtl" className="mb-1 text-right text-[10px] font-bold text-slate-700 sm:text-[11px]">
                             {quadrant.label.split(' · ')[0]} · <bdi dir="ltr">{quadrant.numbers[0]}→{quadrant.numbers[quadrant.numbers.length - 1]}</bdi>
                           </p>
-                          <div className="grid grid-cols-4 gap-1 sm:grid-cols-8 sm:gap-1.5">
+                          <div className="grid grid-cols-8 gap-1.5 sm:gap-2">
                             {quadrant.numbers.map((number) => (
                               <ToothButton
                                 key={number}

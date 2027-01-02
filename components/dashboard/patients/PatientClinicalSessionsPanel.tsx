@@ -59,6 +59,13 @@ type Session = Record<string, any> & {
 const blankAssignment: FdiToothAssignment = { system: 'FDI', scope: 'teeth', tooth_numbers: [] };
 
 const sessionErrorAr: Record<string, string> = {
+  PATIENT_NOT_FOUND: 'تعذر العثور على ملف المريض ضمن العيادة الحالية. افتح المريض من قائمة المرضى.',
+  PATIENT_SCOPE_LOOKUP_FAILED: 'تعذر التحقق من ارتباط ملف المريض بالعيادة. لم يتم تحميل الجلسات.',
+  INVALID_CLINIC_ID: 'تعذر التحقق من سياق العيادة. أعد اختيار العيادة ثم حاول مجدداً.',
+  CLINICAL_RECORDS_NOT_AVAILABLE_FOR_NON_CLINIC: 'السجلات السريرية متاحة لملفات عيادات الأسنان فقط.',
+  Unauthorized: 'انتهت صلاحية تسجيل الدخول. أعد تسجيل الدخول ثم افتح ملف المريض.',
+  Forbidden: 'لا تملك صلاحية عرض الجلسات العلاجية في هذه العيادة.',
+  TREATMENT_SESSION_READ_FAILED: 'تعذر قراءة الجلسات العلاجية من خدمة السجلات. لم يتم تغيير أي بيانات.',
   PROVIDER_LINK_AMBIGUOUS: 'يوجد أكثر من ربط للطبيب المسؤول. اختر الطبيب المسؤول صراحةً ثم أعد الحفظ.',
   CLINICAL_PROVIDER_REQUIRED: 'حسابك غير مرتبط بسجل طبيب نشط في هذه العيادة. راجع إعدادات الفريق لربط حسابك بطبيب أو ممارس سريري مخول، أو تأكد من أن الطبيب المسؤول في الجلسة مرتبط بحسابك.',
   CLINICAL_PROVIDER_LOOKUP_FAILED: 'تعذر التحقق من ربط الطبيب. بقيت المدخلات محفوظة في الشاشة؛ حاول مجدداً.',
@@ -357,7 +364,6 @@ export default function PatientClinicalSessionsPanel({
   const resetDraft = () => {
     setEditorOpen(true);
     onNavigateToEntry?.();
-    onChartContextChange?.('plan');
     setEditingId('');
     setCorrectionTarget('');
     setCorrectionReason('');
@@ -435,7 +441,6 @@ export default function PatientClinicalSessionsPanel({
     }
     setProcedures((current) => [...current, { ...procedure, key: crypto.randomUUID(), teeth: [...procedure.teeth] }]);
     setProcedure(emptyProcedure());
-    onChartContextChange?.('plan');
     setError('');
   };
 
@@ -598,10 +603,10 @@ export default function PatientClinicalSessionsPanel({
   };
 
   return (
-    <section className="space-y-4 text-slate-800" dir="rtl" aria-label={showTracking ? 'متابعة العلاج وسجل الجلسات' : 'تسجيل جلسة علاجية'} data-patient-medical-form="sessions">
+    <section className="space-y-4 text-slate-800" dir="rtl" aria-label={showTracking ? 'متابعة العلاج وسجل الجلسات' : 'تسجيل الحالة المرضية'} data-patient-medical-form="sessions">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div>
-          <h2 className="font-bold text-slate-900">{showTracking ? 'متابعة التنفيذ العلاجي' : 'تسجيل جلسة علاجية'}</h2>
+          <h2 className="font-bold text-slate-900">{showTracking ? 'متابعة التنفيذ العلاجي' : 'تسجيل الحالة المرضية'}</h2>
           <p className="mt-1 text-xs text-slate-600">لا يُحتسب التنفيذ ولا يتغير تقدم الخطة إلا بعد الاعتماد السريري.</p>
         </div>
         {view !== 'entry' && (
@@ -649,7 +654,7 @@ export default function PatientClinicalSessionsPanel({
                       {itemProgress?.execution_status === 'completed' ? 'لا يوجد متبقٍ' : itemProgress?.execution_status === 'in_progress' ? 'متبقٍ: استكمال معيار الإجراء' : 'متبقٍ: الإجراء لم يبدأ'}
                     </p>
                   )}
-                  <div className="mt-1 text-slate-500">{arabicPatientDisplay(plan.title)} · الإصدار {version.version_number}</div>
+                  <div className="mt-1 text-slate-500">{arabicPatientDisplay(plan.title)} · خطة معتمدة</div>
                 </div>
               );
             })}
@@ -729,7 +734,7 @@ export default function PatientClinicalSessionsPanel({
                         note: tooth.note ?? '',
                       })),
                     })));
-                    onChartContextChange?.('plan');
+                    onChartContextChange?.('session');
                   }}
                   className="min-h-9 rounded-lg border px-3 text-xs"
                 >
@@ -813,7 +818,7 @@ export default function PatientClinicalSessionsPanel({
         </div>
       )}
 
-      {showEntry && editorOpen && <div className="rounded-2xl border border-emerald-200 bg-white p-3 shadow-sm sm:p-5">
+      {showEntry && editorOpen && <div className="rounded-2xl border border-emerald-200/90 bg-[radial-gradient(ellipse_at_8%_0%,rgba(52,211,153,0.12),transparent_40%),linear-gradient(145deg,rgba(255,255,255,0.94),rgba(236,253,245,0.78)_58%,rgba(224,242,254,0.66))] p-3 shadow-[0_18px_48px_-30px_rgba(5,150,105,0.48)] backdrop-blur-xl sm:p-5">
         <p className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs leading-5 text-indigo-950">
           المطلوب للاعتماد: الطبيب المسؤول، تاريخ ووقت الجلسة، وإجراء واحد مضاف على الأقل. بقية الحقول اختيارية. اختيار إجراء من الخطة لا يضيفه حتى تضغط «إضافة الإجراء».
         </p>
@@ -825,50 +830,34 @@ export default function PatientClinicalSessionsPanel({
           {(editingId || correctionTarget) && <button type="button" onClick={resetDraft} className="rounded-lg px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">إلغاء التحرير</button>}
         </div>
 
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(340px,0.9fr)_minmax(420px,1.1fr)]">
-          <aside className="space-y-3 lg:sticky lg:top-4">
-            <section className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="font-bold text-indigo-950">الخطة والأسنان المرتبط بها</h4>
-                <span className="text-[11px] font-semibold text-indigo-700">خطة معتمدة</span>
-              </div>
-              <div className="mt-2 max-h-32 space-y-1 overflow-y-auto pr-1">
-                {plans.flatMap((plan) => plan.versions.filter((version) => version.status === 'approved').flatMap((version) =>
-                  version.items.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => selectProcedurePlanItem(item.id)}
-                      className={`w-full rounded-lg border p-2 text-right text-xs ${procedure.itemId === item.id ? 'border-indigo-500 bg-white text-indigo-950 shadow-sm' : 'border-indigo-100 bg-white/70 text-slate-700'}`}
-                    >
-                      <b>{arabicPatientDisplay(item.service_name_snapshot)}</b>
-                      <span className="mt-1 block text-slate-500">{assignmentLabel(item.tooth_assignment)} · مرحلة {item.stage_number}</span>
-                    </button>
-                  )),
-                ))}
-              </div>
-            </section>
-            {chartContext === 'session' && (
-              <section className="rounded-xl border border-slate-200 bg-white p-2 sm:p-3">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h4 className="text-sm font-bold text-slate-900">مخطط FDI المرتبط</h4>
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => setDentition('permanent')} className={`rounded-md px-2 py-1 text-[11px] ${dentition === 'permanent' ? 'bg-indigo-600 text-white' : 'border bg-white'}`} disabled={Boolean(procedure.itemId)}>دائمة</button>
-                    <button type="button" onClick={() => setDentition('primary')} className={`rounded-md px-2 py-1 text-[11px] ${dentition === 'primary' ? 'bg-indigo-600 text-white' : 'border bg-white'}`} disabled={Boolean(procedure.itemId)}>لبنية</button>
-                  </div>
+        <div className="space-y-4">
+          {chartContext === 'session' && (
+            <section className="rounded-2xl border border-cyan-200 bg-white/80 p-2 shadow-[0_14px_38px_-26px_rgba(14,165,233,0.65)] sm:p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900">1. اختر السن أو الأسنان</h4>
+                  <p className="mt-1 text-xs text-slate-600">يُربط الاختيار بالإجراء المسجل في هذه الجلسة.</p>
                 </div>
-                <FdiToothPlanChart
-                  dentition={dentition}
-                  assignment={procedure.assignment}
-                  items={procedure.itemId ? chartItems : []}
-                  onAssignmentChange={setAssignment}
-                  readOnly={Boolean(procedure.itemId)}
-                />
-              </section>
-            )}
-          </aside>
+                {procedure.itemId && <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-800">أسنان الإجراء المعتمد</span>}
+              </div>
+              <FdiToothPlanChart
+                dentition={dentition}
+                assignment={procedure.assignment}
+                items={procedure.itemId ? chartItems : []}
+                onAssignmentChange={setAssignment}
+                readOnly={Boolean(procedure.itemId)}
+              />
+            </section>
+          )}
           <article className="min-w-0 space-y-3">
-        <section className="rounded-xl border-2 border-indigo-200 bg-indigo-50/70 p-3 sm:p-4">
+        <section className="rounded-xl border border-cyan-200/90 bg-[linear-gradient(135deg,rgba(236,254,255,0.8),rgba(255,255,255,0.82)_60%,rgba(224,242,254,0.65))] p-3 shadow-[0_10px_28px_-20px_rgba(14,165,233,0.62)] sm:p-4">
+          <h4 className="mb-2 font-bold text-slate-900">2. تشخيص الحالة</h4>
+          <label className="block text-xs font-semibold text-slate-700">
+            تشخيص الحالة في هذه الجلسة
+            <textarea value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} className="mt-1 min-h-20 w-full rounded-lg border border-cyan-200 bg-white p-3 text-sm" placeholder="اكتب المشكلة أو التشخيص السريري" />
+          </label>
+        </section>
+        <section className="rounded-xl border border-indigo-200/90 bg-[linear-gradient(135deg,rgba(238,242,255,0.82),rgba(255,255,255,0.8)_62%,rgba(237,233,254,0.62))] p-3 shadow-[0_10px_28px_-20px_rgba(79,70,229,0.58)] sm:p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h4 className="font-bold text-indigo-950">الطبيب المسؤول وتاريخ الجلسة</h4>
             <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-800">مطلوبان</span>
@@ -890,8 +879,15 @@ export default function PatientClinicalSessionsPanel({
           </div>
         </section>
 
+        {correctionTarget && (
+          <label className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-slate-700">
+            سبب التصحيح <span className="text-rose-700">(مطلوب للتصحيح فقط)</span>
+            <input required aria-required="true" value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-amber-200 bg-white px-3" />
+          </label>
+        )}
+
         <details className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
-          <summary className="cursor-pointer font-bold text-slate-900">تفاصيل الزيارة والفحص والتشخيص</summary>
+          <summary className="cursor-pointer font-bold text-slate-900">تفاصيل الزيارة والفحص (اختياري)</summary>
           <h4 className="mb-2 mt-3 text-xs font-bold text-slate-700">معلومات الزيارة والشكوى</h4>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold">
@@ -903,23 +899,10 @@ export default function PatientClinicalSessionsPanel({
               <input value={visitReason} onChange={(event) => setVisitReason(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border px-3" />
             </label>
           </div>
-          {correctionTarget && (
-            <label className="mt-3 block text-xs font-semibold">
-              سبب التصحيح <span className="text-rose-700">(مطلوب للتصحيح فقط)</span>
-              <input required aria-required="true" value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border px-3" />
-            </label>
-          )}
-          <h4 className="mb-2 mt-3 text-xs font-bold text-slate-700">الفحص والتشخيص</h4>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs font-semibold">
-              الفحص
-              <textarea value={examination} onChange={(event) => setExamination(event.target.value)} className="mt-1 min-h-24 w-full rounded-lg border bg-white p-2" />
-            </label>
-            <label className="text-xs font-semibold">
-              التشخيص
-              <textarea value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} className="mt-1 min-h-24 w-full rounded-lg border bg-white p-2" />
-            </label>
-          </div>
+          <label className="mt-3 block text-xs font-semibold">
+            الفحص السريري
+            <textarea value={examination} onChange={(event) => setExamination(event.target.value)} className="mt-1 min-h-24 w-full rounded-lg border bg-white p-2" />
+          </label>
           <details className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
             <summary className="cursor-pointer text-xs font-bold text-slate-700">ملاحظة سريرية إضافية</summary>
             <label className="mt-3 block text-xs font-semibold">
@@ -930,7 +913,7 @@ export default function PatientClinicalSessionsPanel({
         </details>
 
         <section className="mt-3 rounded-xl border border-cyan-200 bg-cyan-50/50 p-3 sm:p-4">
-          <h4 className="mb-3 font-bold text-slate-900">3. ماذا فعل الطبيب خلال الجلسة؟</h4>
+          <h4 className="mb-3 font-bold text-slate-900">3. الإجراء المنفذ</h4>
           <div className="rounded-xl border bg-white p-3">
           <h5 className="font-bold">الإجراء المنفذ فعلياً</h5>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -948,7 +931,7 @@ export default function PatientClinicalSessionsPanel({
                       .flatMap((version) =>
                         version.items.map((item) => (
                           <option key={item.id} value={item.id}>
-                            {arabicPatientDisplay(item.service_name_snapshot)} — {assignmentLabel(item.tooth_assignment)} — مرحلة {item.stage_number} · {arabicPatientDisplay(plan.title)} · إصدار {version.version_number}
+                            {arabicPatientDisplay(item.service_name_snapshot)} — {assignmentLabel(item.tooth_assignment)} — مرحلة {item.stage_number} · {arabicPatientDisplay(plan.title)}
                           </option>
                         )),
                       ),
@@ -969,10 +952,6 @@ export default function PatientClinicalSessionsPanel({
                 <label className="text-xs font-semibold">
                   اسم الإجراء
                   <input required aria-required="true" value={procedure.name} onChange={(event) => setProcedure((current) => ({ ...current, name: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
-                </label>
-                <label className="text-xs font-semibold">
-                  التشخيص المرتبط
-                  <input value={procedure.diagnosis} onChange={(event) => setProcedure((current) => ({ ...current, diagnosis: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
                 </label>
                 <label className="text-xs font-semibold sm:col-span-2">
                   وصف التنفيذ الفعلي
@@ -1054,6 +1033,10 @@ export default function PatientClinicalSessionsPanel({
           <details className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
             <summary className="cursor-pointer text-xs font-bold text-slate-700">تفاصيل إضافية للإجراء</summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold sm:col-span-2">
+                تشخيص الإجراء (اختياري إذا اختلف عن تشخيص الحالة)
+                <input value={procedure.diagnosis} onChange={(event) => setProcedure((current) => ({ ...current, diagnosis: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
+              </label>
               <label className="text-xs font-semibold">
                 المواد المستخدمة
                 <input value={procedure.materials} onChange={(event) => setProcedure((current) => ({ ...current, materials: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border px-3" />
