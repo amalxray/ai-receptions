@@ -348,7 +348,7 @@ export function FdiToothPlanChart({
 
   return (
     <section
-      className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4"
+      className="min-w-0 rounded-[22px] border border-cyan-200/80 bg-white/65 p-2.5 shadow-[0_16px_45px_-30px_rgba(14,165,233,0.65)] backdrop-blur-xl sm:p-4"
       aria-label="مخطط الأسنان FDI"
       data-model={model}
       data-dentition={dentition}

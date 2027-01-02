@@ -1,7 +1,22 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, FileSignature, Plus, RefreshCw, Save, Send, X } from 'lucide-react';
+import {
+  Calculator,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
+  FileSignature,
+  LayoutList,
+  Link2,
+  Plus,
+  RefreshCw,
+  Save,
+  Send,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { FdiToothPlanChart, getLinkedPlanItems, inferDentitionFromFdiAssignment, type FdiToothPlanItem } from './FdiToothPlanChart';
 import { appendTreatmentPlanItem, areDuplicateTreatmentPlanItems, type FdiToothAssignment } from '@/lib/patients/treatmentPlans';
 import { arabicPatientDisplay } from '@/lib/patients/arabicPatientDisplay';
@@ -84,6 +99,7 @@ function toDisplayItems(editable: boolean, draftItems: DraftItem[], currentItems
       stage_number: item.stage_number,
     }));
   }
+
   return draftItems.map((item, index) => ({
     id: `draft-${index}`,
     status: 'required',
@@ -93,6 +109,60 @@ function toDisplayItems(editable: boolean, draftItems: DraftItem[], currentItems
     diagnosis: item.diagnosis,
     stage_number: item.stage_number,
   }));
+}
+
+function HolographicCard({
+  id,
+  title,
+  summary,
+  icon,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string;
+  title: string;
+  summary: string;
+  icon: React.ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <article
+      data-treatment-card={id}
+      className={`relative min-w-0 overflow-hidden rounded-[22px] border transition-all duration-300 motion-reduce:transition-none ${
+        open
+          ? 'border-cyan-300/80 bg-white/80 shadow-[0_18px_55px_-28px_rgba(14,165,233,0.65),0_0_28px_-20px_rgba(99,102,241,0.7)]'
+          : 'border-white/70 bg-white/55 shadow-[0_10px_35px_-24px_rgba(30,64,175,0.55)] hover:-translate-y-0.5 hover:border-cyan-300/70 hover:bg-white/75'
+      } backdrop-blur-xl`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="group flex w-full items-start gap-3 px-4 py-3.5 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:px-5"
+      >
+        <span className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition ${
+          open
+            ? 'border-cyan-300/80 bg-gradient-to-br from-cyan-100 to-indigo-100 text-indigo-700'
+            : 'border-sky-100 bg-white/75 text-sky-700 group-hover:border-cyan-200 group-hover:text-indigo-700'
+        }`}>
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-extrabold text-slate-900">{title}</span>
+          <span className="mt-1 block truncate text-[11px] leading-5 text-slate-500" title={summary}>{summary}</span>
+        </span>
+        <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200/80 bg-white/80 text-slate-500">
+          {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </span>
+      </button>
+      <div hidden={!open} className="border-t border-cyan-100/70 px-4 pb-4 pt-3 sm:px-5">
+        {children}
+      </div>
+    </article>
+  );
 }
 
 export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHeaders, chartContext = 'plan', onChartContextChange }: {
@@ -130,6 +200,7 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
   const [consentFiles, setConsentFiles] = useState<Array<{ id: string; original_filename?: string | null; file_type?: string; medical_category?: string; created_at?: string | null }>>([]);
   const [consentFileId, setConsentFileId] = useState('');
   const [decisionNote, setDecisionNote] = useState('');
+  const [openCards, setOpenCards] = useState<Set<string>>(new Set());
   const initialPlanSelectionDone = useRef(false);
 
   const base = `/api/patients/${encodeURIComponent(patientId)}/treatment-plans?clinic_id=${encodeURIComponent(clinicId ?? '')}`;
@@ -333,32 +404,46 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
 
   if (!clinicId) return <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">جارٍ تحميل سياق العيادة…</div>;
   const visibleItems = editable ? draftItems.map((item, index) => ({ ...item, id: `draft-${index}`, item_key: `draft-${index}`, service_name_snapshot: item.service_name, line_subtotal: (item.unit_price_override ?? services.find((service) => service.id === item.service_id)?.price ?? 0) * item.quantity })) : currentItems;
+  const chartContextIsPlan = chartContext === 'plan';
+  const toggleCard = (id: string) => {
+    setOpenCards((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
-  return <section className="space-y-4" dir="rtl" aria-label="خطة العلاج ومخطط الأسنان" data-patient-medical-form>
-    <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div><h2 className="text-lg font-bold text-slate-900">خطة العلاج ومخطط الأسنان</h2><p className="mt-1 text-xs text-slate-500">الخطة تصف العلاج المطلوب؛ لا تسجل جلسات منفذة أو فواتير أو دفعات.</p></div>
-      <button type="button" onClick={startNewPlan} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white hover:bg-indigo-700"><Plus size={16} /> خطة جديدة</button>
+  return <section className="relative min-w-0 space-y-4 overflow-hidden rounded-[28px] border border-cyan-200/70 bg-[linear-gradient(135deg,rgba(224,242,254,0.88),rgba(255,255,255,0.78)_48%,rgba(237,233,254,0.78)_72%,rgba(209,250,229,0.72))] p-3 shadow-[0_24px_70px_-38px_rgba(14,165,233,0.75)] backdrop-blur-2xl sm:p-4" dir="rtl" aria-label="خطة العلاج ومخطط الأسنان" data-patient-medical-form>
+    <header className="relative flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-white/80 bg-white/55 p-4 shadow-[0_12px_35px_-24px_rgba(30,64,175,0.7)] backdrop-blur-xl">
+      <div className="min-w-0"><h2 className="text-base font-extrabold text-slate-950 sm:text-lg">خطة العلاج ومخطط الأسنان</h2><p className="mt-1 text-xs leading-5 text-slate-600">الخطة تصف العلاج المطلوب؛ لا تسجل جلسات منفذة أو فواتير أو دفعات.</p></div>
+      <button type="button" onClick={startNewPlan} className="inline-flex min-h-10 items-center gap-2 rounded-2xl border border-cyan-300/70 bg-gradient-to-l from-cyan-500 to-indigo-600 px-4 text-sm font-bold text-white shadow-[0_10px_28px_-16px_rgba(79,70,229,0.9)] transition hover:-translate-y-0.5"><Plus size={16} /> خطة جديدة</button>
     </header>
     {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
     {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
-    <div className="grid gap-4">
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(390px,1.08fr)_minmax(420px,0.92fr)]">
+      <div className="min-w-0 space-y-3">
+        <aside data-chart-context={chartContextIsPlan ? 'plan' : 'session'} className="min-w-0 rounded-[24px] border border-cyan-200/70 bg-white/55 p-2.5 shadow-[0_18px_55px_-34px_rgba(14,165,233,0.7)] backdrop-blur-xl sm:p-3">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div><p className="text-sm font-extrabold text-slate-950">مخطط الأسنان</p><p className="mt-0.5 text-[11px] text-slate-500">FDI / ISO 3950</p></div>
+            <div className="flex flex-wrap gap-1.5"><button onClick={() => setDentition('all')} className={`min-h-9 rounded-xl px-3 text-xs font-bold ${dentition === 'all' ? 'bg-gradient-to-l from-cyan-500 to-indigo-600 text-white' : 'border border-cyan-100 bg-white/80 text-slate-600'}`}>الكل</button><button onClick={() => setDentition('permanent')} className={`min-h-9 rounded-xl px-3 text-xs font-bold ${dentition === 'permanent' ? 'bg-gradient-to-l from-cyan-500 to-indigo-600 text-white' : 'border border-cyan-100 bg-white/80 text-slate-600'}`}>دائمة</button><button onClick={() => setDentition('primary')} className={`min-h-9 rounded-xl px-3 text-xs font-bold ${dentition === 'primary' ? 'bg-gradient-to-l from-cyan-500 to-indigo-600 text-white' : 'border border-cyan-100 bg-white/80 text-slate-600'}`}>لبنية</button></div>
+          </div>
+          <div className="mt-3"><FdiToothPlanChart dentition={dentition} assignment={activeAssignment} items={chartItems} onAssignmentChange={syncActiveAssignment} /></div>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600"><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-blue-500" />ضمن الخطة</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />مؤجل</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-green-600" />مكتمل</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-indigo-500" />محدد</span></div>
+          <p className="mt-2 text-xs text-slate-500">{activeItemKey ? `نطاق الإجراء المحدد: ${assignmentLabel(activeAssignment)}` : `نطاق الإجراء الجديد: ${assignmentLabel(newAssignment)}. اختر الأسنان قبل الإضافة.`}</p>
+        </aside>
+      </div>
+      <div className="min-w-0 space-y-3">
+        <HolographicCard id="plan-info" title="معلومات خطة العلاج" summary={`${arabicPatientDisplay(title)} · ${selectedVersion ? `الإصدار ${selectedVersion.version_number} · ${versionStatusAr[selectedVersion.status] ?? 'حالة محفوظة'}` : 'مسودة جديدة'}`} icon={<ClipboardList size={18} />} open={openCards.has('plan-info')} onToggle={() => toggleCard('plan-info')}>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold text-slate-700">الخطة<select value={selectedPlanId} onChange={(event) => { const planId = event.target.value; const plan = plans.find((entry) => entry.id === planId); setSelectedPlanId(planId); setActiveItemKey(''); const version = plan?.versions.find((entry) => entry.status === 'draft') ?? plan?.versions[0]; setSelectedVersionId(version?.id ?? ''); if (!version) setDraftItems([]); }} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">{!selectedPlanId && <option value="">مسودة جديدة</option>}{plans.map((plan) => <option key={plan.id} value={plan.id}>{arabicPatientDisplay(plan.title)}</option>)}</select></label>
             {selectedPlan && <label className="text-xs font-semibold text-slate-700">الإصدار<select value={selectedVersionId} onChange={(event) => selectVersion(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">{selectedPlan.versions.map((version) => <option key={version.id} value={version.id}>الإصدار {version.version_number} · {versionStatusAr[version.status] ?? 'حالة محفوظة'}</option>)}</select></label>}
           </div>
           <label className="mt-3 block text-xs font-semibold text-slate-700">عنوان الخطة<input disabled={!editable} value={arabicPatientDisplay(title)} onChange={(event) => setTitle(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-100" /></label>
           {editable && <label className="mt-3 block text-xs font-semibold text-slate-700">ملخص التغيير<input value={changeSummary} onChange={(event) => setChangeSummary(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-sm" placeholder="سبب أو ملخص التعديل" /></label>}
-          <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => setDentition('all')} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${dentition === 'all' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600'}`}>الكل</button><button onClick={() => setDentition('permanent')} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${dentition === 'permanent' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600'}`}>دائمة</button><button onClick={() => setDentition('primary')} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${dentition === 'primary' ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600'}`}>لبنية</button></div>
-          {chartContext === 'plan' ? (
-            <div className="mt-3" onClick={() => onChartContextChange?.('plan')}><FdiToothPlanChart dentition={dentition} assignment={activeAssignment} items={chartItems} onAssignmentChange={syncActiveAssignment} /></div>
-          ) : (
-            <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs font-semibold text-indigo-800" onClick={() => onChartContextChange?.('plan')}>
-              المخطط مشغّل الآن في سياق الجلسة؛ اختيارات الخطة محفوظة كما هي.
-            </div>
-          )}
-          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        </HolographicCard>
+        <HolographicCard id="linked-procedures" title="الإجراءات المرتبطة بالأسنان" summary={`${selectedProcedures.length} إجراءات · ${assignmentLabel(activeAssignment)}`} icon={<Link2 size={18} />} open={openCards.has('linked-procedures')} onToggle={() => toggleCard('linked-procedures')}>
+          <div className="rounded-xl border border-cyan-100/80 bg-white/75 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-bold text-slate-900">إجراءات الخطة المرتبطة بالأسنان المحددة</h3>
               <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700">{selectedProcedures.length}</span>
@@ -388,12 +473,8 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
             <p className="mt-2 text-[10px] leading-5 text-slate-500">حالة السن في المخطط تُظهر علاقتها بالخطة فقط، بينما حالة الإجراء هنا هي حالة العنصر السريرية الفعلية ولا تُخلط بينهما.</p>
           </div>
           {editable && activeDraftIndex >= 0 && draftItems[activeDraftIndex] && <div className="mt-3 grid gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-700">تشخيص الإجراء المحدد<input value={draftItems[activeDraftIndex].diagnosis} onChange={(event) => setDraftItems((items) => items.map((item, index) => index === activeDraftIndex ? { ...item, diagnosis: event.target.value } : item))} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3" /></label><label className="text-xs font-semibold text-slate-700">ملاحظة سريرية<input value={draftItems[activeDraftIndex].clinical_note} onChange={(event) => setDraftItems((items) => items.map((item, index) => index === activeDraftIndex ? { ...item, clinical_note: event.target.value } : item))} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3" /></label></div>}
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600"><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-blue-500" />ضمن الخطة</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />مؤجل</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-green-600" />مكتمل</span><span><i className="me-1 inline-block h-2.5 w-2.5 rounded-full bg-indigo-500" />محدد</span></div>
-          <p className="mt-2 text-xs text-slate-500">{activeItemKey ? `نطاق الإجراء المحدد: ${assignmentLabel(activeAssignment)}` : `نطاق الإجراء الجديد: ${assignmentLabel(newAssignment)}. اختر الأسنان قبل الإضافة.`}</p>
-        </div>
-      </div>
-      <div className="space-y-4">
-        {editable && <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        </HolographicCard>
+        {editable && <HolographicCard id="add-procedure" title="إضافة إجراء جديد" summary={newServiceId ? (newServiceId === 'manual' ? newServiceName || 'إجراء يدوي' : services.find((service) => service.id === newServiceId)?.name ?? 'خدمة محددة') : 'اختر خدمة وحدد الأسنان'} icon={<Plus size={18} />} open={openCards.has('add-procedure')} onToggle={() => toggleCard('add-procedure')}>
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-bold text-slate-900">إضافة إجراء إلى المسودة</h3>
             {activeItemKey && <button type="button" onClick={() => { setActiveItemKey(''); setNewAssignment(emptyAssignment); setError(''); }} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"><Plus size={14} /> إجراء جديد</button>}
@@ -406,16 +487,23 @@ export default function PatientTreatmentPlansPanel({ clinicId, patientId, authHe
           <p className="mt-2 text-xs text-slate-500">تُثبت الأسعار والتقديرات والخصومات والضريبة بعملة العيادة ({currency}). حدد الأسنان في المخطط أو اختر «كامل الفم» قبل إضافة الإجراء. التقدير اليدوي والخصم والضريبة تتطلب صلاحية مالية مناسبة.</p>
           {newAssignment.scope === 'teeth' && newAssignment.tooth_numbers.length > 0 && newProcedureHasDuplicate && <p role="alert" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] font-semibold text-amber-900">الإجراء نفسه موجود بالفعل على هذا السن في المرحلة نفسها. يمكنك اختيار إجراء مختلف أو مرحلة أخرى.</p>}
           <button type="button" onClick={addDraftItem} disabled={busy || newProcedureHasDuplicate} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl border border-indigo-200 px-4 text-sm font-bold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"><Plus size={15} /> إضافة إجراء</button>
-        </div>}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        </HolographicCard>}
+        <HolographicCard id="plan-items" title="عناصر الخطة" summary={`${visibleItems.length} عناصر · ${assignmentLabel(activeAssignment)}`} icon={<LayoutList size={18} />} open={openCards.has('plan-items')} onToggle={() => toggleCard('plan-items')}>
           <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold text-slate-900">عناصر الخطة</h3>{!editable && selectedVersion && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{versionStatusAr[selectedVersion.status] ?? 'حالة محفوظة'}</span>}</div>
           {visibleItems.length ? <div className="space-y-2">{visibleItems.map((item, index) => <div key={item.id} className={`rounded-xl border p-3 ${activeItemKey === item.id ? 'border-indigo-400 bg-indigo-50/60' : 'border-slate-200'}`}><div className="flex items-start gap-2"><button type="button" onClick={() => { setActiveItemKey(item.id); const nums = item.tooth_assignment.scope === 'teeth' ? item.tooth_assignment.tooth_numbers : []; if (nums.length) setDentition(nums[0] >= 50 ? 'primary' : 'permanent'); }} className="min-w-0 flex-1 text-right"><span className="block text-sm font-bold text-slate-900">{arabicPatientDisplay(item.service_name_snapshot)}</span><span className="mt-1 block text-xs text-slate-500">{arabicPatientDisplay(item.description) || '—'} · المرحلة {item.stage_number}</span>{item.diagnosis && <span className="mt-1 block text-xs text-slate-600">التشخيص: {arabicPatientDisplay(item.diagnosis)}</span>}{item.clinical_note && <span className="mt-1 block text-xs text-slate-600">ملاحظة: {arabicPatientDisplay(item.clinical_note)}</span>}<span className="mt-1 block text-xs font-semibold text-indigo-700">{assignmentLabel(item.tooth_assignment)}</span></button>{editable && <button aria-label="حذف من المسودة" onClick={() => { setDraftItems((items) => items.filter((_, itemIndex) => itemIndex !== index)); if (activeItemKey === item.id) setActiveItemKey(''); }} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"><X size={16} /></button>}</div>{editable && <div className="mt-3 grid gap-2 border-t border-slate-100 pt-3 sm:grid-cols-2"><label className="text-[11px] font-semibold text-slate-600">وصف<input value={arabicPatientDisplay(draftItems[index]?.description ?? '')} onChange={(event) => setDraftItems((items) => items.map((entry, itemIndex) => itemIndex === index ? { ...entry, description: event.target.value } : entry))} className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs" /></label><label className="text-[11px] font-semibold text-slate-600">المرحلة<input type="number" min="1" max="50" value={draftItems[index]?.stage_number ?? 1} onChange={(event) => setDraftItems((items) => items.map((entry, itemIndex) => itemIndex === index ? { ...entry, stage_number: Number(event.target.value) } : entry))} className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs" /></label><label className="text-[11px] font-semibold text-slate-600">الكمية<input type="number" min="0.01" step="any" value={draftItems[index]?.quantity ?? 1} onChange={(event) => setDraftItems((items) => items.map((entry, itemIndex) => itemIndex === index ? { ...entry, quantity: Number(event.target.value) } : entry))} className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs" /></label><label className="text-[11px] font-semibold text-slate-600">تقدير يدوي (اختياري)<input type="number" min="0" step="0.01" value={draftItems[index]?.unit_price_override ?? ''} onChange={(event) => setDraftItems((items) => items.map((entry, itemIndex) => itemIndex === index ? { ...entry, unit_price_override: event.target.value === '' ? null : Number(event.target.value) } : entry))} className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs" /></label></div>}<div className="mt-2 text-xs font-bold text-slate-700">{money(item.line_subtotal, currency)}</div></div>)}</div> : <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">لا توجد إجراءات في هذا الإصدار.</p>}
-          {selectedVersion && <div className="mt-3 border-t border-slate-100 pt-3 text-sm"><div className="flex justify-between"><span>الإجمالي قبل الخصم والضريبة</span><b>{money(editable ? visibleItems.reduce((sum, item) => sum + item.line_subtotal, 0) : planSummary, currency)}</b></div><div className="mt-1 flex justify-between text-slate-600"><span>الإجمالي المعتمد/المسجل</span><b>{money(selectedVersion.total, selectedVersion.currency || currency)}</b></div></div>}
-          {editable && <div className="mt-3 grid grid-cols-2 gap-2"><label className="text-xs font-semibold text-slate-700">خصم<input type="number" min="0" step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2" /></label><label className="text-xs font-semibold text-slate-700">ضريبة<input type="number" min="0" step="0.01" value={tax} onChange={(event) => setTax(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2" /></label></div>}
-          {editable ? <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy || draftItems.length === 0} onClick={() => void persist(false)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 px-3 text-sm font-bold disabled:opacity-50"><Save size={15} /> حفظ المسودة</button><button disabled={busy || draftItems.length === 0} onClick={() => void persist(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-3 text-sm font-bold text-white disabled:opacity-50"><Send size={15} /> إرسال للموافقة</button></div> : null}
+        </HolographicCard>
+        <HolographicCard id="financial-summary" title="الملخص المالي" summary={`${selectedVersion ? money(selectedVersion.total, selectedVersion.currency || currency) : money(editable ? visibleItems.reduce((sum, item) => sum + item.line_subtotal, 0) : planSummary, currency)} · ${selectedVersion?.currency || currency}`} icon={<Calculator size={18} />} open={openCards.has('financial-summary')} onToggle={() => toggleCard('financial-summary')}>
+          {selectedVersion && <div className="border-b border-cyan-100/70 pb-3 text-sm">
+            <div className="flex justify-between"><span>الإجمالي قبل الخصم والضريبة</span><b>{money(editable ? visibleItems.reduce((sum, item) => sum + item.line_subtotal, 0) : planSummary, currency)}</b></div>
+            <div className="mt-1 flex justify-between text-slate-600"><span>الإجمالي المعتمد/المسجل</span><b>{money(selectedVersion.total, selectedVersion.currency || currency)}</b></div>
+          </div>}
+          {editable && <div className="mt-3 grid grid-cols-2 gap-2"><label className="text-xs font-semibold text-slate-700">خصم<input type="number" min="0" step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-cyan-100 bg-white/85 px-2" /></label><label className="text-xs font-semibold text-slate-700">ضريبة<input type="number" min="0" step="0.01" value={tax} onChange={(event) => setTax(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-cyan-100 bg-white/85 px-2" /></label></div>}
+        </HolographicCard>
+        <HolographicCard id="save-plan" title="حفظ واعتماد الخطة" summary={selectedVersion ? `${versionStatusAr[selectedVersion.status] ?? 'حالة محفوظة'} · الإصدار ${selectedVersion.version_number}` : 'مسودة جديدة'} icon={<ShieldCheck size={18} />} open={openCards.has('save-plan')} onToggle={() => toggleCard('save-plan')}>
+          {editable ? <div className="flex flex-wrap gap-2"><button disabled={busy || draftItems.length === 0} onClick={() => void persist(false)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-cyan-200 bg-white/85 px-3 text-sm font-bold text-slate-700 shadow-sm disabled:opacity-50"><Save size={15} /> حفظ المسودة</button><button disabled={busy || draftItems.length === 0} onClick={() => void persist(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-indigo-300/70 bg-gradient-to-l from-cyan-500 to-indigo-600 px-3 text-sm font-bold text-white disabled:opacity-50"><Send size={15} /> إرسال للموافقة</button></div> : null}
           {selectedVersion?.status === 'pending_approval' && <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-sm font-bold text-amber-900">توثيق قرار المريض</p><label className="block text-xs font-semibold text-slate-700">طريقة الموافقة<select value={consentMethod} onChange={(event) => { setConsentMethod(event.target.value as typeof consentMethod); if (event.target.value !== 'verbal_recorded') void loadConsentFiles().catch((cause) => setError(cause instanceof Error ? cause.message : 'تعذر تحميل الملفات.')); }} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2"><option value="verbal_recorded">موافقة شفهية موثقة</option><option value="signed_document">مستند موقع</option><option value="electronic_signature">توقيع إلكتروني مرفق</option></select></label>{consentMethod !== 'verbal_recorded' && <label className="block text-xs font-semibold text-slate-700">ملف الموافقة<select value={consentFileId} onChange={(event) => setConsentFileId(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2"><option value="">اختر ملفاً موجوداً للمريض</option>{consentFiles.map((file) => <option key={file.id} value={file.id}>{arabicPatientDisplay(file.original_filename ?? file.id)}</option>)}</select></label>}<label className="block text-xs font-semibold text-slate-700">ملاحظة القرار<textarea value={decisionNote} onChange={(event) => setDecisionNote(event.target.value)} className="mt-1 min-h-16 w-full rounded-lg border border-slate-300 p-2" /></label><div className="flex flex-wrap gap-2"><button disabled={busy} onClick={() => void decide('approved')} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-3 text-sm font-bold text-white"><Check size={15} /> اعتماد بموافقة المريض</button><button disabled={busy} onClick={() => void decide('declined')} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-300 px-3 text-sm font-bold text-rose-700"><X size={15} /> تسجيل الرفض</button></div></div>}
           {selectedVersion && ['approved', 'declined', 'superseded'].includes(selectedVersion.status) && <button disabled={busy} onClick={() => void startRevision()} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl border border-indigo-200 px-3 text-sm font-bold text-indigo-700"><RefreshCw size={15} /> إنشاء إصدار جديد</button>}
-        </div>
+        </HolographicCard>
       </div>
     </div>
   </section>;
